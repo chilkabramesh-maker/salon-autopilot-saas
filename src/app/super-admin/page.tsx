@@ -17,7 +17,9 @@ import {
   updateSuperAdminConfig,
   getSuperAdminLogs,
   resetSalonOwnerPin,
-  exportFullBackupJson
+  exportFullBackupJson,
+  importFullBackupJson,
+  getCloudSyncStatus
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
@@ -51,6 +53,7 @@ import {
   MessageCircle,
   Check,
   Download,
+  Upload,
   KeyRound,
   Activity,
   Cloud
@@ -87,6 +90,8 @@ function SuperAdminContent() {
   });
   const [saLogs, setSaLogs] = useState<AutopilotLog[]>([]);
   const [saProfileSaved, setSaProfileSaved] = useState(false);
+  const [importStatus, setImportStatus] = useState('');
+  const backupFileRef = useRef<HTMLInputElement>(null);
   const [selectedSeoSalonId, setSelectedSeoSalonId] = useState<string>('');
   const [seoForm, setSeoForm] = useState({
     meta_title: '',
@@ -479,12 +484,12 @@ function SuperAdminContent() {
             </span>
             <div className="flex items-center justify-between mt-1.5">
               <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${
-                isSupabaseConfigured
+                isSupabaseConfigured && getCloudSyncStatus().ok
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}>
                 <Cloud className="w-3.5 h-3.5" />
-                {isSupabaseConfigured ? 'Supabase Cloud Connected' : 'Local Fallback Active'}
+                {getCloudSyncStatus().message}
               </span>
             </div>
           </div>
@@ -1349,23 +1354,59 @@ function SuperAdminContent() {
                 </div>
               </section>
 
-              {/* 1-Click Agency Backup */}
+              {/* 1-Click Agency Backup & Restore */}
               <section className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                   <Download className="w-5 h-5 text-indigo-600" />
-                  <span>Full Agency Backup (.json)</span>
+                  <span>Full Agency Backup &amp; Restore (.json)</span>
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Export all onboarded salons, subscriptions, service menus, inventory, and configurations in one timestamped JSON file.
+                  Export or restore all onboarded salons, subscriptions, service menus, inventory, and configurations in one timestamped JSON file.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleDownloadBackup}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Export Full Backup (.json)</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadBackup}
+                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Export Full Backup (.json)</span>
+                  </button>
+
+                  <input
+                    ref={backupFileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = async (ev) => {
+                        const res = importFullBackupJson(String(ev.target?.result || ''));
+                        if (res.ok) {
+                          setImportStatus(`Restored ${res.count} salons!`);
+                          await loadSalons();
+                        } else {
+                          setImportStatus(res.error || 'Import failed');
+                        }
+                        setTimeout(() => setImportStatus(''), 3500);
+                      };
+                      reader.readAsText(file);
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => backupFileRef.current?.click()}
+                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 shadow-sm"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Import Backup (.json)</span>
+                  </button>
+                </div>
+                {importStatus && (
+                  <p className="text-xs font-semibold text-emerald-700">{importStatus}</p>
+                )}
               </section>
             </div>
 

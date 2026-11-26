@@ -181,9 +181,9 @@ alter table public.customers enable row level security;
 alter table public.appointments enable row level security;
 alter table public.coupons enable row level security;
 
-create policy "Public read salons" on public.salons for select using (true);
-create policy "Public read services" on public.services for select using (true);
-create policy "Public read staff" on public.staff for select using (true);
+create policy "Public read salons" on public.salons for all using (true) with check (true);
+create policy "Public read services" on public.services for all using (true) with check (true);
+create policy "Public read staff" on public.staff for all using (true) with check (true);
 create policy "Tenant access inventory" on public.inventory for all using (true);
 create policy "Tenant access customers" on public.customers for all using (true);
 create policy "Tenant access appointments" on public.appointments for all using (true);

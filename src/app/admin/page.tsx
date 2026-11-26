@@ -145,6 +145,26 @@ function AdminDashboardContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [salonSlug]);
 
+  // Dynamic favicon for /admin (MUST be before any early returns to prevent React #310)
+  useEffect(() => {
+    if (typeof document !== 'undefined' && salon.logo_url) {
+      let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = salon.logo_url;
+    }
+  }, [salon.logo_url]);
+
+  // Fallback to 'floor' if active tab's feature flag is turned OFF
+  useEffect(() => {
+    if (activeTab === 'retention' && !salon.feature_flags.enable_loyalty) setActiveTab('floor');
+    if (activeTab === 'team' && !salon.feature_flags.enable_staff_tiers) setActiveTab('floor');
+    if (activeTab === 'stock' && !salon.feature_flags.enable_inventory) setActiveTab('floor');
+  }, [activeTab, salon.feature_flags]);
+
   // Global Keyboard Shortcuts (safely disabled inside inputs/textareas/selects)
   useEffect(() => {
     if (!unlocked) return;
@@ -343,19 +363,6 @@ function AdminDashboardContent() {
     ...(salon.feature_flags.enable_inventory ? [{ id: 'stock' as const, keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount }] : []),
     { id: 'settings', keyHint: '6', label: 'Menu & Settings', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ];
-
-  // Dynamic favicon for /admin
-  useEffect(() => {
-    if (typeof document !== 'undefined' && salon.logo_url) {
-      let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
-      if (!link) {
-        link = document.createElement('link');
-        link.rel = 'icon';
-        document.head.appendChild(link);
-      }
-      link.href = salon.logo_url;
-    }
-  }, [salon.logo_url]);
 
   const handleTogglePauseBookings = async () => {
     await updateSalonConfig(salon.id, { bookings_paused: !salon.bookings_paused });

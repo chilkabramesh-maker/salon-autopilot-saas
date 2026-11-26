@@ -85,8 +85,16 @@ class MockStore {
         const parsed = JSON.parse(data);
         const def = getDefaultState();
         if (parsed && Array.isArray(parsed.salons) && parsed.salons.length > 0) {
+          // Merge seed salons + localStorage salons by unique slug (localStorage wins)
+          const mergedMap = new Map<string, Salon>();
+          def.salons.forEach((s) => mergedMap.set(s.slug, normalizeSalon(s)));
+          parsed.salons.forEach((s: Partial<Salon>) => {
+            const norm = normalizeSalon(s);
+            mergedMap.set(norm.slug, norm);
+          });
+
           this.state = {
-            salons: parsed.salons.map((s: Partial<Salon>) => normalizeSalon(s)),
+            salons: Array.from(mergedMap.values()),
             staff: safeArray<Staff>(parsed.staff).length > 0 ? safeArray<Staff>(parsed.staff) : def.staff,
             services: safeArray<Service>(parsed.services).length > 0 ? safeArray<Service>(parsed.services) : def.services,
             bookings: safeArray<Booking>(parsed.bookings),
@@ -204,6 +212,34 @@ class MockStore {
       null,
       2
     );
+  }
+
+  public importFullBackupJson(jsonText: string): { ok: boolean; count: number; error?: string } {
+    try {
+      const parsed = JSON.parse(jsonText);
+      const data = parsed?.data || parsed;
+      if (!data || !Array.isArray(data.salons)) {
+        return { ok: false, count: 0, error: 'Invalid backup JSON: missing salons array' };
+      }
+      const mergedMap = new Map<string, Salon>();
+      this.state.salons.forEach((s) => mergedMap.set(s.slug, normalizeSalon(s)));
+      data.salons.forEach((s: Partial<Salon>) => {
+        const norm = normalizeSalon(s);
+        mergedMap.set(norm.slug, norm);
+      });
+      this.state.salons = Array.from(mergedMap.values());
+      if (Array.isArray(data.services)) this.state.services = data.services;
+      if (Array.isArray(data.staff)) this.state.staff = data.staff;
+      if (Array.isArray(data.inventory)) this.state.inventory = data.inventory;
+      if (Array.isArray(data.bookings)) this.state.bookings = data.bookings;
+      if (Array.isArray(data.loyalty)) this.state.loyalty = data.loyalty;
+      if (data.superAdminConfig) this.state.superAdminConfig = data.superAdminConfig;
+      this.addSuperAdminLog(`Imported backup JSON (${data.salons.length} salons restored)`, 'security');
+      this.saveToLocalStorage();
+      return { ok: true, count: data.salons.length };
+    } catch (err) {
+      return { ok: false, count: 0, error: (err as Error)?.message || 'Failed to parse JSON' };
+    }
   }
 
   public getSalons(): Salon[] {

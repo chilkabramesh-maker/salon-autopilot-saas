@@ -27,11 +27,9 @@ export class ErrorBoundary extends React.Component<
   handleResetCache = () => {
     try {
       if (typeof window !== 'undefined') {
-        Object.keys(localStorage).forEach((k) => {
-          if (k.includes('salon') || k.includes('salonos')) {
-            localStorage.removeItem(k);
-          }
-        });
+        // Clear only transient session keys while preserving saved client salons
+        sessionStorage.removeItem('salonos_super_admin_session');
+        localStorage.removeItem('salonos_device_fingerprint_v1');
         window.location.reload();
       }
     } catch {

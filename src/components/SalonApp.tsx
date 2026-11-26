@@ -77,10 +77,11 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     const params = new URLSearchParams(window.location.search);
     const activeSlug = params.get('salon') || initialSalon.slug;
     const pitchName = params.get('name');
-    const fallbackParams = pitchName
+    const pitchCity = params.get('city');
+    const fallbackParams = pitchName || pitchCity
       ? {
-          name: pitchName,
-          city: params.get('city') || undefined,
+          name: pitchName || undefined,
+          city: pitchCity || undefined,
           chairs: params.get('chairs') ? parseInt(params.get('chairs')!, 10) : undefined,
           color: params.get('color') || undefined,
           wa: params.get('wa') || undefined,

@@ -44,7 +44,21 @@ export async function getSalonData(
   return mockStore.getSalonBySlug(slugOrId, fallbackParams);
 }
 
+export interface CloudSyncStatus {
+  ok: boolean;
+  message: string;
+}
+
+let lastCloudSyncStatus: CloudSyncStatus = isSupabaseConfigured
+  ? { ok: true, message: 'Saved to Cloud & Vault' }
+  : { ok: false, message: 'Saved to Local Vault (Supabase keys not configured)' };
+
+export function getCloudSyncStatus(): CloudSyncStatus {
+  return lastCloudSyncStatus;
+}
+
 export async function getAllSalons(): Promise<Salon[]> {
+  const localSalons = mockStore.getSalons();
   if (isSupabaseConfigured && supabase) {
     try {
       const { data, error } = await supabase
@@ -52,13 +66,19 @@ export async function getAllSalons(): Promise<Salon[]> {
         .select('*')
         .order('created_at', { ascending: false });
       if (!error && data && data.length > 0) {
-        return (data as Salon[]).map((s) => normalizeSalon(s));
+        const mergedMap = new Map<string, Salon>();
+        localSalons.forEach((s) => mergedMap.set(s.slug, normalizeSalon(s)));
+        (data as Salon[]).forEach((s) => {
+          const norm = normalizeSalon(s);
+          mergedMap.set(norm.slug, norm);
+        });
+        return Array.from(mergedMap.values());
       }
     } catch {
       // fallback
     }
   }
-  return mockStore.getSalons();
+  return localSalons;
 }
 
 export async function getSuperAdminConfig(): Promise<SuperAdminConfig> {
@@ -89,6 +109,10 @@ export function exportFullBackupJson(): string {
   return mockStore.exportFullBackupJson();
 }
 
+export function importFullBackupJson(jsonText: string): { ok: boolean; count: number; error?: string } {
+  return mockStore.importFullBackupJson(jsonText);
+}
+
 export async function createCustomSalon(input: {
   name: string;
   city: string;
@@ -101,7 +125,7 @@ export async function createCustomSalon(input: {
 
   if (isSupabaseConfigured && supabase) {
     try {
-      await supabase.from('salons').upsert([created], { onConflict: 'slug' });
+      const { error } = await supabase.from('salons').upsert([created], { onConflict: 'slug' });
       const services = mockStore.getServices(created.id);
       const staff = mockStore.getStaff(created.id);
       const inv = mockStore.getInventory(created.id);
@@ -110,9 +134,17 @@ export async function createCustomSalon(input: {
         supabase.from('staff').upsert(staff, { onConflict: 'id' }),
         supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
       ]);
+      lastCloudSyncStatus = error
+        ? { ok: false, message: `Local Vault Saved (Cloud error: ${error.message})` }
+        : { ok: true, message: 'Saved to Cloud & Vault' };
     } catch (err) {
-      console.warn('Supabase custom salon sync warning:', err);
+      lastCloudSyncStatus = {
+        ok: false,
+        message: `Local Vault Saved (Cloud error: ${(err as Error)?.message || 'Network'})`,
+      };
     }
+  } else {
+    lastCloudSyncStatus = { ok: false, message: 'Saved to Local Vault (Supabase keys not configured)' };
   }
 
   return created;
