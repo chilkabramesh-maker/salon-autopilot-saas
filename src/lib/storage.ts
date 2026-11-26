@@ -11,6 +11,7 @@ import {
   ProductInventory,
   AutopilotLog,
   PlanBilling,
+  PlanTier,
   SuperAdminConfig,
   StaffDutyStatus
 } from '@/types';
@@ -121,6 +122,10 @@ export async function createCustomSalon(input: {
   total_chairs: number;
   primary_color: string;
   logo_url?: string;
+  plan_tier?: PlanTier;
+  plan_billing?: PlanBilling;
+  plan_amount?: number;
+  feature_flags?: SalonFeatureFlags;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
 

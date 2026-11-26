@@ -24,7 +24,7 @@ import {
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
-import { normalizeSalon } from '@/lib/normalize';
+import { normalizeSalon, PLAN_CATALOG, migratePlanTier } from '@/lib/normalize';
 import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -69,11 +69,13 @@ const ACCENT_SWATCHES = [
   '#4f46e5', // Indigo
 ];
 
-const PLAN_TIERS: PlanTier[] = [
-  'Starter ₹2,499/qtr',
-  'Growth ₹4,999/qtr',
-  'Pro Brand ₹8,999/qtr',
-];
+const PLAN_TIERS: PlanTier[] = ['Silver', 'Gold', 'Platinum'];
+
+const TIER_STYLES: Record<PlanTier, string> = {
+  Silver: 'bg-slate-100 text-slate-800 border-slate-300',
+  Gold: 'bg-amber-50 text-amber-800 border-amber-300',
+  Platinum: 'bg-indigo-50 text-indigo-800 border-indigo-300',
+};
 
 type SuperTab = 'pitch' | 'salons' | 'seo' | 'security';
 
@@ -111,6 +113,9 @@ function SuperAdminContent() {
   const [pitchColor, setPitchColor] = useState('#9333ea');
   const [pitchLogoUrl, setPitchLogoUrl] = useState('');
   const [pitchBlendWhite, setPitchBlendWhite] = useState(true);
+  const [pitchPlanTier, setPitchPlanTier] = useState<PlanTier>('Gold');
+  const [pitchBilling, setPitchBilling] = useState<PlanBilling>('Quarterly');
+  const [pitchAmount, setPitchAmount] = useState<number>(PLAN_CATALOG.Gold.prices.Quarterly);
   const [launchedSalon, setLaunchedSalon] = useState<Salon | null>(null);
   const [copiedDemoLink, setCopiedDemoLink] = useState(false);
   const [copiedVaultId, setCopiedVaultId] = useState<string | null>(null);
@@ -275,6 +280,10 @@ function SuperAdminContent() {
       total_chairs: pitchChairs,
       primary_color: pitchColor,
       logo_url: pitchLogoUrl,
+      plan_tier: pitchPlanTier,
+      plan_billing: pitchBilling,
+      plan_amount: pitchAmount,
+      feature_flags: PLAN_CATALOG[pitchPlanTier].features,
     });
     setLaunchedSalon(created);
     await loadSalons();
@@ -295,8 +304,13 @@ function SuperAdminContent() {
     await loadSalons();
   };
 
-  const handlePlanChange = async (salonId: string, plan_tier: PlanTier) => {
-    await updateSalonConfig(salonId, { plan_tier });
+  const handlePlanChange = async (salonId: string, plan_tier: PlanTier, billing: PlanBilling) => {
+    const preset = PLAN_CATALOG[plan_tier];
+    await updateSalonConfig(salonId, {
+      plan_tier,
+      plan_amount: preset.prices[billing],
+      feature_flags: preset.features,
+    });
     await loadSalons();
   };
 
@@ -655,6 +669,64 @@ function SuperAdminContent() {
                   </div>
                 </div>
 
+                {/* Plan Tier, Billing Cycle & Editable Price Preset */}
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Plan Tier
+                    </label>
+                    <select
+                      value={pitchPlanTier}
+                      onChange={(e) => {
+                        const nextTier = e.target.value as PlanTier;
+                        setPitchPlanTier(nextTier);
+                        setPitchAmount(PLAN_CATALOG[nextTier].prices[pitchBilling]);
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      {PLAN_TIERS.map((pt) => (
+                        <option key={pt} value={pt}>
+                          {PLAN_CATALOG[pt].badgeLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Billing Cycle
+                    </label>
+                    <select
+                      value={pitchBilling}
+                      onChange={(e) => {
+                        const nextBilling = e.target.value as PlanBilling;
+                        setPitchBilling(nextBilling);
+                        setPitchAmount(PLAN_CATALOG[pitchPlanTier].prices[nextBilling]);
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      {(['Monthly', 'Quarterly', 'Yearly'] as PlanBilling[]).map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Closing Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={pitchAmount}
+                      onChange={(e) => setPitchAmount(Number(e.target.value) || 0)}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+
                 <LogoUploader
                   logoUrl={pitchLogoUrl}
                   salonName={pitchName}
@@ -895,17 +967,19 @@ function SuperAdminContent() {
                     : 'bg-rose-50 text-rose-700 border-rose-200';
 
                 const billingCycle: PlanBilling = s.plan_billing || 'Quarterly';
+                const currentTier = migratePlanTier(s.plan_tier);
+                const tierMeta = PLAN_CATALOG[currentTier];
                 const renewBtnLabel =
                   billingCycle === 'Monthly'
                     ? 'Renew (+1 Mo)'
                     : billingCycle === 'Yearly'
                     ? 'Renew (+1 Yr)'
                     : 'Renew (+3 Mos)';
-                const planAmount = s.plan_amount ?? 4999;
+                const planAmount = s.plan_amount ?? tierMeta.prices[billingCycle];
                 const renewalAlertMsg = [
                   `Hello *${s.name}* Team 👋`,
                   `This is a polite subscription reminder from *WhiteLabel SalonOS*.`,
-                  `📌 *Plan:* ${billingCycle} (${formatINR(planAmount)})`,
+                  `📌 *Plan:* ${currentTier} (${billingCycle} • ${formatINR(planAmount)})`,
                   `⏳ *Status:* ${sub.label} (Expiry: ${sub.expiresAt})`,
                   `Please complete your recharge of *${formatINR(planAmount)}* for the next ${billingCycle.toLowerCase()} cycle to keep your online bookings & AI Autopilot running uninterrupted!`,
                 ].join('\n');
@@ -925,9 +999,6 @@ function SuperAdminContent() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-bold text-base text-slate-900">{s.name}</h3>
-                          <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${subPillCls}`}>
-                            {sub.label}
-                          </span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold flex items-center gap-1">
                             <Globe className="w-3 h-3 text-slate-400" />
                             {s.domain || `${s.slug}.salonos.in`}
@@ -939,11 +1010,27 @@ function SuperAdminContent() {
                         <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-3">
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            Expires: {sub.expiresAt} ({billingCycle} • {formatINR(planAmount)})
+                            Expires: {sub.expiresAt}
                           </span>
                           <span>WhatsApp: +{s.whatsapp_number}</span>
                         </p>
                       </div>
+                    </div>
+
+                    {/* Dedicated Subscription & Price Column/Badge */}
+                    <div className="flex flex-col items-start lg:items-end gap-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 flex-shrink-0">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${TIER_STYLES[currentTier]}`}
+                      >
+                        {tierMeta.badgeLabel}
+                      </span>
+                      <div className="text-sm font-black text-slate-900">
+                        {formatINR(planAmount)}{' '}
+                        <span className="text-xs font-semibold text-slate-500">/ {billingCycle}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${subPillCls}`}>
+                        {sub.label}
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -969,13 +1056,15 @@ function SuperAdminContent() {
                       </a>
 
                       <select
-                        value={s.plan_tier || 'Pro Brand ₹8,999/qtr'}
-                        onChange={(e) => handlePlanChange(s.id, e.target.value as PlanTier)}
+                        value={currentTier}
+                        onChange={(e) =>
+                          handlePlanChange(s.id, e.target.value as PlanTier, billingCycle)
+                        }
                         className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       >
                         {PLAN_TIERS.map((pt) => (
                           <option key={pt} value={pt}>
-                            {pt}
+                            {PLAN_CATALOG[pt].badgeLabel}
                           </option>
                         ))}
                       </select>
@@ -1057,7 +1146,11 @@ function SuperAdminContent() {
                     <select
                       value={billingCycle}
                       onChange={async (e) => {
-                        await updateSalonConfig(s.id, { plan_billing: e.target.value as PlanBilling });
+                        const nextBilling = e.target.value as PlanBilling;
+                        await updateSalonConfig(s.id, {
+                          plan_billing: nextBilling,
+                          plan_amount: PLAN_CATALOG[currentTier].prices[nextBilling],
+                        });
                         await loadSalons();
                       }}
                       className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"

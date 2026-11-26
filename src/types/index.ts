@@ -6,10 +6,7 @@ export type StaffDutyStatus =
   | 'second_half_present'
   | 'full_holiday';
 
-export type PlanTier =
-  | 'Starter ₹2,499/qtr'
-  | 'Growth ₹4,999/qtr'
-  | 'Pro Brand ₹8,999/qtr';
+export type PlanTier = 'Silver' | 'Gold' | 'Platinum';
 
 export type PlanBilling = 'Monthly' | 'Quarterly' | 'Yearly';
 

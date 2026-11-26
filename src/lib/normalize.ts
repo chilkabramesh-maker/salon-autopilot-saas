@@ -1,5 +1,68 @@
-import { Salon, SalonFeatureFlags } from '@/types';
+import { Salon, SalonFeatureFlags, PlanTier, PlanBilling } from '@/types';
 import { getISTDateString } from './utils';
+
+export const PLAN_CATALOG: Record<
+  PlanTier,
+  {
+    tier: PlanTier;
+    badgeLabel: string;
+    branchLimit: string;
+    prices: Record<PlanBilling, number>;
+    features: SalonFeatureFlags;
+  }
+> = {
+  Silver: {
+    tier: 'Silver',
+    badgeLabel: 'SILVER • 1 Salon',
+    branchLimit: '1 Salon Branch',
+    prices: { Monthly: 1999, Quarterly: 5499, Yearly: 17999 },
+    features: {
+      enable_chairs: true,
+      enable_staff_tiers: true,
+      enable_loyalty: true,
+      enable_inventory: false,
+      enable_ai_advisor: false,
+      enable_instagram: false,
+    },
+  },
+  Gold: {
+    tier: 'Gold',
+    badgeLabel: 'GOLD • Up to 2 Salons',
+    branchLimit: 'Up to 2 Salon Branches',
+    prices: { Monthly: 3299, Quarterly: 8999, Yearly: 28999 },
+    features: {
+      enable_chairs: true,
+      enable_staff_tiers: true,
+      enable_loyalty: true,
+      enable_inventory: true,
+      enable_ai_advisor: true,
+      enable_instagram: false,
+    },
+  },
+  Platinum: {
+    tier: 'Platinum',
+    badgeLabel: 'PLATINUM • 3+ Salons',
+    branchLimit: '3+ Salon Branches',
+    prices: { Monthly: 4999, Quarterly: 12999, Yearly: 40000 },
+    features: {
+      enable_chairs: true,
+      enable_staff_tiers: true,
+      enable_loyalty: true,
+      enable_inventory: true,
+      enable_ai_advisor: true,
+      enable_instagram: true,
+    },
+  },
+};
+
+export function migratePlanTier(raw?: string | null): PlanTier {
+  if (!raw) return 'Platinum';
+  const lower = raw.toLowerCase();
+  if (lower.startsWith('silver') || lower.startsWith('starter')) return 'Silver';
+  if (lower.startsWith('gold') || lower.startsWith('growth')) return 'Gold';
+  if (lower.startsWith('platinum') || lower.startsWith('pro brand')) return 'Platinum';
+  return 'Platinum';
+}
 
 export function safeArray<T>(val: unknown): T[] {
   return Array.isArray(val) ? (val as T[]) : [];
@@ -83,7 +146,7 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
         ? r.slot_interval_minutes
         : 30,
     domain: r.domain || `${(r.slug || 'salon').replace(/[^a-z0-9]/gi, '')}.in`,
-    plan_tier: r.plan_tier || 'Pro Brand ₹8,999/qtr',
+    plan_tier: migratePlanTier(r.plan_tier),
     plan_billing: r.plan_billing || 'Quarterly',
     plan_amount: typeof r.plan_amount === 'number' ? r.plan_amount : 4999,
     subscription_expires_at: validExpiry,

@@ -11,6 +11,7 @@ import {
   ProductInventory,
   AutopilotLog,
   PlanBilling,
+  PlanTier,
   SuperAdminConfig,
   StaffDutyStatus
 } from '@/types';
@@ -374,6 +375,10 @@ class MockStore {
     primary_color: string;
     logo_url?: string;
     forcedSlug?: string;
+    plan_tier?: PlanTier;
+    plan_billing?: PlanBilling;
+    plan_amount?: number;
+    feature_flags?: SalonFeatureFlags;
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -425,9 +430,9 @@ class MockStore {
       closing_time: '21:00',
       slot_interval_minutes: 30,
       domain: `${slug.replace(/-/g, '')}.in`,
-      plan_tier: 'Pro Brand ₹8,999/qtr',
-      plan_billing: 'Quarterly',
-      plan_amount: 4999,
+      plan_tier: input.plan_tier || 'Platinum',
+      plan_billing: input.plan_billing || 'Quarterly',
+      plan_amount: input.plan_amount ?? 12999,
       subscription_expires_at: getISTDateString(new Date(Date.now() + 90 * 86400000)),
       grace_buffer_days: 5,
       agency_whatsapp: '919823045678',
@@ -436,7 +441,7 @@ class MockStore {
       meta_title: preset.metaTitleTemplate.replace('{name}', input.name),
       meta_description: preset.metaDescTemplate.replace('{name}', input.name),
       google_review_url: `https://g.page/r/${slug}/review`,
-      feature_flags: {
+      feature_flags: input.feature_flags || {
         enable_chairs: true,
         enable_staff_tiers: true,
         enable_inventory: true,
