@@ -1,0 +1,337 @@
+import { 
+  Salon, 
+  Staff, 
+  Service, 
+  Booking, 
+  LoyaltyRecord, 
+  InstagramReel, 
+  TimeSlot, 
+  BookingStatus,
+  SalonFeatureFlags,
+  ProductInventory,
+  AutopilotLog
+} from '@/types';
+import { mockStore } from './mockStore';
+import { supabase, isSupabaseConfigured } from './supabaseClient';
+
+export interface PitchQueryParams {
+  name?: string;
+  city?: string;
+  chairs?: number;
+  color?: string;
+  wa?: string;
+}
+
+export async function getSalonData(
+  slugOrId?: string,
+  fallbackParams?: PitchQueryParams
+): Promise<Salon> {
+  if (isSupabaseConfigured && supabase && slugOrId) {
+    try {
+      const { data, error } = await supabase
+        .from('salons')
+        .select('*')
+        .or(`slug.eq.${slugOrId},id.eq.${slugOrId}`)
+        .maybeSingle();
+      if (!error && data) return data as Salon;
+    } catch {
+      // fallback to local mockStore
+    }
+  }
+  return mockStore.getSalonBySlug(slugOrId, fallbackParams);
+}
+
+export async function getAllSalons(): Promise<Salon[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('salons')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data && data.length > 0) return data as Salon[];
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.getSalons();
+}
+
+export async function createCustomSalon(input: {
+  name: string;
+  city: string;
+  whatsapp_number: string;
+  total_chairs: number;
+  primary_color: string;
+}): Promise<Salon> {
+  const created = mockStore.createCustomSalon(input);
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('salons').upsert([created], { onConflict: 'slug' });
+      const services = mockStore.getServices(created.id);
+      const staff = mockStore.getStaff(created.id);
+      const inv = mockStore.getInventory(created.id);
+      await Promise.all([
+        supabase.from('services').upsert(services, { onConflict: 'id' }),
+        supabase.from('staff').upsert(staff, { onConflict: 'id' }),
+        supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
+      ]);
+    } catch (err) {
+      console.warn('Supabase custom salon sync warning:', err);
+    }
+  }
+
+  return created;
+}
+
+export async function updateSalonConfig(salonId: string, updates: Partial<Salon>): Promise<Salon> {
+  const updated = mockStore.updateSalonConfig(salonId, updates);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('salons').update(updates).eq('id', salonId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function updateSalonReels(salonId: string, reels: InstagramReel[]): Promise<InstagramReel[]> {
+  return mockStore.updateSalonReels(salonId, reels);
+}
+
+export async function getSalonStaff(salonId: string): Promise<Staff[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('staff')
+        .select('*')
+        .eq('salon_id', salonId)
+        .order('tier_surcharge', { ascending: false });
+      if (!error && data && data.length > 0) return data as Staff[];
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.getStaff(salonId);
+}
+
+export async function getSalonServices(salonId: string, category?: string): Promise<Service[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      let query = supabase.from('services').select('*').eq('salon_id', salonId);
+      if (category && category !== 'All') {
+        query = query.eq('category', category);
+      }
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) return data as Service[];
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.getServices(salonId, category);
+}
+
+export async function getTimeSlots(salonId: string, date: string): Promise<TimeSlot[]> {
+  return mockStore.getTimeSlots(salonId, date);
+}
+
+export async function createNewBooking(
+  bookingData: Omit<Booking, 'id' | 'created_at' | 'chair_number'> & { chair_number?: number }
+): Promise<Booking> {
+  const newBooking = mockStore.createBooking(bookingData);
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('appointments').insert([newBooking]);
+    } catch (err) {
+      console.warn('Supabase appointment sync warning:', err);
+    }
+  }
+
+  return newBooking;
+}
+
+export async function getSalonBookings(salonId: string, date?: string): Promise<Booking[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      let query = supabase.from('appointments').select('*').eq('salon_id', salonId);
+      if (date) query = query.eq('booking_date', date);
+      const { data, error } = await query.order('created_at', { ascending: false });
+      if (!error && data && data.length > 0) return data as Booking[];
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.getBookings(salonId, date);
+}
+
+export async function getAllSalonBookings(salonId: string): Promise<Booking[]> {
+  return mockStore.getAllBookings(salonId);
+}
+
+export async function updateBookingStatus(bookingId: string, status: BookingStatus): Promise<Booking | null> {
+  const updated = mockStore.updateBookingStatus(bookingId, status);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase.from('appointments').update({ status: updated.status }).eq('id', bookingId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function verifyArrivalAndStartChair(bookingId: string): Promise<Booking | null> {
+  const updated = mockStore.verifyArrivalAndStartChair(bookingId);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('appointments')
+        .update({
+          status: updated.status,
+          arrival_verified: true,
+          started_at: updated.started_at,
+          timer_end_at: updated.timer_end_at,
+        })
+        .eq('id', bookingId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function verifyMirrorQR(salonId: string, chairNumber: number): Promise<Booking | null> {
+  const updated = mockStore.verifyMirrorQR(salonId, chairNumber);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('appointments')
+        .update({
+          status: updated.status,
+          arrival_verified: true,
+          started_at: updated.started_at,
+          timer_end_at: updated.timer_end_at,
+        })
+        .eq('id', updated.id);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function fastForwardChairTimer(bookingId: string): Promise<Booking | null> {
+  return mockStore.fastForwardChairTimer(bookingId);
+}
+
+export async function completeChairAutopilot(bookingId: string): Promise<Booking | null> {
+  const updated = mockStore.completeChairAutopilot(bookingId);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('appointments')
+        .update({ status: 'completed', timer_end_at: updated.timer_end_at })
+        .eq('id', bookingId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function getInventory(salonId: string): Promise<ProductInventory[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.from('inventory').select('*').eq('salon_id', salonId);
+      if (!error && data && data.length > 0) return data as ProductInventory[];
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.getInventory(salonId);
+}
+
+export async function restockProduct(productId: string, addUnits = 5): Promise<ProductInventory | null> {
+  const updated = mockStore.restockProduct(productId, addUnits);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('inventory')
+        .update({ stock_units: updated.stock_units })
+        .eq('id', productId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function getAutopilotLogs(salonId: string): Promise<AutopilotLog[]> {
+  return mockStore.getAutopilotLogs(salonId);
+}
+
+export async function getAllLoyalty(salonId: string): Promise<LoyaltyRecord[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.from('customers').select('*').eq('salon_id', salonId);
+      if (!error && data && data.length > 0) return data as LoyaltyRecord[];
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.getAllLoyalty(salonId);
+}
+
+export async function redeemLoyaltyCoupon(loyaltyId: string): Promise<LoyaltyRecord | null> {
+  const updated = mockStore.redeemLoyaltyCoupon(loyaltyId);
+  if (isSupabaseConfigured && supabase && updated?.coupon_code) {
+    try {
+      await supabase
+        .from('coupons')
+        .update({ is_redeemed: true, redeemed_at: updated.coupon_redeemed_at })
+        .eq('coupon_code', updated.coupon_code);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function lookupLoyalty(salonId: string, phone: string): Promise<LoyaltyRecord | null> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+      const { data, error } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('salon_id', salonId)
+        .eq('customer_phone', cleanPhone)
+        .maybeSingle();
+      if (!error && data) return data as LoyaltyRecord;
+    } catch {
+      // fallback
+    }
+  }
+  return mockStore.checkLoyalty(salonId, phone);
+}
+
+export async function getInstagramReels(salonId: string): Promise<InstagramReel[]> {
+  return mockStore.getReels(salonId);
+}
+
+export async function updateFeatureFlags(salonId: string, flags: Partial<SalonFeatureFlags>): Promise<Salon> {
+  const updated = mockStore.updateSalonFeatureFlags(salonId, flags);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase
+        .from('salons')
+        .update({ feature_flags: updated.feature_flags })
+        .eq('id', salonId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}

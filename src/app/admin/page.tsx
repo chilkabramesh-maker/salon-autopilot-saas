@@ -1,0 +1,628 @@
+'use client';
+
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { 
+  Salon, 
+  Staff, 
+  Service,
+  Booking, 
+  LoyaltyRecord, 
+  ProductInventory, 
+  AutopilotLog 
+} from '@/types';
+import { 
+  getSalonData, 
+  getSalonStaff, 
+  getSalonServices,
+  getSalonBookings, 
+  getInventory, 
+  getAutopilotLogs, 
+  getAllLoyalty,
+  createNewBooking
+} from '@/lib/storage';
+import { SEED_SALONS } from '@/lib/seedData';
+import { formatINR, getISTDateString, getISTTimeString } from '@/lib/utils';
+import { AdminPinGate } from '@/components/admin/AdminPinGate';
+import { LiveFloorTab } from '@/components/admin/LiveFloorTab';
+import { RetentionTab } from '@/components/admin/RetentionTab';
+import { SmartQRKitTab } from '@/components/admin/SmartQRKitTab';
+import { TeamTab } from '@/components/admin/TeamTab';
+import { StockTab } from '@/components/admin/StockTab';
+import { motion, AnimatePresence } from 'framer-motion';
+import confetti from 'canvas-confetti';
+import { 
+  Armchair, 
+  Gift, 
+  QrCode, 
+  Users, 
+  Package, 
+  ExternalLink, 
+  Bot, 
+  LogOut,
+  TrendingUp,
+  Search,
+  Plus,
+  Keyboard,
+  X,
+  UserCheck
+} from 'lucide-react';
+
+type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock';
+
+function AdminDashboardContent() {
+  const searchParams = useSearchParams();
+  const salonSlug = searchParams.get('salon') || 'aura';
+
+  const [unlocked, setUnlocked] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminTab>('floor');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showQuickWalkIn, setShowQuickWalkIn] = useState(false);
+
+  // Quick Walk-In Form State
+  const [walkInName, setWalkInName] = useState('');
+  const [walkInPhone, setWalkInPhone] = useState('');
+  const [walkInServiceId, setWalkInServiceId] = useState('');
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const [salon, setSalon] = useState<Salon>(SEED_SALONS[0]);
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [inventory, setInventory] = useState<ProductInventory[]>([]);
+  const [logs, setLogs] = useState<AutopilotLog[]>([]);
+  const [loyalty, setLoyalty] = useState<LoyaltyRecord[]>([]);
+
+  const loadAll = async () => {
+    const pitchName = searchParams.get('name');
+    const fallbackParams = pitchName
+      ? {
+          name: pitchName,
+          city: searchParams.get('city') || undefined,
+          chairs: searchParams.get('chairs') ? parseInt(searchParams.get('chairs')!, 10) : undefined,
+          color: searchParams.get('color') || undefined,
+          wa: searchParams.get('wa') || undefined,
+        }
+      : undefined;
+    const s = await getSalonData(salonSlug, fallbackParams);
+    const [st, srv, bk, inv, lg, loy] = await Promise.all([
+      getSalonStaff(s.id),
+      getSalonServices(s.id),
+      getSalonBookings(s.id),
+      getInventory(s.id),
+      getAutopilotLogs(s.id),
+      getAllLoyalty(s.id),
+    ]);
+    setSalon(s);
+    setStaff(st);
+    setServices(srv);
+    if (srv.length > 0 && !walkInServiceId) {
+      setWalkInServiceId(srv[0].id);
+    }
+    setBookings(bk);
+    setInventory(inv);
+    setLogs(lg);
+    setLoyalty(loy);
+  };
+
+  useEffect(() => {
+    loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salonSlug]);
+
+  // Global Keyboard Shortcuts (safely disabled inside inputs/textareas/selects)
+  useEffect(() => {
+    if (!unlocked) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      // Escape always closes open modals/popovers or blurs search
+      if (e.key === 'Escape') {
+        if (showQuickWalkIn) {
+          setShowQuickWalkIn(false);
+          return;
+        }
+        if (showShortcuts) {
+          setShowShortcuts(false);
+          return;
+        }
+        if (isTyping) {
+          (target as HTMLInputElement).blur();
+        }
+        return;
+      }
+
+      // Ctrl+K / Cmd+K works even when typing
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === '1') {
+        setActiveTab('floor');
+      } else if (e.key === '2') {
+        setActiveTab('retention');
+      } else if (e.key === '3') {
+        setActiveTab('qr');
+      } else if (e.key === '4') {
+        setActiveTab('team');
+      } else if (e.key === '5') {
+        setActiveTab('stock');
+      } else if (e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setShowQuickWalkIn(true);
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [unlocked, showQuickWalkIn, showShortcuts]);
+
+  const handleQuickWalkInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPhone = walkInPhone.replace(/\D/g, '').slice(-10);
+    if (!walkInName.trim() || cleanPhone.length !== 10) return;
+
+    const srv = services.find((s) => s.id === walkInServiceId) || services[0];
+    if (!srv) return;
+
+    const occupiedChairs = bookings.filter((b) => b.status === 'in_chair').map((b) => b.chair_number);
+    let freeChair = 1;
+    for (let c = 1; c <= salon.total_chairs; c++) {
+      if (!occupiedChairs.includes(c)) {
+        freeChair = c;
+        break;
+      }
+    }
+
+    await createNewBooking({
+      salon_id: salon.id,
+      customer_name: walkInName.trim(),
+      customer_phone: cleanPhone,
+      service_ids: [srv.id],
+      service_names: [srv.name],
+      booking_date: getISTDateString(),
+      booking_time: getISTTimeString(),
+      duration_minutes: srv.duration_minutes,
+      total_price: srv.price,
+      status: 'in_chair',
+      chair_number: freeChair,
+      is_walkin: true,
+    });
+
+    setWalkInName('');
+    setWalkInPhone('');
+    setShowQuickWalkIn(false);
+    setActiveTab('floor');
+    await loadAll();
+    try {
+      confetti({ particleCount: 60, spread: 50, origin: { y: 0.6 } });
+    } catch {
+      // ignore
+    }
+  };
+
+  if (!unlocked) {
+    return (
+      <AdminPinGate
+        salon={salon}
+        onUnlock={() => setUnlocked(true)}
+        expectedPin="1234"
+        badgeText="Owner Autopilot OS"
+      />
+    );
+  }
+
+  const todayRevenue = bookings
+    .filter((b) => b.status !== 'cancelled')
+    .reduce((sum, b) => sum + b.total_price, 0);
+  const activeChairsCount = bookings.filter((b) => b.status === 'in_chair').length;
+  const lowStockCount = inventory.filter((i) => i.stock_units <= i.low_stock_threshold).length;
+  const vipReadyCount = loyalty.filter(
+    (l) => l.total_visits >= salon.loyalty_target_visits && !l.coupon_redeemed
+  ).length;
+
+  const TABS: { id: AdminTab; keyHint: string; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: 'floor', keyHint: '1', label: 'Live Floor', shortLabel: 'Floor', icon: <Armchair className="w-4 h-4" />, badge: activeChairsCount },
+    { id: 'retention', keyHint: '2', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount },
+    { id: 'qr', keyHint: '3', label: 'Smart QR Kit', shortLabel: 'QR Kit', icon: <QrCode className="w-4 h-4" /> },
+    { id: 'team', keyHint: '4', label: 'Team & Tiers', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> },
+    { id: 'stock', keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 lg:pb-12">
+      {/* Light Enterprise Top Header */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs print:hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-sm flex-shrink-0"
+              style={{ backgroundColor: salon.primary_color }}
+            >
+              <Bot className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-bold text-sm sm:text-base tracking-tight text-slate-900 truncate">
+                  {salon.name}
+                </h1>
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200">
+                  AI Autopilot ON
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500">Owner Command Center</p>
+            </div>
+          </div>
+
+          {/* Search Bar (/ or Ctrl+K) */}
+          <div className="hidden md:flex items-center relative w-64 lg:w-72">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search clients, stock, team... (/)"
+              className="w-full pl-8 pr-12 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <kbd className="absolute right-2 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500">
+              Ctrl+K
+            </kbd>
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowQuickWalkIn(true)}
+              className="px-3 py-1.5 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              style={{ backgroundColor: salon.primary_color }}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Walk-In (N)</span>
+            </button>
+
+            {/* Shortcuts [?] Pill */}
+            <div className="relative hidden lg:block">
+              <button
+                onClick={() => setShowShortcuts(!showShortcuts)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <Keyboard className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Shortcuts [?]</span>
+              </button>
+
+              {showShortcuts && (
+                <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 text-xs space-y-2">
+                  <div className="flex items-center justify-between font-bold text-slate-900 pb-1.5 border-b border-slate-100">
+                    <span>Keyboard Shortcuts</span>
+                    <button onClick={() => setShowShortcuts(false)} className="text-slate-400 hover:text-slate-700">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Switch Tabs</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">1 – 5</kbd>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Quick Search</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">/ or Ctrl+K</kbd>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>New Walk-In</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">N</kbd>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Close Modal</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">Esc</kbd>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Link
+              href={`/?salon=${salon.slug}`}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <span className="hidden sm:inline">Public Site</span>
+              <span className="sm:hidden">Site</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
+
+            <button
+              onClick={() => setUnlocked(false)}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              title="Lock Dashboard"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 print:hidden">
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Live Chairs
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className="text-2xl font-bold text-slate-900">
+                {activeChairsCount} / {salon.total_chairs}
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                Ticking Live
+              </span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Today&apos;s Pipeline
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className="text-2xl font-bold text-slate-900">{formatINR(todayRevenue)}</span>
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              VIP Coupons Ready
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className="text-2xl font-bold text-emerald-700">{vipReadyCount}</span>
+              <span className="text-[11px] font-medium text-slate-500">5-Visit Target</span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Low Stock Alerts
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className={`text-2xl font-bold ${lowStockCount > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
+                {lowStockCount}
+              </span>
+              <span className="text-[11px] font-medium text-slate-500">≤ 3 units</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop / Laptop Widescreen Tabs */}
+        <div className="hidden lg:flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm w-fit print:hidden">
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  active
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                <kbd
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono ${
+                    active ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {tab.keyHint}
+                </kbd>
+                {typeof tab.badge === 'number' && tab.badge > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      active ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab Content */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+          >
+            {activeTab === 'floor' && (
+              <LiveFloorTab
+                salon={salon}
+                bookings={bookings}
+                logs={logs}
+                searchQuery={searchQuery}
+                onRefresh={loadAll}
+              />
+            )}
+            {activeTab === 'retention' && (
+              <RetentionTab
+                salon={salon}
+                records={loyalty}
+                searchQuery={searchQuery}
+                onRefresh={loadAll}
+              />
+            )}
+            {activeTab === 'qr' && <SmartQRKitTab salon={salon} />}
+            {activeTab === 'team' && (
+              <TeamTab
+                salon={salon}
+                staff={staff}
+                bookings={bookings}
+                searchQuery={searchQuery}
+              />
+            )}
+            {activeTab === 'stock' && (
+              <StockTab
+                salon={salon}
+                inventory={inventory}
+                searchQuery={searchQuery}
+                onRefresh={loadAll}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* Quick Walk-In Modal (Shortcut: N) */}
+      {showQuickWalkIn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-bold text-base text-slate-900">Quick Walk-In Check-In</h3>
+              </div>
+              <button
+                onClick={() => setShowQuickWalkIn(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickWalkInSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Client Full Name *
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={walkInName}
+                  onChange={(e) => setWalkInName(e.target.value)}
+                  placeholder="e.g. Rohan Kulkarni"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  10-Digit WhatsApp Number *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  required
+                  value={walkInPhone}
+                  onChange={(e) => setWalkInPhone(e.target.value.replace(/\D/g, ''))}
+                  placeholder="9876543210"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Select Service *
+                </label>
+                <select
+                  value={walkInServiceId}
+                  onChange={(e) => setWalkInServiceId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {services.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({formatINR(s.price)} • {s.duration_minutes}m)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickWalkIn(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel (Esc)
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl text-white text-xs font-bold shadow-sm"
+                  style={{ backgroundColor: salon.primary_color }}
+                >
+                  Seat &amp; Start Timer
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Mobile App-Like Bottom Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-2 flex items-center justify-around shadow-lg print:hidden">
+        {TABS.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold transition-colors ${
+                active ? 'text-slate-900' : 'text-slate-500'
+              }`}
+            >
+              <div
+                className={`p-1.5 rounded-xl ${active ? 'text-white shadow-sm' : ''}`}
+                style={{ backgroundColor: active ? salon.primary_color : undefined }}
+              >
+                {tab.icon}
+              </div>
+              <span>{tab.shortLabel}</span>
+              {typeof tab.badge === 'number' && tab.badge > 0 && (
+                <span className="absolute -top-0.5 right-1 w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-bold flex items-center justify-center">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 text-slate-700 flex items-center justify-center text-xs">
+          Loading AI Autopilot Dashboard...
+        </div>
+      }
+    >
+      <AdminDashboardContent />
+    </Suspense>
+  );
+}

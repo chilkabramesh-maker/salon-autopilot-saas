@@ -1,0 +1,221 @@
+'use client';
+
+import React from 'react';
+import { Booking, Salon } from '@/types';
+import { formatINR, formatPhoneIndian, buildWhatsAppUrl } from '@/lib/utils';
+import { 
+  CheckCircle2, 
+  MessageCircle, 
+  Armchair, 
+  Calendar, 
+  Clock, 
+  User, 
+  Scissors, 
+  Share2, 
+  Printer, 
+  ArrowLeft,
+  QrCode
+} from 'lucide-react';
+
+interface BookingPassProps {
+  booking: Booking;
+  salon: Salon;
+  onDone: () => void;
+}
+
+export const BookingPass: React.FC<BookingPassProps> = ({
+  booking,
+  salon,
+  onDone,
+}) => {
+  // Format WhatsApp confirmation text
+  const whatsappMessage = [
+    `✨ *SALON APPOINTMENT CONFIRMATION* ✨`,
+    `🏢 *Salon:* ${salon.name}`,
+    `📌 *Booking Ref:* ${booking.id}`,
+    `👤 *Client:* ${booking.customer_name}`,
+    `📞 *WhatsApp:* +91 ${booking.customer_phone.slice(-10)}`,
+    `📅 *Date:* ${booking.booking_date}`,
+    `⏰ *Time Slot:* ${booking.booking_time}`,
+    `🪑 *Assigned Chair:* Chair #${booking.chair_number}`,
+    booking.staff_name ? `✂️ *Stylist:* ${booking.staff_name} (${booking.staff_tier || 'Stylist'})` : '✂️ *Stylist:* Any Available Expert',
+    `💇 *Services:* ${booking.service_names.join(', ')}`,
+    `💰 *Total Amount:* ${formatINR(booking.total_price)}`,
+    `📍 *Address:* ${salon.address}`,
+    `\nHello! I have booked my appointment through your online portal. Looking forward to my visit!`,
+  ].join('\n');
+
+  const waLink = buildWhatsAppUrl(salon.whatsapp_number, whatsappMessage);
+
+  return (
+    <div className="w-full max-w-md mx-auto my-2 animate-fadeIn">
+      {/* Boarding Pass Container */}
+      <div className="bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden relative">
+        {/* Pass Top Header */}
+        <div 
+          className="p-6 text-white text-center relative"
+          style={{
+            background: `linear-gradient(135deg, ${salon.primary_color} 0%, #0f172a 100%)`
+          }}
+        >
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white/20 backdrop-blur-md mb-2 border border-white/30">
+            <CheckCircle2 className="w-7 h-7 text-emerald-400" />
+          </div>
+          <h2 className="text-xl font-black tracking-tight">Appointment Confirmed!</h2>
+          <p className="text-xs text-stone-200 mt-0.5">
+            Your chair is reserved at {salon.name}
+          </p>
+
+          <div className="mt-3 inline-block px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-mono font-bold tracking-widest text-amber-300">
+            {booking.id}
+          </div>
+        </div>
+
+        {/* Perforated Divider */}
+        <div className="relative flex items-center justify-between px-2 bg-stone-50">
+          <div className="w-5 h-5 rounded-full bg-stone-900 -ml-4" />
+          <div className="flex-1 border-b-2 border-dashed border-stone-300 mx-2" />
+          <div className="w-5 h-5 rounded-full bg-stone-900 -mr-4" />
+        </div>
+
+        {/* Pass Details Body */}
+        <div className="p-6 space-y-5 bg-stone-50/50">
+          {/* Chair Highlight Card */}
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/90 flex items-center justify-between shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-md">
+                <Armchair className="w-6 h-6" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">
+                  Reserved Station
+                </span>
+                <span className="text-xl font-black text-stone-900">
+                  Chair #{booking.chair_number}
+                </span>
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                Ready for Service
+              </span>
+            </div>
+          </div>
+
+          {/* Grid of Key Info */}
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-white border border-stone-200 shadow-2xs">
+              <span className="text-stone-400 font-semibold flex items-center gap-1 mb-1">
+                <Calendar className="w-3.5 h-3.5 text-stone-500" />
+                Date
+              </span>
+              <p className="font-bold text-stone-900">{booking.booking_date}</p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-white border border-stone-200 shadow-2xs">
+              <span className="text-stone-400 font-semibold flex items-center gap-1 mb-1">
+                <Clock className="w-3.5 h-3.5 text-stone-500" />
+                Slot Time
+              </span>
+              <p className="font-bold text-stone-900">{booking.booking_time}</p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-white border border-stone-200 shadow-2xs">
+              <span className="text-stone-400 font-semibold flex items-center gap-1 mb-1">
+                <User className="w-3.5 h-3.5 text-stone-500" />
+                Client
+              </span>
+              <p className="font-bold text-stone-900 truncate">{booking.customer_name}</p>
+              <p className="text-[10px] text-stone-500">{formatPhoneIndian(booking.customer_phone)}</p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-white border border-stone-200 shadow-2xs">
+              <span className="text-stone-400 font-semibold flex items-center gap-1 mb-1">
+                <Scissors className="w-3.5 h-3.5 text-stone-500" />
+                Stylist
+              </span>
+              <p className="font-bold text-stone-900 truncate">
+                {booking.staff_name || 'Any Available'}
+              </p>
+              <p className="text-[10px] text-amber-700 font-semibold">
+                {booking.staff_tier || 'Standard Tier'}
+              </p>
+            </div>
+          </div>
+
+          {/* Services List */}
+          <div className="p-4 rounded-xl bg-white border border-stone-200 shadow-2xs">
+            <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider block mb-2">
+              Booked Services ({booking.service_names.length})
+            </span>
+            <ul className="space-y-1.5 text-xs">
+              {booking.service_names.map((name, i) => (
+                <li key={i} className="flex items-center justify-between text-stone-800">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
+                    {name}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-sm">
+              <span className="font-semibold text-stone-600">Total Payable</span>
+              <span className="text-lg font-black text-stone-900">
+                {formatINR(booking.total_price)}
+              </span>
+            </div>
+          </div>
+
+          {/* Simulated QR Code for Front-desk Scan */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-stone-100 border border-stone-200 text-stone-600">
+            <div className="flex items-center gap-2.5">
+              <QrCode className="w-8 h-8 text-stone-800" />
+              <div>
+                <p className="text-xs font-bold text-stone-900">Instant Check-In Pass</p>
+                <p className="text-[10px] text-stone-500">Show to receptionist upon arrival</p>
+              </div>
+            </div>
+            <span className="text-[10px] font-mono font-bold text-stone-400">
+              SECURE-PASS
+            </span>
+          </div>
+
+          {/* 1-Tap Send Confirmation on WhatsApp Button */}
+          <a
+            href={waLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full flex items-center justify-center gap-2.5 px-5 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-sm sm:text-base shadow-lg shadow-emerald-600/30 transition-all text-center"
+          >
+            <MessageCircle className="w-5 h-5 fill-white text-white" />
+            <span>Send Confirmation on WhatsApp</span>
+          </a>
+
+          <p className="text-center text-[11px] text-stone-400">
+            Pre-fills full appointment slip to {salon.name}&apos;s verified number
+          </p>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="p-4 bg-stone-100 border-t border-stone-200 flex items-center justify-between">
+          <button
+            onClick={onDone}
+            className="flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-900 px-3 py-2 rounded-lg hover:bg-stone-200/60 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Home</span>
+          </button>
+
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900 px-2.5 py-1.5 rounded-lg border border-stone-300 hover:bg-white transition-colors"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Save / Print</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

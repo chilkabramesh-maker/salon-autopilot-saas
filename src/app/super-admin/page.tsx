@@ -1,0 +1,821 @@
+'use client';
+
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import Link from 'next/link';
+import { Salon, SalonFeatureFlags, PlanTier, InstagramReel } from '@/types';
+import { 
+  getAllSalons, 
+  createCustomSalon, 
+  updateFeatureFlags, 
+  updateSalonConfig,
+  getInstagramReels,
+  updateSalonReels
+} from '@/lib/storage';
+import { SEED_SALONS } from '@/lib/seedData';
+import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
+import { buildWhatsAppUrl } from '@/lib/utils';
+import { AdminPinGate } from '@/components/admin/AdminPinGate';
+import { motion } from 'framer-motion';
+import confetti from 'canvas-confetti';
+import { 
+  Crown, 
+  Rocket, 
+  Globe, 
+  Sparkles, 
+  ExternalLink, 
+  CheckCircle2, 
+  Sliders, 
+  Search, 
+  Instagram, 
+  Lock, 
+  Save,
+  ShieldCheck,
+  Calendar,
+  Keyboard,
+  X,
+  Copy,
+  MessageCircle,
+  Check
+} from 'lucide-react';
+
+const ACCENT_SWATCHES = [
+  '#9333ea', // Royal Purple
+  '#0284c7', // Vizag Ocean Blue
+  '#be123c', // Crimson Rose
+  '#0f766e', // Emerald Teal
+  '#d97706', // Gold Amber
+  '#4f46e5', // Indigo
+];
+
+const PLAN_TIERS: PlanTier[] = [
+  'Starter ₹2,499/qtr',
+  'Growth ₹4,999/qtr',
+  'Pro Brand ₹8,999/qtr',
+];
+
+type SuperTab = 'pitch' | 'salons' | 'seo';
+
+function SuperAdminContent() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [activeTab, setActiveTab] = useState<SuperTab>('pitch');
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  const pitchInputRef = useRef<HTMLInputElement>(null);
+
+  const [salons, setSalons] = useState<Salon[]>([]);
+  const [selectedSeoSalonId, setSelectedSeoSalonId] = useState<string>('');
+  const [seoForm, setSeoForm] = useState({
+    meta_title: '',
+    meta_description: '',
+    google_review_url: '',
+  });
+  const [reelsForm, setReelsForm] = useState<InstagramReel[]>([]);
+  const [seoSaved, setSeoSaved] = useState(false);
+
+  // Pitch Mode Form
+  const [pitchName, setPitchName] = useState('RV Salons');
+  const [pitchCity, setPitchCity] = useState('Hyderabad');
+  const [pitchWa, setPitchWa] = useState('9876543210');
+  const [pitchChairs, setPitchChairs] = useState(6);
+  const [pitchColor, setPitchColor] = useState('#9333ea');
+  const [launchedSalon, setLaunchedSalon] = useState<Salon | null>(null);
+  const [copiedDemoLink, setCopiedDemoLink] = useState(false);
+
+  const buildCrossDeviceQuery = (s: Salon) => {
+    const params = new URLSearchParams({
+      salon: s.slug,
+      name: s.name,
+      city: s.city,
+      chairs: String(s.total_chairs),
+      color: s.primary_color,
+    });
+    return `?${params.toString()}`;
+  };
+
+  const getFullDemoUrl = (s: Salon) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/${buildCrossDeviceQuery(s)}`;
+  };
+
+  const handleCopyDemoLink = async (s: Salon) => {
+    const url = getFullDemoUrl(s);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedDemoLink(true);
+      setTimeout(() => setCopiedDemoLink(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const loadSalons = async () => {
+    const list = await getAllSalons();
+    setSalons(list);
+    if (list.length > 0 && !selectedSeoSalonId) {
+      selectSalonForSeo(list[0]);
+    }
+  };
+
+  useEffect(() => {
+    if (unlocked) {
+      loadSalons();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlocked]);
+
+  // Keyboard-first shortcuts
+  useEffect(() => {
+    if (!unlocked) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      if (e.key === 'Escape') {
+        if (showShortcuts) {
+          setShowShortcuts(false);
+          return;
+        }
+        if (isTyping) {
+          (target as HTMLInputElement).blur();
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setActiveTab('pitch');
+        setTimeout(() => pitchInputRef.current?.focus(), 50);
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        setActiveTab('pitch');
+        setTimeout(() => pitchInputRef.current?.focus(), 50);
+      } else if (e.key === '1') {
+        setActiveTab('pitch');
+      } else if (e.key === '2') {
+        setActiveTab('salons');
+      } else if (e.key === '3') {
+        setActiveTab('seo');
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [unlocked, showShortcuts]);
+
+  const selectSalonForSeo = async (s: Salon) => {
+    setSelectedSeoSalonId(s.id);
+    setSeoForm({
+      meta_title: s.meta_title || `${s.name} | ${s.city}`,
+      meta_description: s.meta_description || s.tagline,
+      google_review_url: s.google_review_url || '',
+    });
+    const r = await getInstagramReels(s.id);
+    setReelsForm(r);
+  };
+
+  const handleCityPreset = (cityKey: string) => {
+    setPitchCity(cityKey);
+    const preset = REGIONAL_PRESETS[cityKey];
+    if (preset) {
+      setPitchColor(preset.defaultColor);
+    }
+  };
+
+  const handleLaunchDemo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pitchName.trim()) return;
+    const created = await createCustomSalon({
+      name: pitchName.trim(),
+      city: pitchCity,
+      whatsapp_number: pitchWa,
+      total_chairs: pitchChairs,
+      primary_color: pitchColor,
+    });
+    setLaunchedSalon(created);
+    await loadSalons();
+    selectSalonForSeo(created);
+    try {
+      confetti({ particleCount: 90, spread: 70, origin: { y: 0.5 } });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleFlag = async (
+    salonId: string,
+    key: keyof SalonFeatureFlags,
+    val: boolean
+  ) => {
+    await updateFeatureFlags(salonId, { [key]: val });
+    await loadSalons();
+  };
+
+  const handlePlanChange = async (salonId: string, plan_tier: PlanTier) => {
+    await updateSalonConfig(salonId, { plan_tier });
+    await loadSalons();
+  };
+
+  const handleSaveSeo = async () => {
+    if (!selectedSeoSalonId) return;
+    await updateSalonConfig(selectedSeoSalonId, {
+      meta_title: seoForm.meta_title,
+      meta_description: seoForm.meta_description,
+      google_review_url: seoForm.google_review_url,
+    });
+    if (reelsForm.length > 0) {
+      await updateSalonReels(selectedSeoSalonId, reelsForm);
+    }
+    setSeoSaved(true);
+    await loadSalons();
+    setTimeout(() => setSeoSaved(false), 2500);
+  };
+
+  if (!unlocked) {
+    return (
+      <AdminPinGate
+        salon={{ ...SEED_SALONS[0], primary_color: '#6366f1' }}
+        onUnlock={() => setUnlocked(true)}
+        expectedPin="9999"
+        title="Master Super-Admin"
+        subtitle="Enter 4-digit HQ PIN (9999) to manage all client salons"
+        badgeText="Master HQ"
+      />
+    );
+  }
+
+  const activePreset = REGIONAL_PRESETS[pitchCity] || REGIONAL_PRESETS['Hyderabad'];
+
+  const SUPER_TABS: { id: SuperTab; hint: string; label: string; icon: React.ReactNode }[] = [
+    { id: 'pitch', hint: '1', label: 'Pitch Mode Generator', icon: <Rocket className="w-4 h-4" /> },
+    { id: 'salons', hint: '2', label: `Client Salons (${salons.length})`, icon: <Sliders className="w-4 h-4" /> },
+    { id: 'seo', hint: '3', label: 'SEO & Social Control', icon: <Search className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24">
+      {/* Light Enterprise Top HQ Header */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-sm">
+              <Crown className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h1 className="font-bold text-sm sm:text-base text-slate-900">
+                WhiteLabel SalonOS • Master HQ
+              </h1>
+              <p className="text-[11px] text-slate-500">
+                Multi-Tenant Pitch Engine, Plans &amp; Feature Control
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Shortcuts [?] Pill */}
+            <div className="relative hidden lg:block">
+              <button
+                onClick={() => setShowShortcuts(!showShortcuts)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <Keyboard className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Shortcuts [?]</span>
+              </button>
+
+              {showShortcuts && (
+                <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 text-xs space-y-2">
+                  <div className="flex items-center justify-between font-bold text-slate-900 pb-1.5 border-b border-slate-100">
+                    <span>Keyboard Shortcuts</span>
+                    <button onClick={() => setShowShortcuts(false)} className="text-slate-400 hover:text-slate-700">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Switch Sections</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">1 – 3</kbd>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Focus Pitch Input</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">/ or Ctrl+K</kbd>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Close Popover</span>
+                    <kbd className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 font-mono text-[10px] font-bold">Esc</kbd>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Link
+              href="/"
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <span>Public Site</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
+            <button
+              onClick={() => setUnlocked(false)}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              title="Lock Super-Admin"
+            >
+              <Lock className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Top Navigation Tabs (1-3) */}
+        <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm w-fit overflow-x-auto max-w-full">
+          {SUPER_TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  active
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+                <kbd
+                  className={`hidden sm:inline-block px-1.5 py-0.5 rounded text-[9px] font-mono ${
+                    active ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {t.hint}
+                </kbd>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 1. INSTANT LIVE DEMO GENERATOR ("PITCH MODE") */}
+        {activeTab === 'pitch' && (
+          <section className="bg-white rounded-2xl p-5 sm:p-8 border border-slate-200 shadow-sm">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+              <div className="lg:w-5/12 space-y-3">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold uppercase tracking-wider">
+                  <Rocket className="w-3.5 h-3.5" />
+                  Pitch Mode • Instant Demo Generator
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-bold leading-tight text-slate-900">
+                  Launch a Branded Salon Demo in 3 Seconds
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Pick a city preset below to auto-populate regional TS &amp; AP menus (Hydra Facial, Korean Scalp Spa, Keratin, Muhurtham Bridal) and locality SEO metadata.
+                </p>
+
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                  <span className="text-[10px] font-bold uppercase text-indigo-600 block">
+                    Active Regional Preset: {activePreset.label}
+                  </span>
+                  <p className="text-slate-900 font-semibold">{activePreset.locality}</p>
+                  <p className="text-[11px] text-slate-600">
+                    Auto-loads {activePreset.services.length} high-converting local services &amp; SEO tags
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleLaunchDemo}
+                className="lg:w-7/12 bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4"
+              >
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">
+                    1-Click City &amp; Regional Menu Preset
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {Object.values(REGIONAL_PRESETS).map((preset) => {
+                      const active = pitchCity === preset.city;
+                      return (
+                        <button
+                          key={preset.city}
+                          type="button"
+                          onClick={() => handleCityPreset(preset.city)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Prospect Salon Name * (/)
+                    </label>
+                    <input
+                      ref={pitchInputRef}
+                      type="text"
+                      required
+                      value={pitchName}
+                      onChange={(e) => setPitchName(e.target.value)}
+                      placeholder="e.g. RV Salons"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Owner WhatsApp (10-digit) *
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      required
+                      value={pitchWa}
+                      onChange={(e) => setPitchWa(e.target.value.replace(/\D/g, ''))}
+                      placeholder="9876543210"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Total Styling Chairs
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={pitchChairs}
+                      onChange={(e) => setPitchChairs(Number(e.target.value) || 5)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Brand Accent Color
+                    </label>
+                    <div className="flex items-center gap-2 pt-1">
+                      {ACCENT_SWATCHES.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => setPitchColor(hex)}
+                          className={`w-7 h-7 rounded-full border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            pitchColor === hex ? 'border-slate-900 scale-110' : 'border-white shadow-sm'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={pitchColor}
+                        onChange={(e) => setPitchColor(e.target.value)}
+                        className="w-8 h-8 rounded cursor-pointer bg-transparent border-0"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <motion.button
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                >
+                  <Rocket className="w-4 h-4" />
+                  <span>Launch Custom Salon Demo</span>
+                </motion.button>
+
+                {launchedSalon && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                        <div>
+                          <span className="font-bold text-slate-900 block">
+                            Live Cross-Device Demo Ready: {launchedSalon.name} ({launchedSalon.city})
+                          </span>
+                          <span className="text-emerald-700 text-[11px] font-mono break-all">
+                            /{buildCrossDeviceQuery(launchedSalon)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/${buildCrossDeviceQuery(launchedSalon)}`}
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"
+                        >
+                          <span>Open Public Site</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                        <Link
+                          href={`/admin${buildCrossDeviceQuery(launchedSalon)}`}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1"
+                        >
+                          <span>Open /admin</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-200/70">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyDemoLink(launchedSalon)}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        {copiedDemoLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-600" />}
+                        <span>{copiedDemoLink ? 'Copied!' : 'Copy Client Demo Link'}</span>
+                      </button>
+
+                      <a
+                        href={buildWhatsAppUrl(
+                          launchedSalon.whatsapp_number,
+                          `Hi! Here is your custom live salon booking & AI Autopilot demo for *${launchedSalon.name}* (${launchedSalon.city}):\n\n🔗 ${getFullDemoUrl(launchedSalon)}\n\nOpen it directly on your phone to test the 4-step booking, Chair Mirror QR & 5-Visit Loyalty!`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                        <span>Send Demo on WhatsApp</span>
+                      </a>
+                    </div>
+                  </motion.div>
+                )}
+              </form>
+            </div>
+          </section>
+        )}
+
+        {/* 2. CLIENT SALON MANAGER & FEATURE SWITCHES */}
+        {activeTab === 'salons' && (
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <Sliders className="w-5 h-5 text-indigo-600" />
+                <span>Onboarded Client Salons &amp; Feature Switches ({salons.length})</span>
+              </h2>
+              <p className="text-xs text-slate-600">
+                Manage SaaS plan tiers, domains, and instant per-salon module toggles
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4">
+              {salons.map((s) => (
+                <div
+                  key={s.id}
+                  className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4"
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-base flex-shrink-0 shadow-sm"
+                        style={{ backgroundColor: s.primary_color }}
+                      >
+                        {s.name.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-base text-slate-900">{s.name}</h3>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold flex items-center gap-1">
+                            <Globe className="w-3 h-3 text-slate-400" />
+                            {s.domain || `${s.slug}.salonos.in`}
+                          </span>
+                          <span className="text-[11px] text-slate-500 font-medium">
+                            • {s.city} • {s.total_chairs} Chairs
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-3">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            Renewal: {s.renewal_date || '2027-02-15'}
+                          </span>
+                          <span>WhatsApp: +{s.whatsapp_number}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={s.plan_tier || 'Pro Brand ₹8,999/qtr'}
+                        onChange={(e) => handlePlanChange(s.id, e.target.value as PlanTier)}
+                        className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        {PLAN_TIERS.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}
+                          </option>
+                        ))}
+                      </select>
+
+                      <Link
+                        href={`/?salon=${s.slug}`}
+                        className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"
+                      >
+                        <span>Site</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+
+                      <Link
+                        href={`/admin?salon=${s.slug}`}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1"
+                      >
+                        <span>/admin</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* 5 Instant Feature Switches */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100">
+                    {[
+                      { key: 'enable_chairs' as const, label: 'Chair Floor Radar & Timers' },
+                      { key: 'enable_staff_tiers' as const, label: 'Staff Expertise Tiers' },
+                      { key: 'enable_inventory' as const, label: 'Auto-Deduct Inventory' },
+                      { key: 'enable_loyalty' as const, label: '5-Visit Loyalty & Shield' },
+                      { key: 'enable_instagram' as const, label: 'Instagram Reels & SEO' },
+                    ].map((item) => {
+                      const enabled = s.feature_flags[item.key];
+                      return (
+                        <button
+                          key={item.key}
+                          onClick={() => handleToggleFlag(s.id, item.key, !enabled)}
+                          className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            enabled
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-semibold'
+                              : 'bg-slate-50 border-slate-200 text-slate-500'
+                          }`}
+                        >
+                          <span className="text-[11px] leading-tight pr-2">{item.label}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                              enabled
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {enabled ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 3. SEO & SOCIAL CONTROL PANEL */}
+        {activeTab === 'seo' && (
+          <section className="bg-white rounded-2xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+                  <Search className="w-5 h-5 text-indigo-600" />
+                  <span>SEO &amp; Social Control Panel</span>
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Edit Meta Title, Meta Description, Google Review URL, and Instagram Reel links per salon
+                </p>
+              </div>
+
+              <select
+                value={selectedSeoSalonId}
+                onChange={(e) => {
+                  const found = salons.find((s) => s.id === e.target.value);
+                  if (found) selectSalonForSeo(found);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                {salons.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    SEO Meta Title
+                  </label>
+                  <input
+                    type="text"
+                    value={seoForm.meta_title}
+                    onChange={(e) => setSeoForm({ ...seoForm, meta_title: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    SEO Meta Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={seoForm.meta_description}
+                    onChange={(e) => setSeoForm({ ...seoForm, meta_description: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    1-Tap Google Review URL
+                  </label>
+                  <input
+                    type="url"
+                    value={seoForm.google_review_url}
+                    onChange={(e) => setSeoForm({ ...seoForm, google_review_url: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <Instagram className="w-4 h-4 text-pink-600" />
+                  <span>Instagram Reel Showcase Links</span>
+                </label>
+                {reelsForm.map((reel, idx) => (
+                  <div key={reel.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <input
+                      type="text"
+                      value={reel.title}
+                      onChange={(e) => {
+                        const copy = [...reelsForm];
+                        copy[idx] = { ...copy[idx], title: e.target.value };
+                        setReelsForm(copy);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <input
+                      type="url"
+                      value={reel.video_url}
+                      onChange={(e) => {
+                        const copy = [...reelsForm];
+                        copy[idx] = { ...copy[idx], video_url: e.target.value };
+                        setReelsForm(copy);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              {seoSaved && (
+                <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                  <ShieldCheck className="w-4 h-4" />
+                  SEO &amp; Social Settings Saved!
+                </span>
+              )}
+              <button
+                onClick={handleSaveSeo}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-2 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <Save className="w-4 h-4" />
+                <span>Save SEO &amp; Social Settings</span>
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function SuperAdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 text-slate-700 flex items-center justify-center text-xs">
+          Loading Master Super-Admin...
+        </div>
+      }
+    >
+      <SuperAdminContent />
+    </Suspense>
+  );
+}

@@ -1,0 +1,176 @@
+-- ============================================================================
+-- WhiteLabel SalonOS — Multi-Tenant Supabase Schema (Production Ready)
+-- Isolation: Every tenant table includes `salon_id` referencing `salons(id)`
+-- Timezone: Designed for Asia/Kolkata (IST) salon operations
+-- ============================================================================
+
+create extension if not exists "uuid-ossp";
+
+-- 1. SALONS (Multi-Tenant Root)
+create table if not exists public.salons (
+  id text primary key,
+  slug text unique not null,
+  name text not null,
+  tagline text,
+  city text not null,
+  address text,
+  phone text,
+  whatsapp_number text not null,
+  primary_color text default '#a8293e',
+  secondary_color text default '#d97706',
+  logo_url text,
+  hero_banner_url text,
+  google_rating numeric(2,1) default 4.9,
+  google_reviews_count integer default 100,
+  total_chairs integer default 5,
+  loyalty_target_visits integer default 5,
+  loyalty_reward_text text default '1 Free Hair Spa or Classic Facial',
+  min_loyalty_bill_inr integer default 300,
+  opening_time text default '09:00',
+  closing_time text default '21:00',
+  slot_interval_minutes integer default 30,
+  domain text,
+  plan_tier text default 'Pro Brand ₹8,999/qtr',
+  renewal_date date,
+  meta_title text,
+  meta_description text,
+  google_review_url text,
+  feature_flags jsonb default '{
+    "enable_chairs": true,
+    "enable_staff_tiers": true,
+    "enable_inventory": true,
+    "enable_loyalty": true,
+    "enable_instagram": true
+  }'::jsonb,
+  created_at timestamptz default now()
+);
+
+-- 2. SERVICES (Per-Salon Menu)
+create table if not exists public.services (
+  id text primary key,
+  salon_id text not null references public.salons(id) on delete cascade,
+  category text not null,
+  name text not null,
+  description text,
+  duration_minutes integer not null,
+  price integer not null,
+  image_url text,
+  required_product_tags text[] default '{}',
+  linked_product_id text,
+  is_popular boolean default false,
+  created_at timestamptz default now()
+);
+create index if not exists idx_services_salon_id on public.services(salon_id);
+
+-- 3. STAFF (Expertise Tiers & Chair Assignment)
+create table if not exists public.staff (
+  id text primary key,
+  salon_id text not null references public.salons(id) on delete cascade,
+  name text not null,
+  role text not null,
+  tier text not null check (tier in ('New Joiner', 'Intermediate', 'Senior Expert')),
+  rating numeric(3,2) default 4.8,
+  experience_years integer default 3,
+  avatar_url text,
+  specialties text[] default '{}',
+  chair_number integer,
+  tier_surcharge integer default 0,
+  is_available boolean default true,
+  created_at timestamptz default now()
+);
+create index if not exists idx_staff_salon_id on public.staff(salon_id);
+
+-- 4. INVENTORY (Auto-Deducting Consumables)
+create table if not exists public.inventory (
+  id text primary key,
+  salon_id text not null references public.salons(id) on delete cascade,
+  name text not null,
+  brand text,
+  category text,
+  stock_units integer not null default 0,
+  max_units integer not null default 20,
+  low_stock_threshold integer not null default 3,
+  unit_cost_inr integer default 0,
+  supplier_whatsapp text,
+  linked_service_ids text[] default '{}',
+  created_at timestamptz default now()
+);
+create index if not exists idx_inventory_salon_id on public.inventory(salon_id);
+
+-- 5. CUSTOMERS (CRM & Loyalty Progress per Salon)
+create table if not exists public.customers (
+  id text primary key,
+  salon_id text not null references public.salons(id) on delete cascade,
+  customer_phone text not null,
+  customer_name text not null,
+  total_visits integer default 0,
+  total_spend integer default 0,
+  last_visit_date date,
+  last_qualifying_visit_at timestamptz,
+  rewards_claimed integer default 0,
+  fraud_flag text,
+  created_at timestamptz default now(),
+  unique (salon_id, customer_phone)
+);
+create index if not exists idx_customers_salon_phone on public.customers(salon_id, customer_phone);
+
+-- 6. APPOINTMENTS (Online + Walk-In + Anti-Fraud Verification + Chair Timers)
+create table if not exists public.appointments (
+  id text primary key,
+  salon_id text not null references public.salons(id) on delete cascade,
+  customer_name text not null,
+  customer_phone text not null,
+  service_ids text[] not null,
+  service_names text[] not null,
+  staff_id text references public.staff(id) on delete set null,
+  staff_name text,
+  staff_tier text,
+  booking_date date not null,
+  booking_time text not null,
+  duration_minutes integer not null,
+  chair_number integer not null,
+  total_price integer not null,
+  status text default 'confirmed' check (status in ('confirmed', 'in_chair', 'completed', 'cancelled')),
+  arrival_verified boolean default false,
+  is_walkin boolean default false,
+  device_id text,
+  fraud_flag text,
+  started_at timestamptz,
+  timer_end_at timestamptz,
+  created_at timestamptz default now()
+);
+create index if not exists idx_appointments_salon_date on public.appointments(salon_id, booking_date);
+
+-- 7. COUPONS (Single-Use 5-Visit VIP Tokens with 30-Day Expiry & Audit Trail)
+create table if not exists public.coupons (
+  id text primary key,
+  salon_id text not null references public.salons(id) on delete cascade,
+  customer_id text references public.customers(id) on delete cascade,
+  customer_phone text not null,
+  coupon_code text not null,
+  coupon_token text unique not null,
+  reward_text text not null,
+  qualifying_visits_audit jsonb default '[]'::jsonb,
+  expires_at date not null,
+  is_redeemed boolean default false,
+  redeemed_at timestamptz,
+  created_at timestamptz default now()
+);
+create index if not exists idx_coupons_salon_code on public.coupons(salon_id, coupon_code);
+
+-- Row Level Security (RLS)
+alter table public.salons enable row level security;
+alter table public.services enable row level security;
+alter table public.staff enable row level security;
+alter table public.inventory enable row level security;
+alter table public.customers enable row level security;
+alter table public.appointments enable row level security;
+alter table public.coupons enable row level security;
+
+create policy "Public read salons" on public.salons for select using (true);
+create policy "Public read services" on public.services for select using (true);
+create policy "Public read staff" on public.staff for select using (true);
+create policy "Tenant access inventory" on public.inventory for all using (true);
+create policy "Tenant access customers" on public.customers for all using (true);
+create policy "Tenant access appointments" on public.appointments for all using (true);
+create policy "Tenant access coupons" on public.coupons for all using (true);

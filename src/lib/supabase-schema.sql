@@ -1,0 +1,127 @@
+-- ========================================================
+-- WHITE-LABEL SALON BOOKING & MANAGEMENT - SUPABASE SCHEMA
+-- ========================================================
+
+-- 1. Enable UUID extension
+create extension if not exists "uuid-ossp";
+
+-- 2. Salons Table (Multi-tenant)
+create table if not exists public.salons (
+  id text primary key,
+  slug text unique not null,
+  name text not null,
+  tagline text,
+  city text not null,
+  address text,
+  phone text,
+  whatsapp_number text not null,
+  primary_color text default '#a8293e',
+  secondary_color text default '#d97706',
+  logo_url text,
+  hero_banner_url text,
+  google_rating numeric(2,1) default 4.9,
+  google_reviews_count integer default 100,
+  total_chairs integer default 5,
+  loyalty_target_visits integer default 5,
+  loyalty_reward_text text default '1 Free Hair Spa or Classic Facial',
+  opening_time text default '09:00',
+  closing_time text default '21:00',
+  slot_interval_minutes integer default 30,
+  feature_flags jsonb default '{"enable_chairs": true, "enable_staff_tiers": true, "enable_inventory": true, "enable_loyalty": true, "enable_instagram": true}'::jsonb,
+  created_at timestamptz default now()
+);
+
+-- 3. Staff Table with Tiers
+create table if not exists public.staff (
+  id text primary key,
+  salon_id text references public.salons(id) on delete cascade,
+  name text not null,
+  role text not null,
+  tier text check (tier in ('New Joiner', 'Intermediate', 'Senior Expert')),
+  rating numeric(3,2) default 4.8,
+  experience_years integer default 3,
+  avatar_url text,
+  specialties text[] default '{}',
+  chair_number integer,
+  tier_surcharge integer default 0,
+  is_available boolean default true,
+  created_at timestamptz default now()
+);
+
+-- 4. Services Table
+create table if not exists public.services (
+  id text primary key,
+  salon_id text references public.salons(id) on delete cascade,
+  category text not null,
+  name text not null,
+  description text,
+  duration_minutes integer not null,
+  price integer not null,
+  image_url text,
+  required_product_tags text[] default '{}',
+  is_popular boolean default false,
+  created_at timestamptz default now()
+);
+
+-- 5. Bookings Table
+create table if not exists public.bookings (
+  id text primary key,
+  salon_id text references public.salons(id) on delete cascade,
+  customer_name text not null,
+  customer_phone text not null,
+  service_ids text[] not null,
+  service_names text[] not null,
+  staff_id text references public.staff(id) on delete set null,
+  staff_name text,
+  staff_tier text,
+  booking_date date not null,
+  booking_time text not null,
+  duration_minutes integer not null,
+  chair_number integer not null,
+  total_price integer not null,
+  status text default 'confirmed' check (status in ('confirmed', 'in_chair', 'completed', 'cancelled')),
+  created_at timestamptz default now()
+);
+
+-- 6. Loyalty Records Table
+create table if not exists public.loyalty_records (
+  id text primary key,
+  salon_id text references public.salons(id) on delete cascade,
+  customer_phone text not null,
+  customer_name text not null,
+  total_visits integer default 1,
+  last_visit_date date default current_date,
+  rewards_claimed integer default 0,
+  created_at timestamptz default now(),
+  unique (salon_id, customer_phone)
+);
+
+-- 7. Instagram Reels Table
+create table if not exists public.instagram_reels (
+  id text primary key,
+  salon_id text references public.salons(id) on delete cascade,
+  title text not null,
+  thumbnail_url text,
+  video_url text,
+  views_count text,
+  likes_count text,
+  stylist_name text,
+  service_tag text,
+  created_at timestamptz default now()
+);
+
+-- Row Level Security (RLS)
+alter table public.salons enable row level security;
+alter table public.staff enable row level security;
+alter table public.services enable row level security;
+alter table public.bookings enable row level security;
+alter table public.loyalty_records enable row level security;
+alter table public.instagram_reels enable row level security;
+
+-- Public read policies for demo & customer booking
+create policy "Public read salons" on public.salons for select using (true);
+create policy "Public read staff" on public.staff for select using (true);
+create policy "Public read services" on public.services for select using (true);
+create policy "Public read & insert bookings" on public.bookings for all using (true);
+create policy "Public read & insert loyalty" on public.loyalty_records for all using (true);
+create policy "Public read instagram_reels" on public.instagram_reels for select using (true);

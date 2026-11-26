@@ -1,0 +1,803 @@
+import { 
+  Salon, 
+  Staff, 
+  Service, 
+  Booking, 
+  LoyaltyRecord, 
+  InstagramReel, 
+  TimeSlot, 
+  BookingStatus,
+  SalonFeatureFlags,
+  ProductInventory,
+  AutopilotLog
+} from '@/types';
+import { 
+  SEED_SALONS, 
+  SEED_STAFF, 
+  SEED_SERVICES, 
+  SEED_BOOKINGS, 
+  SEED_LOYALTY_RECORDS, 
+  SEED_REELS,
+  SEED_INVENTORY,
+  SEED_AUTOPILOT_LOGS
+} from './seedData';
+import { REGIONAL_PRESETS } from './regionalPresets';
+import { getISTDateString } from './utils';
+
+const STORAGE_KEY = 'salon_white_label_state_v3';
+
+interface StoreState {
+  salons: Salon[];
+  staff: Staff[];
+  services: Service[];
+  bookings: Booking[];
+  loyalty: LoyaltyRecord[];
+  reels: InstagramReel[];
+  inventory: ProductInventory[];
+  logs: AutopilotLog[];
+}
+
+function getDefaultState(): StoreState {
+  return {
+    salons: JSON.parse(JSON.stringify(SEED_SALONS)),
+    staff: JSON.parse(JSON.stringify(SEED_STAFF)),
+    services: JSON.parse(JSON.stringify(SEED_SERVICES)),
+    bookings: JSON.parse(JSON.stringify(SEED_BOOKINGS)),
+    loyalty: JSON.parse(JSON.stringify(SEED_LOYALTY_RECORDS)),
+    reels: JSON.parse(JSON.stringify(SEED_REELS)),
+    inventory: JSON.parse(JSON.stringify(SEED_INVENTORY)),
+    logs: JSON.parse(JSON.stringify(SEED_AUTOPILOT_LOGS)),
+  };
+}
+
+class MockStore {
+  private state: StoreState;
+
+  constructor() {
+    this.state = getDefaultState();
+    if (typeof window !== 'undefined') {
+      this.loadFromLocalStorage();
+    }
+  }
+
+  private loadFromLocalStorage(): void {
+    try {
+      const data = localStorage.getItem(STORAGE_KEY);
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (parsed.salons && parsed.services && parsed.inventory) {
+          this.state = parsed;
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    this.saveToLocalStorage();
+  }
+
+  private saveToLocalStorage(): void {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private addLog(
+    salonId: string,
+    message: string,
+    type: AutopilotLog['type'],
+    chairNumber?: number
+  ) {
+    const log: AutopilotLog = {
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      salon_id: salonId,
+      timestamp: new Date().toISOString(),
+      message,
+      type,
+      chair_number: chairNumber,
+    };
+    this.state.logs.unshift(log);
+    if (this.state.logs.length > 60) {
+      this.state.logs = this.state.logs.slice(0, 60);
+    }
+  }
+
+  public getSalons(): Salon[] {
+    return this.state.salons;
+  }
+
+  public getSalonBySlug(
+    slug?: string,
+    fallbackParams?: {
+      name?: string;
+      city?: string;
+      chairs?: number;
+      color?: string;
+      wa?: string;
+    }
+  ): Salon {
+    if (!slug) return this.state.salons[0];
+    const normalized = slug.toLowerCase().trim();
+    const found = this.state.salons.find(
+      (s) => s.slug === normalized || s.id === normalized || (normalized === 'demo' && s.slug === 'aura')
+    );
+    if (found) return found;
+
+    if (fallbackParams?.name) {
+      return this.createCustomSalon({
+        name: fallbackParams.name,
+        city: fallbackParams.city || 'Hyderabad',
+        whatsapp_number: fallbackParams.wa || '9876543210',
+        total_chairs: fallbackParams.chairs || 5,
+        primary_color: fallbackParams.color || '#9333ea',
+        forcedSlug: normalized,
+      });
+    }
+
+    return this.state.salons[0];
+  }
+
+  public updateSalonFeatureFlags(salonId: string, flags: Partial<SalonFeatureFlags>): Salon {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (salon) {
+      salon.feature_flags = { ...salon.feature_flags, ...flags };
+      this.saveToLocalStorage();
+      return salon;
+    }
+    return this.state.salons[0];
+  }
+
+  public updateSalonConfig(salonId: string, updates: Partial<Salon>): Salon {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (salon) {
+      Object.assign(salon, updates);
+      this.saveToLocalStorage();
+      return salon;
+    }
+    return this.state.salons[0];
+  }
+
+  public updateSalonReels(salonId: string, reels: InstagramReel[]): InstagramReel[] {
+    this.state.reels = this.state.reels.filter((r) => r.salon_id !== salonId);
+    this.state.reels.push(...reels);
+    this.saveToLocalStorage();
+    return reels;
+  }
+
+  /**
+   * Super-Admin Pitch Mode: Instant Live Demo Generator with TS & AP Regional Presets
+   */
+  public createCustomSalon(input: {
+    name: string;
+    city: string;
+    whatsapp_number: string;
+    total_chairs: number;
+    primary_color: string;
+    forcedSlug?: string;
+  }): Salon {
+    const slug =
+      input.forcedSlug ||
+      input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') ||
+      `salon-${Date.now()}`;
+
+    const preset = REGIONAL_PRESETS[input.city] || REGIONAL_PRESETS['Hyderabad'];
+    const cleanPhone = input.whatsapp_number.replace(/\D/g, '').slice(-10) || '9876543210';
+    const fullWa = `91${cleanPhone}`;
+    const salonId = `salon-${slug}-${Date.now().toString().slice(-4)}`;
+
+    // Check if slug already exists; update or create
+    const existing = this.state.salons.find((s) => s.slug === slug);
+    if (existing) {
+      existing.name = input.name;
+      existing.city = preset.city;
+      existing.address = preset.address;
+      existing.whatsapp_number = fullWa;
+      existing.phone = `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`;
+      existing.total_chairs = input.total_chairs;
+      existing.primary_color = input.primary_color;
+      this.saveToLocalStorage();
+      return existing;
+    }
+
+    const newSalon: Salon = {
+      id: salonId,
+      slug,
+      name: input.name,
+      tagline: `Premier Hair, Skin & Wellness Studio in ${preset.locality}`,
+      city: preset.city,
+      address: preset.address,
+      phone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
+      whatsapp_number: fullWa,
+      primary_color: input.primary_color || preset.defaultColor,
+      secondary_color: '#d97706',
+      logo_url: SEED_SALONS[0].logo_url,
+      hero_banner_url: SEED_SALONS[0].hero_banner_url,
+      google_rating: 4.9,
+      google_reviews_count: 320,
+      total_chairs: input.total_chairs || 5,
+      loyalty_target_visits: 5,
+      loyalty_reward_text: '1 Free Hair Spa or Hydra Clean-Up',
+      min_loyalty_bill_inr: 300,
+      opening_time: '09:30',
+      closing_time: '21:00',
+      slot_interval_minutes: 30,
+      domain: `${slug.replace(/-/g, '')}.in`,
+      plan_tier: 'Pro Brand ₹8,999/qtr',
+      renewal_date: '2027-03-01',
+      meta_title: preset.metaTitleTemplate.replace('{name}', input.name),
+      meta_description: preset.metaDescTemplate.replace('{name}', input.name),
+      google_review_url: `https://g.page/r/${slug}/review`,
+      feature_flags: {
+        enable_chairs: true,
+        enable_staff_tiers: true,
+        enable_inventory: true,
+        enable_loyalty: true,
+        enable_instagram: true,
+      },
+    };
+
+    this.state.salons.unshift(newSalon);
+
+    // Populate regional TS/AP services for this salon
+    const newServices: Service[] = preset.services.map((srv, idx) => ({
+      ...srv,
+      id: `srv-${slug}-${idx + 1}`,
+      salon_id: salonId,
+    }));
+    this.state.services.push(...newServices);
+
+    // Clone staff for this salon
+    const newStaff: Staff[] = SEED_STAFF.slice(0, Math.max(3, input.total_chairs)).map((st, idx) => ({
+      ...st,
+      id: `staff-${slug}-${idx + 1}`,
+      salon_id: salonId,
+      chair_number: idx + 1,
+    }));
+    this.state.staff.push(...newStaff);
+
+    // Clone inventory for this salon
+    const newInv: ProductInventory[] = SEED_INVENTORY.map((inv, idx) => ({
+      ...inv,
+      id: `inv-${slug}-${idx + 1}`,
+      salon_id: salonId,
+    }));
+    this.state.inventory.push(...newInv);
+
+    // Clone reels
+    const newReels: InstagramReel[] = SEED_REELS.map((r, idx) => ({
+      ...r,
+      id: `reel-${slug}-${idx + 1}`,
+      salon_id: salonId,
+    }));
+    this.state.reels.push(...newReels);
+
+    this.addLog(
+      salonId,
+      `Launched white-label demo for ${input.name} (${preset.locality}) with ${newServices.length} regional services`,
+      'completion'
+    );
+
+    this.saveToLocalStorage();
+    return newSalon;
+  }
+
+  public getStaff(salonId: string): Staff[] {
+    const list = this.state.staff.filter((s) => s.salon_id === salonId);
+    return list.length > 0 ? list : this.state.staff.filter((s) => s.salon_id === SEED_SALONS[0].id);
+  }
+
+  public getServices(salonId: string, category?: string): Service[] {
+    let list = this.state.services.filter((s) => s.salon_id === salonId);
+    if (list.length === 0) {
+      list = this.state.services.filter((s) => s.salon_id === SEED_SALONS[0].id);
+    }
+    if (category && category !== 'All') {
+      list = list.filter((s) => s.category === category);
+    }
+    return list;
+  }
+
+  public getBookings(salonId: string, date?: string): Booking[] {
+    return this.state.bookings.filter((b) => {
+      const matchesSalon = b.salon_id === salonId;
+      const matchesDate = date ? b.booking_date === date : true;
+      return matchesSalon && matchesDate;
+    });
+  }
+
+  public getAllBookings(salonId: string): Booking[] {
+    return this.state.bookings.filter((b) => b.salon_id === salonId);
+  }
+
+  public getInventory(salonId: string): ProductInventory[] {
+    const list = this.state.inventory.filter((i) => i.salon_id === salonId);
+    return list.length > 0 ? list : this.state.inventory.filter((i) => i.salon_id === SEED_SALONS[0].id);
+  }
+
+  public getAutopilotLogs(salonId: string): AutopilotLog[] {
+    return this.state.logs.filter((l) => l.salon_id === salonId || !l.salon_id);
+  }
+
+  public getAllLoyalty(salonId: string): LoyaltyRecord[] {
+    return this.state.loyalty.filter((l) => l.salon_id === salonId);
+  }
+
+  /**
+   * 1-Tap Verify Arrival & Start Chair Timer (Anti-Fraud Gate for Online Bookings)
+   */
+  public verifyArrivalAndStartChair(bookingId: string): Booking | null {
+    const booking = this.state.bookings.find((b) => b.id === bookingId);
+    if (!booking) return null;
+
+    const now = Date.now();
+    booking.arrival_verified = true;
+    booking.status = 'in_chair';
+    booking.started_at = new Date(now).toISOString();
+    booking.timer_end_at = new Date(now + booking.duration_minutes * 60000).toISOString();
+
+    this.addLog(
+      booking.salon_id,
+      `Verified arrival for ${booking.customer_name} • Started Chair #${booking.chair_number} (${booking.duration_minutes}m)`,
+      'completion',
+      booking.chair_number
+    );
+
+    this.saveToLocalStorage();
+    return booking;
+  }
+
+  /**
+   * Auto-verify arrival when customer scans Chair Mirror QR (?chair=X)
+   */
+  public verifyMirrorQR(salonId: string, chairNumber: number): Booking | null {
+    const today = getISTDateString();
+    const pending = this.state.bookings.find(
+      (b) =>
+        b.salon_id === salonId &&
+        b.chair_number === chairNumber &&
+        b.booking_date === today &&
+        b.status === 'confirmed'
+    );
+    if (pending) {
+      return this.verifyArrivalAndStartChair(pending.id);
+    }
+    return null;
+  }
+
+  public updateBookingStatus(bookingId: string, status: BookingStatus): Booking | null {
+    const booking = this.state.bookings.find((b) => b.id === bookingId);
+    if (!booking) return null;
+
+    if (status === 'in_chair' && booking.status !== 'in_chair') {
+      return this.verifyArrivalAndStartChair(bookingId);
+    }
+
+    if (status === 'completed' && booking.status !== 'completed') {
+      return this.completeChairAutopilot(bookingId);
+    }
+
+    booking.status = status;
+    this.saveToLocalStorage();
+    return booking;
+  }
+
+  public fastForwardChairTimer(bookingId: string): Booking | null {
+    const booking = this.state.bookings.find((b) => b.id === bookingId);
+    if (!booking) return null;
+    const now = Date.now();
+    booking.arrival_verified = true;
+    booking.status = 'in_chair';
+    if (!booking.started_at) {
+      booking.started_at = new Date(now - 60000).toISOString();
+    }
+    booking.timer_end_at = new Date(now + 2200).toISOString();
+    this.saveToLocalStorage();
+    return booking;
+  }
+
+  /**
+   * AI Autopilot Engine with Dual Online + Walk-In Anti-Fraud Shield
+   */
+  public completeChairAutopilot(bookingId: string): Booking | null {
+    const booking = this.state.bookings.find((b) => b.id === bookingId);
+    if (!booking || booking.status === 'completed') return booking || null;
+
+    booking.status = 'completed';
+    booking.timer_end_at = new Date().toISOString();
+
+    const salon = this.state.salons.find((s) => s.id === booking.salon_id) || this.state.salons[0];
+
+    // 1. Deduct linked consumable products
+    const deductedNames: string[] = [];
+    const lowStockAlerts: string[] = [];
+
+    booking.service_ids.forEach((srvId) => {
+      const srv = this.state.services.find((s) => s.id === srvId);
+      const inv = this.state.inventory.find(
+        (item) =>
+          (item.salon_id === salon.id) &&
+          (item.id === srv?.linked_product_id || item.linked_service_ids.includes(srvId))
+      );
+      if (inv && inv.stock_units > 0) {
+        inv.stock_units -= 1;
+        deductedNames.push(`1x ${inv.name}`);
+        if (inv.stock_units <= inv.low_stock_threshold) {
+          lowStockAlerts.push(`${inv.name} (${inv.stock_units} left)`);
+        }
+      }
+    });
+
+    const stockMsg =
+      deductedNames.length > 0 ? ` • Deducted ${deductedNames.join(', ')}` : '';
+
+    // 2. Anti-Fraud Loyalty Gate: ONLY credit if arrival_verified === true
+    if (!booking.arrival_verified && !booking.is_walkin) {
+      this.addLog(
+        booking.salon_id,
+        `Completed ${booking.customer_name} (Unverified online booking — Loyalty +1 blocked by Anti-Fraud Shield)${stockMsg}`,
+        'fraud',
+        booking.chair_number
+      );
+      this.saveToLocalStorage();
+      return booking;
+    }
+
+    // 3. Record qualifying loyalty visit (checks ₹300 min bill & 24h cooldown)
+    const minBill = salon.min_loyalty_bill_inr ?? 300;
+    const loyaltyRes = this.recordLoyaltyVisit(
+      booking.salon_id,
+      booking.customer_phone,
+      booking.customer_name,
+      booking.total_price,
+      salon.loyalty_target_visits,
+      minBill,
+      booking.id
+    );
+
+    let loyaltyMsg = '';
+    if (loyaltyRes.blockedReason) {
+      loyaltyMsg = ` • 🛡️ Anti-Fraud Shield: ${loyaltyRes.blockedReason}`;
+    } else if (loyaltyRes.unlockedNewCoupon) {
+      loyaltyMsg = ` • 🎉 Unlocked 5th-Visit Free Coupon (${loyaltyRes.record.coupon_code})!`;
+    } else {
+      loyaltyMsg = ` • +1 Loyalty Visit (${loyaltyRes.record.total_visits}/${salon.loyalty_target_visits})`;
+    }
+
+    this.addLog(
+      booking.salon_id,
+      `Auto-completed ${booking.customer_name}'s ${booking.service_names[0]}${stockMsg}${loyaltyMsg}`,
+      loyaltyRes.blockedReason ? 'fraud' : loyaltyRes.unlockedNewCoupon ? 'coupon' : 'completion',
+      booking.chair_number
+    );
+
+    if (lowStockAlerts.length > 0) {
+      this.addLog(
+        booking.salon_id,
+        `Low Stock Alert: ${lowStockAlerts.join(', ')} — Reorder recommended`,
+        'stock'
+      );
+    }
+
+    this.saveToLocalStorage();
+    return booking;
+  }
+
+  public recordLoyaltyVisit(
+    salonId: string,
+    phone: string,
+    name: string,
+    spendAmount = 0,
+    targetVisits = 5,
+    minBillThreshold = 300,
+    bookingId = `BK-${Date.now()}`
+  ): { record: LoyaltyRecord; unlockedNewCoupon: boolean; blockedReason?: string } {
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    const todayIST = getISTDateString();
+
+    let record = this.state.loyalty.find(
+      (l) => l.salon_id === salonId && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone
+    );
+
+    // Check Minimum Bill Threshold (default ₹300)
+    if (spendAmount < minBillThreshold) {
+      if (!record) {
+        record = {
+          id: `loy-${Date.now()}`,
+          salon_id: salonId,
+          customer_phone: cleanPhone,
+          customer_name: name,
+          total_visits: 0,
+          total_spend: spendAmount,
+          last_visit_date: todayIST,
+          rewards_claimed: 0,
+          qualifying_visits_audit: [],
+        };
+        this.state.loyalty.push(record);
+      } else {
+        record.total_spend += spendAmount;
+      }
+      this.saveToLocalStorage();
+      return {
+        record,
+        unlockedNewCoupon: false,
+        blockedReason: `Bill ₹${spendAmount} below ₹${minBillThreshold} minimum threshold`,
+      };
+    }
+
+    // Check 24-Hour Per-Phone Cooldown Lock
+    if (record?.last_qualifying_visit_at) {
+      const hrsSince =
+        (Date.now() - new Date(record.last_qualifying_visit_at).getTime()) / (1000 * 60 * 60);
+      if (hrsSince < 24) {
+        record.total_spend += spendAmount;
+        record.fraud_flag = 'Audit Check: 24h Repeat Visit Attempt';
+        this.saveToLocalStorage();
+        return {
+          record,
+          unlockedNewCoupon: false,
+          blockedReason: 'Max 1 qualifying visit per phone per 24 hours',
+        };
+      }
+    }
+
+    let unlockedNewCoupon = false;
+    const auditEntry = { date: todayIST, amount: spendAmount, booking_id: bookingId };
+
+    if (record) {
+      record.total_visits += 1;
+      record.total_spend = (record.total_spend || 0) + spendAmount;
+      record.last_visit_date = todayIST;
+      record.last_qualifying_visit_at = new Date().toISOString();
+      record.qualifying_visits_audit = [...(record.qualifying_visits_audit || []), auditEntry].slice(-5);
+
+      if (record.total_visits >= targetVisits && !record.coupon_code) {
+        const rand = Math.floor(100 + Math.random() * 900);
+        const token = `TOK-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+        const expiresAt = getISTDateString(new Date(Date.now() + 30 * 86400000));
+        record.coupon_code = `VIP-FREE-${rand}`;
+        record.coupon_token = token;
+        record.coupon_expires_at = expiresAt;
+        record.coupon_redeemed = false;
+        unlockedNewCoupon = true;
+      }
+    } else {
+      record = {
+        id: `loy-${Date.now()}`,
+        salon_id: salonId,
+        customer_phone: cleanPhone,
+        customer_name: name,
+        total_visits: 1,
+        total_spend: spendAmount,
+        last_visit_date: todayIST,
+        last_qualifying_visit_at: new Date().toISOString(),
+        rewards_claimed: 0,
+        qualifying_visits_audit: [auditEntry],
+      };
+      this.state.loyalty.push(record);
+    }
+
+    this.saveToLocalStorage();
+    return { record, unlockedNewCoupon };
+  }
+
+  /**
+   * Single-Use Coupon Verification: permanently locks coupon to REDEEMED
+   */
+  public redeemLoyaltyCoupon(loyaltyId: string): LoyaltyRecord | null {
+    const record = this.state.loyalty.find((l) => l.id === loyaltyId);
+    if (!record || record.coupon_redeemed) return record || null;
+
+    record.coupon_redeemed = true;
+    record.coupon_redeemed_at = new Date().toISOString();
+    record.rewards_claimed += 1;
+
+    this.addLog(
+      record.salon_id,
+      `Verified & Permanently Locked Coupon ${record.coupon_code} (${record.coupon_token || 'SINGLE-USE'}) as REDEEMED for ${record.customer_name}`,
+      'loyalty'
+    );
+    this.saveToLocalStorage();
+    return record;
+  }
+
+  public restockProduct(productId: string, addUnits = 5): ProductInventory | null {
+    const item = this.state.inventory.find((i) => i.id === productId);
+    if (!item) return null;
+    item.stock_units = Math.min(item.max_units, item.stock_units + addUnits);
+    this.addLog(
+      item.salon_id,
+      `Restocked +${addUnits} units of ${item.name} (Now ${item.stock_units}/${item.max_units})`,
+      'stock'
+    );
+    this.saveToLocalStorage();
+    return item;
+  }
+
+  public getSlotOccupancy(salonId: string, date: string, time: string): {
+    bookedCount: number;
+    maxChairs: number;
+    isFull: boolean;
+    occupiedChairs: number[];
+    availableChairs: number[];
+  } {
+    const salon = this.state.salons.find((s) => s.id === salonId) || this.state.salons[0];
+    const maxChairs = salon.total_chairs || 5;
+
+    const activeBookings = this.state.bookings.filter(
+      (b) =>
+        b.salon_id === salonId &&
+        b.booking_date === date &&
+        b.booking_time === time &&
+        b.status !== 'cancelled' &&
+        b.status !== 'completed'
+    );
+
+    const occupiedChairs = activeBookings.map((b) => b.chair_number).filter(Boolean);
+    const bookedCount = activeBookings.length;
+    const isFull = bookedCount >= maxChairs;
+
+    const availableChairs: number[] = [];
+    for (let c = 1; c <= maxChairs; c++) {
+      if (!occupiedChairs.includes(c)) {
+        availableChairs.push(c);
+      }
+    }
+
+    return {
+      bookedCount,
+      maxChairs,
+      isFull,
+      occupiedChairs,
+      availableChairs,
+    };
+  }
+
+  public getTimeSlots(salonId: string, date: string): TimeSlot[] {
+    const salon = this.state.salons.find((s) => s.id === salonId) || this.state.salons[0];
+    const totalChairs = salon.total_chairs || 5;
+
+    const [openH, openM = 0] = salon.opening_time.split(':').map(Number);
+    const [closeH, closeM = 0] = salon.closing_time.split(':').map(Number);
+    const startTotalMins = openH * 60 + openM;
+    const endTotalMins = closeH * 60 + closeM;
+    const step = salon.slot_interval_minutes || 30;
+    const slots: TimeSlot[] = [];
+
+    for (let total = startTotalMins; total < endTotalMins; total += step) {
+      const hour = Math.floor(total / 60);
+      const minute = total % 60;
+      const timeStr = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+      const period = hour >= 12 ? 'PM' : 'AM';
+      const displayH = hour % 12 === 0 ? 12 : hour % 12;
+      const displayTime = `${displayH}:${minute.toString().padStart(2, '0')} ${period}`;
+
+      const occupancy = this.getSlotOccupancy(salonId, date, timeStr);
+
+      slots.push({
+        time: timeStr,
+        displayTime,
+        availableChairs: occupancy.availableChairs.length,
+        totalChairs,
+        isFull: occupancy.isFull,
+      });
+    }
+
+    return slots;
+  }
+
+  public createBooking(
+    bookingData: Omit<Booking, 'id' | 'created_at' | 'chair_number'> & { chair_number?: number }
+  ): Booking {
+    const salon = this.state.salons.find((s) => s.id === bookingData.salon_id) || this.state.salons[0];
+    const occupancy = this.getSlotOccupancy(
+      bookingData.salon_id,
+      bookingData.booking_date,
+      bookingData.booking_time
+    );
+
+    let assignedChair = bookingData.chair_number;
+    if (!assignedChair || assignedChair < 1) {
+      assignedChair = occupancy.availableChairs[0] || 1;
+    }
+
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const prefix = salon.name.substring(0, 3).toUpperCase();
+    const now = Date.now();
+    const cleanPhone = bookingData.customer_phone.replace(/\D/g, '').slice(-10);
+
+    // Anti-Fraud Anomaly Detection:
+    // 1. Rapid duplicate booking from same phone within 15 minutes
+    const rapidDup = this.state.bookings.find(
+      (b) =>
+        b.salon_id === salon.id &&
+        b.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone &&
+        now - new Date(b.created_at).getTime() < 15 * 60000
+    );
+
+    // 2. Same-device multiple phone numbers attempt
+    const sameDeviceOtherPhone =
+      bookingData.device_id &&
+      this.state.bookings.find(
+        (b) =>
+          b.salon_id === salon.id &&
+          b.device_id === bookingData.device_id &&
+          b.customer_phone.replace(/\D/g, '').slice(-10) !== cleanPhone
+      );
+
+    let fraudFlag: string | undefined;
+    if (rapidDup) {
+      fraudFlag = 'Audit Check: Rapid Duplicate Booking';
+    } else if (sameDeviceOtherPhone) {
+      fraudFlag = 'Audit Check: Multi-Phone on Same Device';
+    }
+
+    const newBooking: Booking = {
+      ...bookingData,
+      id: `BK-${prefix}-${randomSuffix}`,
+      chair_number: assignedChair,
+      arrival_verified: bookingData.is_walkin ? true : false,
+      fraud_flag: fraudFlag,
+      created_at: new Date(now).toISOString(),
+    };
+
+    if (newBooking.status === 'in_chair') {
+      newBooking.arrival_verified = true;
+      newBooking.started_at = new Date(now).toISOString();
+      newBooking.timer_end_at = new Date(now + newBooking.duration_minutes * 60000).toISOString();
+    }
+
+    this.state.bookings.unshift(newBooking);
+
+    if (fraudFlag) {
+      this.addLog(
+        salon.id,
+        `🛡️ ${fraudFlag} detected for ${newBooking.customer_name} (+91 ${cleanPhone})`,
+        'fraud',
+        assignedChair
+      );
+    }
+
+    if (newBooking.is_walkin) {
+      this.addLog(
+        salon.id,
+        `Walk-in Check-in: ${newBooking.customer_name} verified & assigned to Chair #${assignedChair}`,
+        'walkin',
+        assignedChair
+      );
+    }
+
+    this.saveToLocalStorage();
+    return newBooking;
+  }
+
+  public checkLoyalty(salonId: string, phone: string): LoyaltyRecord | null {
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    if (!cleanPhone) return null;
+
+    const record = this.state.loyalty.find(
+      (l) =>
+        l.salon_id === salonId && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone
+    );
+
+    return record || null;
+  }
+
+  public getReels(salonId: string): InstagramReel[] {
+    const list = this.state.reels.filter((r) => r.salon_id === salonId);
+    return list.length > 0 ? list : this.state.reels.filter((r) => r.salon_id === SEED_SALONS[0].id);
+  }
+
+  public resetToDefaults(): void {
+    this.state = getDefaultState();
+    this.saveToLocalStorage();
+  }
+}
+
+export const mockStore = new MockStore();

@@ -1,0 +1,176 @@
+export type StaffTier = 'New Joiner' | 'Intermediate' | 'Senior Expert';
+
+export type PlanTier =
+  | 'Starter ₹2,499/qtr'
+  | 'Growth ₹4,999/qtr'
+  | 'Pro Brand ₹8,999/qtr';
+
+export interface SalonFeatureFlags {
+  enable_chairs: boolean;
+  enable_staff_tiers: boolean;
+  enable_inventory: boolean;
+  enable_loyalty: boolean;
+  enable_instagram: boolean;
+}
+
+export interface Salon {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  city: string;
+  address: string;
+  phone: string;
+  whatsapp_number: string;
+  primary_color: string;
+  secondary_color: string;
+  logo_url: string;
+  hero_banner_url: string;
+  google_rating: number;
+  google_reviews_count: number;
+  total_chairs: number;
+  loyalty_target_visits: number;
+  loyalty_reward_text: string;
+  min_loyalty_bill_inr?: number;
+  opening_time: string;
+  closing_time: string;
+  slot_interval_minutes: number;
+  domain?: string;
+  plan_tier?: PlanTier;
+  renewal_date?: string;
+  meta_title?: string;
+  meta_description?: string;
+  google_review_url?: string;
+  feature_flags: SalonFeatureFlags;
+}
+
+export interface Staff {
+  id: string;
+  salon_id: string;
+  name: string;
+  role: string;
+  tier: StaffTier;
+  rating: number;
+  experience_years: number;
+  avatar_url: string;
+  specialties: string[];
+  chair_number?: number;
+  tier_surcharge: number;
+  is_available: boolean;
+}
+
+export type ServiceCategory =
+  | 'Haircuts & Styling'
+  | 'Facials & Skin'
+  | 'Hair Spa & Keratin'
+  | 'Bridal & Grooming'
+  | 'Massage';
+
+export interface Service {
+  id: string;
+  salon_id: string;
+  category: ServiceCategory;
+  name: string;
+  description: string;
+  duration_minutes: number;
+  price: number;
+  image_url: string;
+  required_product_tags: string[];
+  linked_product_id?: string;
+  is_popular?: boolean;
+}
+
+export type BookingStatus = 'confirmed' | 'in_chair' | 'completed' | 'cancelled';
+
+export interface Booking {
+  id: string;
+  salon_id: string;
+  customer_name: string;
+  customer_phone: string;
+  service_ids: string[];
+  service_names: string[];
+  staff_id?: string;
+  staff_name?: string;
+  staff_tier?: StaffTier;
+  booking_date: string;
+  booking_time: string;
+  duration_minutes: number;
+  chair_number: number;
+  total_price: number;
+  status: BookingStatus;
+  arrival_verified?: boolean;
+  device_id?: string;
+  fraud_flag?: string;
+  started_at?: string;
+  timer_end_at?: string;
+  is_walkin?: boolean;
+  created_at: string;
+}
+
+export interface LoyaltyAuditEntry {
+  date: string;
+  amount: number;
+  booking_id: string;
+}
+
+export interface LoyaltyRecord {
+  id: string;
+  salon_id: string;
+  customer_phone: string;
+  customer_name: string;
+  total_visits: number;
+  total_spend: number;
+  last_visit_date: string;
+  last_qualifying_visit_at?: string;
+  rewards_claimed: number;
+  coupon_code?: string;
+  coupon_token?: string;
+  coupon_expires_at?: string;
+  coupon_redeemed?: boolean;
+  coupon_redeemed_at?: string;
+  qualifying_visits_audit?: LoyaltyAuditEntry[];
+  fraud_flag?: string;
+}
+
+export interface ProductInventory {
+  id: string;
+  salon_id: string;
+  name: string;
+  brand: string;
+  category: string;
+  stock_units: number;
+  max_units: number;
+  low_stock_threshold: number;
+  unit_cost_inr: number;
+  supplier_whatsapp: string;
+  linked_service_ids: string[];
+}
+
+export interface AutopilotLog {
+  id: string;
+  salon_id: string;
+  timestamp: string;
+  message: string;
+  type: 'completion' | 'stock' | 'loyalty' | 'coupon' | 'walkin' | 'fraud';
+  chair_number?: number;
+}
+
+export interface TimeSlot {
+  time: string;
+  displayTime: string;
+  availableChairs: number;
+  totalChairs: number;
+  isFull: boolean;
+}
+
+export interface InstagramReel {
+  id: string;
+  salon_id: string;
+  title: string;
+  thumbnail_url: string;
+  video_url: string;
+  views_count: string;
+  likes_count: string;
+  stylist_name: string;
+  service_tag: string;
+}
