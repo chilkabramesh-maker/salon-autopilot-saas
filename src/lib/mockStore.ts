@@ -127,6 +127,30 @@ class MockStore {
     );
     if (found) return found;
 
+    if (normalized === 'hyderabad-luxe') {
+      return this.createCustomSalon({
+        name: fallbackParams?.name || 'Hyderabad Luxe Salon & Spa',
+        city: fallbackParams?.city || 'Hyderabad',
+        whatsapp_number: fallbackParams?.wa || '9876543210',
+        total_chairs: fallbackParams?.chairs || 6,
+        primary_color: fallbackParams?.color || '#9333ea',
+        logo_url: fallbackParams?.name ? undefined : '',
+        forcedSlug: 'hyderabad-luxe',
+      });
+    }
+
+    if (normalized === 'vizag-studio') {
+      return this.createCustomSalon({
+        name: fallbackParams?.name || 'Vizag Glow & Mane Studio',
+        city: fallbackParams?.city || 'Visakhapatnam',
+        whatsapp_number: fallbackParams?.wa || '9876543210',
+        total_chairs: fallbackParams?.chairs || 5,
+        primary_color: fallbackParams?.color || '#0284c7',
+        logo_url: fallbackParams?.name ? undefined : '',
+        forcedSlug: 'vizag-studio',
+      });
+    }
+
     if (fallbackParams?.name) {
       return this.createCustomSalon({
         name: fallbackParams.name,

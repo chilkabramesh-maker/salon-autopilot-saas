@@ -86,6 +86,14 @@ function SuperAdminContent() {
   const [pitchLogoUrl, setPitchLogoUrl] = useState('');
   const [launchedSalon, setLaunchedSalon] = useState<Salon | null>(null);
   const [copiedDemoLink, setCopiedDemoLink] = useState(false);
+  const [copiedVaultId, setCopiedVaultId] = useState<string | null>(null);
+  const [liveOrigin, setLiveOrigin] = useState('https://salon-autopilot-saas.vercel.app');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setLiveOrigin(window.location.origin);
+    }
+  }, []);
 
   // Per-salon Menu/Stock/Logo Customizer
   const [customizingSalonId, setCustomizingSalonId] = useState<string | null>(null);
@@ -591,6 +599,134 @@ function SuperAdminContent() {
                   </motion.div>
                 )}
               </form>
+            </div>
+          </section>
+        )}
+
+        {/* SHAREABLE LINKS & PITCH VAULT */}
+        {activeTab === 'pitch' && (
+          <section className="bg-white rounded-2xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Globe className="w-5 h-5 text-indigo-600" />
+                  <span>Shareable Links &amp; Pitch Vault</span>
+                </h3>
+                <p className="text-xs text-slate-600">
+                  1-click Copy or Share on WhatsApp with your Hyderabad &amp; Vizag sales team and prospects
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold self-start">
+                100% Public HTTPS
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                {
+                  id: 'master-public',
+                  title: '1. Master Public Demo Website',
+                  subtitle: 'Aura Unisex Salon & Spa (Default Demo)',
+                  url: `${liveOrigin}/`,
+                  pin: null,
+                },
+                {
+                  id: 'hyderabad-luxe',
+                  title: '2. Hyderabad Luxury Salon Preset Demo',
+                  subtitle: 'Jubilee Hills / Madhapur TS Menu',
+                  url: `${liveOrigin}/?salon=hyderabad-luxe&city=Hyderabad`,
+                  pin: null,
+                },
+                {
+                  id: 'vizag-studio',
+                  title: '3. Visakhapatnam (Vizag) Salon Preset Demo',
+                  subtitle: 'MVP Colony / Siripuram AP Menu',
+                  url: `${liveOrigin}/?salon=vizag-studio&city=Visakhapatnam`,
+                  pin: null,
+                },
+                {
+                  id: 'chair-mirror',
+                  title: '4. In-Chair Mirror QR Experience Demo',
+                  subtitle: 'Live Chair #1 Timer, Add-Ons & Review',
+                  url: `${liveOrigin}/?salon=demo&chair=1`,
+                  pin: null,
+                },
+                {
+                  id: 'walkin-queue',
+                  title: '5. Reception Walk-In Queue Demo',
+                  subtitle: 'Live Chair Wait Times & Self Check-In',
+                  url: `${liveOrigin}/?salon=demo&mode=walkin`,
+                  pin: null,
+                },
+                {
+                  id: 'owner-admin',
+                  title: '6. Salon Owner Autopilot Dashboard',
+                  subtitle: 'Live Floor, Retention, QR Kit, Team & Stock',
+                  url: `${liveOrigin}/admin`,
+                  pin: 'PIN: 1234',
+                },
+                {
+                  id: 'super-admin',
+                  title: '7. Master Super-Admin Control Panel',
+                  subtitle: 'Pitch Mode, Feature Switches & SEO Control',
+                  url: `${liveOrigin}/super-admin`,
+                  pin: 'PIN: 9999',
+                },
+              ].map((item) => {
+                const isCopied = copiedVaultId === item.id;
+                const waText = `✨ *${item.title}*\n${item.subtitle}${item.pin ? ` (${item.pin})` : ''}\n\n🔗 ${item.url}`;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-bold text-xs sm:text-sm text-slate-900">{item.title}</h4>
+                        {item.pin && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold flex-shrink-0">
+                            {item.pin}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5">{item.subtitle}</p>
+                      <p className="text-[11px] font-mono text-indigo-700 mt-1.5 break-all bg-white px-2 py-1 rounded border border-slate-200">
+                        {item.url}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(item.url);
+                            setCopiedVaultId(item.id);
+                            setTimeout(() => setCopiedVaultId(null), 2000);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        className="flex-1 py-1.5 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                        <span>{isCopied ? 'Copied!' : 'Copy Link'}</span>
+                      </button>
+
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(waText)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                        <span>Share on WhatsApp</span>
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
