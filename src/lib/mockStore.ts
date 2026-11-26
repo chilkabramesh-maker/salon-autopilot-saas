@@ -9,7 +9,8 @@ import {
   BookingStatus,
   SalonFeatureFlags,
   ProductInventory,
-  AutopilotLog
+  AutopilotLog,
+  PlanBilling
 } from '@/types';
 import { 
   SEED_SALONS, 
@@ -185,6 +186,35 @@ class MockStore {
     return this.state.salons[0];
   }
 
+  public renewSalonSubscription(salonId: string, billingCycle?: PlanBilling): Salon {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (!salon) return this.state.salons[0];
+
+    const cycle = billingCycle || salon.plan_billing || 'Quarterly';
+    const addDays = cycle === 'Monthly' ? 30 : cycle === 'Yearly' ? 365 : 90;
+    const todayMs = new Date(`${getISTDateString()}T00:00:00`).getTime();
+    const currentExpMs = salon.subscription_expires_at
+      ? new Date(`${salon.subscription_expires_at}T00:00:00`).getTime()
+      : todayMs;
+
+    // Extend from today if expired, or from current expiry if still active
+    const baseMs = Math.max(todayMs, currentExpMs);
+    const nextExpiry = getISTDateString(new Date(baseMs + addDays * 86400000));
+
+    salon.plan_billing = cycle;
+    salon.subscription_expires_at = nextExpiry;
+    salon.renewal_date = nextExpiry;
+    salon.bookings_paused = false;
+
+    this.addLog(
+      salon.id,
+      `Subscription renewed (${cycle}) until ${nextExpiry} — Salon Active`,
+      'completion'
+    );
+    this.saveToLocalStorage();
+    return salon;
+  }
+
   public updateSalonReels(salonId: string, reels: InstagramReel[]): InstagramReel[] {
     this.state.reels = this.state.reels.filter((r) => r.salon_id !== salonId);
     this.state.reels.push(...reels);
@@ -255,7 +285,13 @@ class MockStore {
       slot_interval_minutes: 30,
       domain: `${slug.replace(/-/g, '')}.in`,
       plan_tier: 'Pro Brand ₹8,999/qtr',
-      renewal_date: '2027-03-01',
+      plan_billing: 'Quarterly',
+      plan_amount: 4999,
+      subscription_expires_at: getISTDateString(new Date(Date.now() + 90 * 86400000)),
+      grace_buffer_days: 5,
+      agency_whatsapp: '919823045678',
+      renewal_date: getISTDateString(new Date(Date.now() + 90 * 86400000)),
+      logo_blend_white: true,
       meta_title: preset.metaTitleTemplate.replace('{name}', input.name),
       meta_description: preset.metaDescTemplate.replace('{name}', input.name),
       google_review_url: `https://g.page/r/${slug}/review`,

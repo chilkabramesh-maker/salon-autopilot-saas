@@ -87,7 +87,12 @@ export const LoyaltyModal: React.FC<LoyaltyModalProps> = ({
           }}
         >
           <div className="flex items-center gap-3">
-            <SalonMonogram salon={salon} sizeClass="w-12 h-12" />
+            <SalonMonogram
+              salon={salon}
+              sizeClass="w-12 h-12"
+              logoHeightClass="h-11 w-auto max-w-[150px]"
+              onDarkBg
+            />
             <div>
               <div className="flex items-center gap-1.5 text-xs text-amber-200 font-semibold tracking-wider uppercase">
                 <Sparkles className="w-3.5 h-3.5" />

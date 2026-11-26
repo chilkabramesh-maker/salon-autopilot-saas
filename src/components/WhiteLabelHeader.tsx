@@ -21,8 +21,12 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200/80 shadow-sm transition-all">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Salon Identity */}
-        <div className="flex items-center gap-3">
-          <SalonMonogram salon={salon} sizeClass="w-10 h-10 rounded-full" textClass="text-sm" />
+        <div className="flex items-center gap-3 min-w-0">
+          <SalonMonogram
+            salon={salon}
+            sizeClass="w-10 h-10"
+            logoHeightClass="h-11 sm:h-12 w-auto max-w-[165px]"
+          />
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-bold text-stone-900 text-sm sm:text-base tracking-tight truncate max-w-[170px] sm:max-w-none">

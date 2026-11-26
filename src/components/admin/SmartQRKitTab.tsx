@@ -53,7 +53,11 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
       >
         <div className="space-y-2 text-center sm:text-left">
           <div className="flex items-center justify-center sm:justify-start gap-2.5">
-            <SalonMonogram salon={salon} sizeClass="w-9 h-9" />
+            <SalonMonogram
+              salon={salon}
+              sizeClass="w-9 h-9"
+              logoHeightClass="h-10 w-auto max-w-[150px]"
+            />
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200">
               <UserCheck className="w-3.5 h-3.5" />
               Reception Desk Standee
@@ -127,8 +131,13 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
                 </div>
 
                 <div className="flex items-center justify-center gap-2 mb-1">
-                  <SalonMonogram salon={salon} sizeClass="w-6 h-6" textClass="text-[10px]" />
-                  <h4 className="font-bold text-sm text-slate-900">{salon.name}</h4>
+                  <SalonMonogram
+                    salon={salon}
+                    sizeClass="w-7 h-7"
+                    logoHeightClass="h-9 w-auto max-w-[130px]"
+                    textClass="text-[10px]"
+                  />
+                  {!salon.logo_url && <h4 className="font-bold text-sm text-slate-900">{salon.name}</h4>}
                 </div>
                 <p className="text-[11px] text-slate-600 mt-0.5 mb-3">
                   Scan for Live Timer, 5-Visit Loyalty &amp; 1-Tap Add-Ons

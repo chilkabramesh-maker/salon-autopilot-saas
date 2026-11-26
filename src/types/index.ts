@@ -5,6 +5,8 @@ export type PlanTier =
   | 'Growth ₹4,999/qtr'
   | 'Pro Brand ₹8,999/qtr';
 
+export type PlanBilling = 'Monthly' | 'Quarterly' | 'Yearly';
+
 export interface SalonFeatureFlags {
   enable_chairs: boolean;
   enable_staff_tiers: boolean;
@@ -26,6 +28,7 @@ export interface Salon {
   primary_color: string;
   secondary_color: string;
   logo_url: string;
+  logo_blend_white?: boolean;
   hero_banner_url: string;
   google_rating: number;
   google_reviews_count: number;
@@ -41,6 +44,11 @@ export interface Salon {
   slot_interval_minutes: number;
   domain?: string;
   plan_tier?: PlanTier;
+  plan_billing?: PlanBilling;
+  plan_amount?: number;
+  subscription_expires_at?: string;
+  grace_buffer_days?: number;
+  agency_whatsapp?: string;
   renewal_date?: string;
   meta_title?: string;
   meta_description?: string;

@@ -19,13 +19,11 @@ import { BookingModal } from '@/components/BookingModal';
 import { LoyaltyModal } from '@/components/LoyaltyModal';
 import { LiveChairsModal } from '@/components/LiveChairsModal';
 import { BookingsDeskModal } from '@/components/BookingsDeskModal';
-import { AdminBar } from '@/components/AdminBar';
 import { SalonMonogram } from '@/components/LogoUploader';
-import { buildWhatsAppUrl } from '@/lib/utils';
+import { buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AIStyleAdvisor } from '@/components/AIStyleAdvisor';
 import { MirrorExperienceBanner } from '@/components/MirrorExperienceBanner';
 import { WalkInModeBanner } from '@/components/WalkInModeBanner';
-import Link from 'next/link';
 import { 
   Phone, 
   MessageCircle, 
@@ -36,7 +34,7 @@ import {
   Calendar,
   Gift,
   Scissors,
-  ShieldCheck
+  PauseCircle
 } from 'lucide-react';
 
 interface SalonAppProps {
@@ -162,25 +160,68 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     setReels(reelsList);
   };
 
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const refreshData = async () => {
     const current = await getSalonData(salon.slug);
     const bookingsList = await getSalonBookings(current.id);
     setBookings(bookingsList);
   };
 
-  return (
-    <div className="relative min-h-screen flex flex-col pt-10 sm:pt-11">
-      {/* Floating White-Label Switcher & Admin Bar */}
-      <AdminBar
-        currentSalon={salon}
-        allSalons={allSalons}
-        onSelectSalon={handleSelectSalon}
-        onToggleFeature={handleToggleFeature}
-        onOpenChairs={() => setIsChairsOpen(true)}
-        onOpenBookings={() => setIsBookingsDeskOpen(true)}
-        bookingCount={bookings.length}
-      />
+  const subStatus = mounted ? getSubscriptionStatus(salon) : null;
 
+  // Auto-Pause Public Website after 5-Day Grace Buffer expires
+  if (subStatus?.status === 'expired') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 text-center">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-sm p-8 space-y-5">
+          <div className="flex justify-center">
+            <SalonMonogram
+              salon={salon}
+              sizeClass="w-16 h-16"
+              logoHeightClass="h-14 w-auto max-w-[200px]"
+            />
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">
+            <PauseCircle className="w-4 h-4" />
+            <span>Online Booking Temporarily Paused</span>
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">{salon.name}</h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Online Booking Temporarily Paused — Please contact salon reception directly to schedule your appointment.
+          </p>
+          <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
+            <a
+              href={`tel:${salon.phone}`}
+              className="px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2"
+            >
+              <Phone className="w-4 h-4" />
+              <span>Call {salon.phone}</span>
+            </a>
+            <a
+              href={buildWhatsAppUrl(
+                salon.whatsapp_number,
+                `Hi ${salon.name}, I would like to book an appointment directly with reception.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-4 h-4 fill-white" />
+              <span>WhatsApp Reception</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative min-h-screen flex flex-col">
       {/* White-Label Header */}
       <WhiteLabelHeader
         salon={salon}
@@ -353,7 +394,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         onRefresh={refreshData}
       />
 
-      {/* App-Like Mobile Bottom Navigation Bar */}
+      {/* App-Like Mobile Bottom Navigation Bar (Customer-Only) */}
       <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-3 py-2 flex items-center justify-around shadow-lg">
         <a
           href="#services-menu"
@@ -370,20 +411,27 @@ export const SalonApp: React.FC<SalonAppProps> = ({
           <Calendar className="w-4 h-4" />
           <span>Book</span>
         </button>
-        <button
-          onClick={() => setIsLoyaltyOpen(true)}
-          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-600"
+        {salon.feature_flags.enable_loyalty && (
+          <button
+            onClick={() => setIsLoyaltyOpen(true)}
+            className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-600"
+          >
+            <Gift className="w-4 h-4 text-amber-600" />
+            <span>Rewards</span>
+          </button>
+        )}
+        <a
+          href={buildWhatsAppUrl(
+            salon.whatsapp_number,
+            `Hi ${salon.name}, I would like to book an appointment.`
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-emerald-700"
         >
-          <Gift className="w-4 h-4 text-amber-600" />
-          <span>Rewards</span>
-        </button>
-        <Link
-          href={`/admin?salon=${salon.slug}`}
-          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-600"
-        >
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>Owner</span>
-        </Link>
+          <MessageCircle className="w-4 h-4" />
+          <span>WhatsApp</span>
+        </a>
       </nav>
     </div>
   );

@@ -24,7 +24,7 @@ import {
   updateSalonConfig
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
-import { formatINR, getISTDateString, getISTTimeString } from '@/lib/utils';
+import { formatINR, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { LiveFloorTab } from '@/components/admin/LiveFloorTab';
 import { RetentionTab } from '@/components/admin/RetentionTab';
@@ -52,7 +52,10 @@ import {
   Settings,
   PauseCircle,
   PlayCircle,
-  Clock
+  Clock,
+  AlertTriangle,
+  MessageCircle,
+  Lock
 } from 'lucide-react';
 
 type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock' | 'settings';
@@ -236,6 +239,65 @@ function AdminDashboardContent() {
     );
   }
 
+  const subStatus = getSubscriptionStatus(salon);
+  const agencyWa = salon.agency_whatsapp || '919823045678';
+  const planAmount = salon.plan_amount ?? 4999;
+  const billingCycle = salon.plan_billing || 'Quarterly';
+  const renewWaHref = buildWhatsAppUrl(
+    agencyWa,
+    `Hi! We want to renew/reactivate *${salon.name}* (${salon.city}) on WhiteLabel SalonOS.\n📌 Plan: ${billingCycle} (${formatINR(planAmount)})\n⏳ Status: ${subStatus.label}`
+  );
+
+  // Auto-Lock /admin after 5-Day Grace Buffer expires
+  if (subStatus.status === 'expired') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-rose-200 shadow-sm p-8 text-center space-y-5">
+          <div className="flex justify-center">
+            <SalonMonogram
+              salon={salon}
+              sizeClass="w-14 h-14"
+              logoHeightClass="h-12 w-auto max-w-[180px]"
+            />
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold uppercase tracking-wider">
+              5-Day Grace Buffer Ended
+            </span>
+            <h1 className="text-xl font-bold text-slate-900 pt-2">
+              Subscription Expired — Public Website Paused
+            </h1>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Your {billingCycle} plan ({formatINR(planAmount)}) expired on {subStatus.expiresAt}. Public online bookings are paused until your subscription is renewed.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-left space-y-1">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Salon:</span>
+              <span className="font-bold text-slate-900">{salon.name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Overdue Plan:</span>
+              <span className="font-bold text-slate-900">{billingCycle} • {formatINR(planAmount)}</span>
+            </div>
+          </div>
+          <a
+            href={renewWaHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm"
+          >
+            <MessageCircle className="w-4 h-4 fill-white" />
+            <span>Pay &amp; Reactivate on WhatsApp</span>
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   const todayRevenue = bookings
     .filter((b) => b.status !== 'cancelled')
     .reduce((sum, b) => sum + b.total_price, 0);
@@ -283,7 +345,11 @@ function AdminDashboardContent() {
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <SalonMonogram salon={salon} sizeClass="w-9 h-9" />
+            <SalonMonogram
+              salon={salon}
+              sizeClass="w-9 h-9"
+              logoHeightClass="h-10 w-auto max-w-[140px]"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-bold text-sm sm:text-base tracking-tight text-slate-900 truncate">
@@ -384,6 +450,53 @@ function AdminDashboardContent() {
 
       {/* Main Content Container */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* 3-Day Advance Warning or 5-Day Grace Buffer Banner */}
+        {subStatus.status === 'expiring_soon' && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900">
+                <span className="font-bold block text-sm">
+                  Subscription Reminder: Expires in {subStatus.daysRemaining} day{subStatus.daysRemaining === 1 ? '' : 's'}
+                </span>
+                Please recharge {formatINR(planAmount)} ({billingCycle}) for the next cycle to keep online bookings uninterrupted.
+              </div>
+            </div>
+            <a
+              href={renewWaHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto flex-shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5 fill-white" />
+              <span>Renew via WhatsApp</span>
+            </a>
+          </div>
+        )}
+
+        {subStatus.status === 'grace_buffer' && (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-900">
+                <span className="font-bold block text-sm">
+                  Grace Period Active: Public online bookings will automatically pause in {subStatus.bufferDaysLeft} day{subStatus.bufferDaysLeft === 1 ? '' : 's'}
+                </span>
+                Your subscription expired on {subStatus.expiresAt}. Renew now ({formatINR(planAmount)}) to avoid downtime.
+              </div>
+            </div>
+            <a
+              href={renewWaHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto flex-shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5 fill-white" />
+              <span>Renew via WhatsApp</span>
+            </a>
+          </div>
+        )}
+
         {/* KPI Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 print:hidden">
           <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
@@ -608,6 +721,8 @@ function AdminDashboardContent() {
                       logoUrl={salon.logo_url}
                       salonName={salon.name}
                       primaryColor={salon.primary_color}
+                      blendWhite={salon.logo_blend_white !== false}
+                      onToggleBlendWhite={(val) => handleUpdateSalonSettings({ logo_blend_white: val })}
                       onChange={(newUrl) => handleUpdateSalonSettings({ logo_url: newUrl })}
                     />
                   </div>

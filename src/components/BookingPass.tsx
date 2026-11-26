@@ -60,7 +60,12 @@ export const BookingPass: React.FC<BookingPassProps> = ({
           }}
         >
           <div className="flex items-center justify-center gap-2.5 mb-2">
-            <SalonMonogram salon={salon} sizeClass="w-10 h-10 rounded-full" />
+            <SalonMonogram
+              salon={salon}
+              sizeClass="w-10 h-10"
+              logoHeightClass="h-10 w-auto max-w-[150px]"
+              onDarkBg
+            />
             <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30">
               <CheckCircle2 className="w-6 h-6 text-emerald-400" />
             </div>

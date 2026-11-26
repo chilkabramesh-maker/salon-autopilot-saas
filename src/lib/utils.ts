@@ -90,3 +90,72 @@ export function getOrCreateDeviceId(): string {
     return 'private-device';
   }
 }
+
+export type SubscriptionHealth = 'active' | 'expiring_soon' | 'grace_buffer' | 'expired';
+
+export interface SubscriptionStatusInfo {
+  status: SubscriptionHealth;
+  daysRemaining: number;
+  bufferDaysLeft: number;
+  graceBufferDays: number;
+  expiresAt: string;
+  label: string;
+}
+
+export function getSubscriptionStatus(salon: {
+  subscription_expires_at?: string;
+  renewal_date?: string;
+  grace_buffer_days?: number;
+}): SubscriptionStatusInfo {
+  const graceBufferDays = salon.grace_buffer_days ?? 5;
+  const expiresAt = salon.subscription_expires_at || salon.renewal_date || '2027-02-15';
+  const todayIST = getISTDateString();
+
+  const expMs = new Date(`${expiresAt}T00:00:00`).getTime();
+  const todayMs = new Date(`${todayIST}T00:00:00`).getTime();
+  const diffDays = Math.round((expMs - todayMs) / 86400000);
+
+  if (diffDays > 3) {
+    return {
+      status: 'active',
+      daysRemaining: diffDays,
+      bufferDaysLeft: graceBufferDays,
+      graceBufferDays,
+      expiresAt,
+      label: `Active (${diffDays} days left)`,
+    };
+  }
+
+  if (diffDays >= 1 && diffDays <= 3) {
+    return {
+      status: 'expiring_soon',
+      daysRemaining: diffDays,
+      bufferDaysLeft: graceBufferDays,
+      graceBufferDays,
+      expiresAt,
+      label: `Expiring Soon (${diffDays} day${diffDays === 1 ? '' : 's'} left)`,
+    };
+  }
+
+  const daysPast = Math.abs(diffDays);
+  if (daysPast <= graceBufferDays) {
+    const bufferDaysLeft = Math.max(0, graceBufferDays - daysPast);
+    return {
+      status: 'grace_buffer',
+      daysRemaining: diffDays,
+      bufferDaysLeft,
+      graceBufferDays,
+      expiresAt,
+      label: `Grace Buffer (${bufferDaysLeft}/${graceBufferDays} buffer days left)`,
+    };
+  }
+
+  return {
+    status: 'expired',
+    daysRemaining: diffDays,
+    bufferDaysLeft: 0,
+    graceBufferDays,
+    expiresAt,
+    label: 'Paused / Expired',
+  };
+}

@@ -9,7 +9,8 @@ import {
   BookingStatus,
   SalonFeatureFlags,
   ProductInventory,
-  AutopilotLog
+  AutopilotLog,
+  PlanBilling
 } from '@/types';
 import { mockStore } from './mockStore';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
@@ -90,6 +91,26 @@ export async function updateSalonConfig(salonId: string, updates: Partial<Salon>
   if (isSupabaseConfigured && supabase) {
     try {
       await supabase.from('salons').update(updates).eq('id', salonId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function renewSalonSubscription(salonId: string, billingCycle?: PlanBilling): Promise<Salon> {
+  const updated = mockStore.renewSalonSubscription(salonId, billingCycle);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase
+        .from('salons')
+        .update({
+          plan_billing: updated.plan_billing,
+          subscription_expires_at: updated.subscription_expires_at,
+          renewal_date: updated.renewal_date,
+          bookings_paused: false,
+        })
+        .eq('id', salonId);
     } catch {
       // fallback
     }

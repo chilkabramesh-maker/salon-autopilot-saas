@@ -17,12 +17,18 @@ function SwitcherInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const salonSlug = searchParams.get('salon') || 'aura';
+  const devMode = searchParams.get('dev') === '1';
 
   const [collapsed, setCollapsed] = useState(false);
 
   const isPublic = pathname === '/';
   const isAdmin = pathname?.startsWith('/admin');
   const isSuperAdmin = pathname?.startsWith('/super-admin');
+
+  // Hide completely on public website (/) unless ?dev=1 is explicitly in URL
+  if (isPublic && !devMode) {
+    return null;
+  }
 
   return (
     <div className="fixed bottom-16 sm:bottom-4 left-4 z-50 print:hidden">

@@ -8,13 +8,15 @@ interface LogoUploaderProps {
   logoUrl: string;
   salonName: string;
   primaryColor: string;
+  blendWhite?: boolean;
+  onToggleBlendWhite?: (val: boolean) => void;
   onChange: (newLogoUrl: string) => void;
   compact?: boolean;
 }
 
 /**
- * Optimizes raster image files via HTML5 Canvas (maxHeight: 200px)
- * so localStorage/DB storage never overflows and mobile load speed stays instant.
+ * Optimizes raster image files via HTML5 Canvas preserving natural aspect ratio
+ * (maxHeight: 220px, maxWidth: 480px) so mobile load speed stays instant.
  */
 async function optimizeImageToDataUrl(file: File): Promise<string> {
   if (file.type === 'image/svg+xml') {
@@ -31,13 +33,18 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const maxHeight = 200;
+        const maxHeight = 220;
+        const maxWidth = 480;
         let width = img.width;
         let height = img.height;
 
         if (height > maxHeight) {
           width = Math.round((width * maxHeight) / height);
           height = maxHeight;
+        }
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
         }
 
         const canvas = document.createElement('canvas');
@@ -50,7 +57,7 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
         }
         ctx.drawImage(img, 0, 0, width, height);
         const outputMime = file.type === 'image/png' ? 'image/png' : 'image/webp';
-        resolve(canvas.toDataURL(outputMime, 0.88));
+        resolve(canvas.toDataURL(outputMime, 0.9));
       };
       img.onerror = reject;
       img.src = String(e.target?.result || '');
@@ -61,28 +68,48 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
 }
 
 export const SalonMonogram: React.FC<{
-  salon: Pick<Salon, 'name' | 'logo_url' | 'primary_color'>;
+  salon: Pick<Salon, 'name' | 'logo_url' | 'primary_color' | 'logo_blend_white'>;
   sizeClass?: string;
+  logoHeightClass?: string;
   textClass?: string;
-}> = ({ salon, sizeClass = 'w-10 h-10', textClass = 'text-sm' }) => {
-  const initials = salon.name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join('') || 'SL';
+  onDarkBg?: boolean;
+}> = ({
+  salon,
+  sizeClass = 'w-10 h-10',
+  logoHeightClass = 'h-11 sm:h-12 w-auto max-w-[180px]',
+  textClass = 'text-sm',
+  onDarkBg = false,
+}) => {
+  const initials =
+    salon.name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join('') || 'SL';
+
+  if (salon.logo_url) {
+    const shouldBlend = !onDarkBg && salon.logo_blend_white !== false;
+    return (
+      <div className="flex items-center flex-shrink-0 py-0.5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={salon.logo_url}
+          alt={salon.name}
+          className={`${logoHeightClass} object-contain ${
+            shouldBlend ? 'mix-blend-multiply' : 'rounded-lg'
+          }`}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
-      className={`${sizeClass} rounded-xl flex items-center justify-center text-white font-bold shadow-sm overflow-hidden flex-shrink-0 border border-black/10`}
+      className={`${sizeClass} rounded-xl flex items-center justify-center text-white font-bold shadow-sm flex-shrink-0`}
       style={{ backgroundColor: salon.primary_color }}
     >
-      {salon.logo_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={salon.logo_url} alt={salon.name} className="w-full h-full object-cover" />
-      ) : (
-        <span className={`${textClass} font-serif tracking-wider`}>{initials}</span>
-      )}
+      <span className={`${textClass} font-serif tracking-wider`}>{initials}</span>
     </div>
   );
 };
@@ -91,6 +118,8 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
   logoUrl,
   salonName,
   primaryColor,
+  blendWhite = true,
+  onToggleBlendWhite,
   onChange,
   compact = false,
 }) => {
@@ -133,7 +162,10 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
       }
     }
     const text = e.clipboardData?.getData('text/plain')?.trim();
-    if (text && (text.startsWith('http://') || text.startsWith('https://') || text.startsWith('data:image/'))) {
+    if (
+      text &&
+      (text.startsWith('http://') || text.startsWith('https://') || text.startsWith('data:image/'))
+    ) {
       e.preventDefault();
       onChange(text);
       setStatusMsg('Pasted logo URL applied!');
@@ -163,20 +195,28 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
         className={`rounded-2xl border-2 border-dashed transition-all p-4 flex flex-col sm:flex-row items-center gap-4 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
           dragging
             ? 'border-indigo-500 bg-indigo-50/50'
-            : 'border-slate-300 bg-slate-50/70 hover:border-slate-400'
+            : 'border-slate-300 bg-white hover:border-slate-400'
         }`}
       >
-        <SalonMonogram
-          salon={{ name: salonName || 'Salon', logo_url: logoUrl, primary_color: primaryColor }}
-          sizeClass={compact ? 'w-14 h-14' : 'w-16 h-16'}
-          textClass="text-lg"
-        />
+        <div className="px-2 py-1 flex items-center justify-center min-w-[64px]">
+          <SalonMonogram
+            salon={{
+              name: salonName || 'Salon',
+              logo_url: logoUrl,
+              primary_color: primaryColor,
+              logo_blend_white: blendWhite,
+            }}
+            sizeClass={compact ? 'w-14 h-14' : 'w-16 h-16'}
+            logoHeightClass="h-14 w-auto max-w-[170px]"
+            textClass="text-lg"
+          />
+        </div>
 
         <div className="flex-1 text-center sm:text-left space-y-1">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
             <span className="text-xs font-bold text-slate-900 flex items-center gap-1">
               <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
-              Salon Logo (Auto-Optimized)
+              Salon Brand Logo (Max 480×220px)
             </span>
             {statusMsg && (
               <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
@@ -186,7 +226,11 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
             )}
           </div>
           <p className="text-[11px] text-slate-600">
-            Drag &amp; drop, upload PNG/JPG/WebP/SVG, or click here and press <kbd className="px-1 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono">Ctrl+V</kbd> to paste!
+            Drag &amp; drop, upload PNG/JPG/WebP/SVG, or press{' '}
+            <kbd className="px-1 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-mono">
+              Ctrl+V
+            </kbd>{' '}
+            to paste!
           </p>
 
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1.5">
@@ -213,6 +257,18 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
               <Clipboard className="w-3 h-3" />
               Paste ready
             </span>
+
+            {onToggleBlendWhite && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer ml-1">
+                <input
+                  type="checkbox"
+                  checked={blendWhite}
+                  onChange={(e) => onToggleBlendWhite(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>Auto-Blend White Background</span>
+              </label>
+            )}
 
             {logoUrl && (
               <button
