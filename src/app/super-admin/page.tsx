@@ -19,7 +19,9 @@ import {
   resetSalonOwnerPin,
   exportFullBackupJson,
   importFullBackupJson,
-  getCloudSyncStatus
+  getCloudSyncStatus,
+  addBranchToBrand,
+  updateBrandSubscription
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
@@ -57,7 +59,12 @@ import {
   Upload,
   KeyRound,
   Activity,
-  Cloud
+  Cloud,
+  GitBranch,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  AlertTriangle
 } from 'lucide-react';
 
 const ACCENT_SWATCHES = [
@@ -131,6 +138,20 @@ function SuperAdminContent() {
   const [customizingSalonId, setCustomizingSalonId] = useState<string | null>(null);
   const [customServices, setCustomServices] = useState<Service[]>([]);
   const [customInventory, setCustomInventory] = useState<ProductInventory[]>([]);
+
+  // Parent Brand -> Multi-Branch Tree State
+  const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({});
+  const [addBranchTarget, setAddBranchTarget] = useState<Salon | null>(null);
+  const [branchLabelInput, setBranchLabelInput] = useState('');
+  const [branchCityInput, setBranchCityInput] = useState('');
+  const [branchAddressInput, setBranchAddressInput] = useState('');
+  const [branchChairsInput, setBranchChairsInput] = useState(5);
+  const [branchPinInput, setBranchPinInput] = useState('1234');
+  const [upgradePrompt, setUpgradePrompt] = useState<{
+    brandId: string;
+    nextTier: PlanTier;
+    reason: string;
+  } | null>(null);
 
   const loadCustomizationForSalon = async (salonId: string) => {
     const [srv, inv] = await Promise.all([
@@ -304,13 +325,62 @@ function SuperAdminContent() {
     await loadSalons();
   };
 
-  const handlePlanChange = async (salonId: string, plan_tier: PlanTier, billing: PlanBilling) => {
+  const handlePlanChange = async (brandId: string, plan_tier: PlanTier, billing: PlanBilling) => {
     const preset = PLAN_CATALOG[plan_tier];
-    await updateSalonConfig(salonId, {
+    await updateBrandSubscription(brandId, {
       plan_tier,
       plan_amount: preset.prices[billing],
       feature_flags: preset.features,
     });
+    await loadSalons();
+  };
+
+  const handleOpenAddBranch = (primarySalon: Salon, existingCount: number) => {
+    const tier = migratePlanTier(primarySalon.plan_tier);
+    const brandId = primarySalon.brand_id || primarySalon.id;
+    if (tier === 'Silver' && existingCount >= 1) {
+      setUpgradePrompt({
+        brandId,
+        nextTier: 'Gold',
+        reason: 'Silver plan supports 1 Salon Branch. Upgrade to Gold (up to 2 branches) to add Branch 2.',
+      });
+      return;
+    }
+    if (tier === 'Gold' && existingCount >= 2) {
+      setUpgradePrompt({
+        brandId,
+        nextTier: 'Platinum',
+        reason: 'Gold plan supports up to 2 Salon Branches. Upgrade to Platinum (₹40,000/yr) for 3+ branches.',
+      });
+      return;
+    }
+    setBranchLabelInput(`Branch ${existingCount + 1} • ${primarySalon.city}`);
+    setBranchCityInput(primarySalon.city);
+    setBranchAddressInput('');
+    setBranchChairsInput(primarySalon.total_chairs || 5);
+    setBranchPinInput('1234');
+    setAddBranchTarget(primarySalon);
+  };
+
+  const handleConfirmAddBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addBranchTarget) return;
+    const res = await addBranchToBrand(addBranchTarget.id, {
+      branch_label: branchLabelInput.trim(),
+      city: branchCityInput.trim() || addBranchTarget.city,
+      address: branchAddressInput.trim(),
+      total_chairs: branchChairsInput,
+      branch_pin: branchPinInput,
+    });
+    if (res.upgradeRequired) {
+      const brandId = addBranchTarget.brand_id || addBranchTarget.id;
+      setAddBranchTarget(null);
+      setUpgradePrompt({ brandId, ...res.upgradeRequired });
+      return;
+    }
+    const brandId = addBranchTarget.brand_id || addBranchTarget.id;
+    setExpandedBrands((prev) => ({ ...prev, [brandId]: true }));
+    setAddBranchTarget(null);
     await loadSalons();
   };
 
@@ -351,14 +421,32 @@ function SuperAdminContent() {
 
   const activePreset = REGIONAL_PRESETS[pitchCity] || REGIONAL_PRESETS['Hyderabad'];
 
-  // Agency KPI Calculations
-  const activeSalonsCount = salons.filter((s) => getSubscriptionStatus(s).status !== 'expired').length;
-  const pausedSalonsCount = salons.length - activeSalonsCount;
-  const recurringRevenue = salons
-    .filter((s) => getSubscriptionStatus(s).status !== 'expired')
-    .reduce((sum, s) => sum + (s.plan_amount ?? 4999), 0);
-  const actionNeededCount = salons.filter((s) => {
-    const st = getSubscriptionStatus(s).status;
+  // Group salons into Parent Brand -> Branches tree
+  const brandGroups = Object.values(
+    salons.reduce<Record<string, { brandId: string; primary: Salon; branches: Salon[] }>>(
+      (acc, s) => {
+        const brandId = s.brand_id || s.id;
+        if (!acc[brandId]) {
+          acc[brandId] = { brandId, primary: s, branches: [s] };
+        } else {
+          acc[brandId].branches.push(s);
+          acc[brandId].branches.sort((a, b) => (a.branch_number || 1) - (b.branch_number || 1));
+          acc[brandId].primary = acc[brandId].branches[0];
+        }
+        return acc;
+      },
+      {}
+    )
+  );
+
+  // Agency KPI Calculations (counted per Parent Brand)
+  const activeSalonsCount = brandGroups.filter((g) => getSubscriptionStatus(g.primary).status !== 'expired').length;
+  const pausedSalonsCount = brandGroups.length - activeSalonsCount;
+  const recurringRevenue = brandGroups
+    .filter((g) => getSubscriptionStatus(g.primary).status !== 'expired')
+    .reduce((sum, g) => sum + (g.primary.plan_amount ?? 4999), 0);
+  const actionNeededCount = brandGroups.filter((g) => {
+    const st = getSubscriptionStatus(g.primary).status;
     return st === 'expiring_soon' || st === 'grace_buffer';
   }).length;
 
@@ -947,15 +1035,15 @@ function SuperAdminContent() {
             <div>
               <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                 <Sliders className="w-5 h-5 text-indigo-600" />
-                <span>Onboarded Client Salons &amp; Feature Switches ({salons.length})</span>
+                <span>Parent Brands &amp; Multi-Branch Tree ({brandGroups.length} Brands • {salons.length} Branches)</span>
               </h2>
               <p className="text-xs text-slate-600">
-                Manage SaaS plan tiers, domains, and instant per-salon module toggles
+                Unified subscription, tier branch limits &amp; expandable Branch 1, 2, 3+ controls per Parent Brand
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4">
-              {salons.map((s) => {
+              {brandGroups.map(({ brandId, primary: s, branches }) => {
                 const sub = getSubscriptionStatus(s);
                 const subPillCls =
                   sub.status === 'active'
@@ -969,6 +1057,7 @@ function SuperAdminContent() {
                 const billingCycle: PlanBilling = s.plan_billing || 'Quarterly';
                 const currentTier = migratePlanTier(s.plan_tier);
                 const tierMeta = PLAN_CATALOG[currentTier];
+                const isExpanded = expandedBrands[brandId] !== false;
                 const renewBtnLabel =
                   billingCycle === 'Monthly'
                     ? 'Renew (+1 Mo)'
@@ -986,9 +1075,10 @@ function SuperAdminContent() {
 
                 return (
                 <div
-                  key={s.id}
+                  key={brandId}
                   className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4"
                 >
+                  {/* Parent Brand Master Header */}
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <SalonMonogram
@@ -999,12 +1089,13 @@ function SuperAdminContent() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-bold text-base text-slate-900">{s.name}</h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold flex items-center gap-1">
+                            <GitBranch className="w-3 h-3" />
+                            {branches.length} {branches.length === 1 ? 'Branch' : 'Branches'}
+                          </span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold flex items-center gap-1">
                             <Globe className="w-3 h-3 text-slate-400" />
                             {s.domain || `${s.slug}.salonos.in`}
-                          </span>
-                          <span className="text-[11px] text-slate-500 font-medium">
-                            • {s.city} • {s.total_chairs} Chairs
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-3">
@@ -1013,6 +1104,7 @@ function SuperAdminContent() {
                             Expires: {sub.expiresAt}
                           </span>
                           <span>WhatsApp: +{s.whatsapp_number}</span>
+                          <span>Master PIN: <strong className="font-mono text-slate-700">{s.owner_master_pin || '9999'}</strong></span>
                         </p>
                       </div>
                     </div>
@@ -1058,7 +1150,7 @@ function SuperAdminContent() {
                       <select
                         value={currentTier}
                         onChange={(e) =>
-                          handlePlanChange(s.id, e.target.value as PlanTier, billingCycle)
+                          handlePlanChange(brandId, e.target.value as PlanTier, billingCycle)
                         }
                         className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       >
@@ -1069,85 +1161,36 @@ function SuperAdminContent() {
                         ))}
                       </select>
 
-                      <Link
-                        href={`/?salon=${s.slug}`}
-                        className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"
-                      >
-                        <span>Site</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
-
                       <button
                         type="button"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(`${liveOrigin}/?salon=${s.slug}`);
-                            setCopiedVaultId(`site-${s.id}`);
-                            setTimeout(() => setCopiedVaultId(null), 2000);
-                          } catch {
-                            // ignore
-                          }
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1"
-                        title="Copy Public Site URL"
+                        onClick={() => handleOpenAddBranch(s, branches.length)}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"
                       >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedVaultId === `site-${s.id}` ? 'Copied!' : 'Copy Site'}</span>
-                      </button>
-
-                      <a
-                        href={`/admin${buildCrossDeviceQuery(s)}&sa_access=1`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1"
-                      >
-                        <span>Open Admin (SA)</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(`${liveOrigin}/admin?salon=${s.slug}`);
-                            setCopiedVaultId(`owner-${s.id}`);
-                            setTimeout(() => setCopiedVaultId(null), 2000);
-                          } catch {
-                            // ignore
-                          }
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center gap-1"
-                        title="Copy Owner Login Link (/admin?salon=...)"
-                      >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedVaultId === `owner-${s.id}` ? 'Copied!' : 'Owner Link'}</span>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Branch</span>
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (customizingSalonId === s.id) {
-                            setCustomizingSalonId(null);
-                          } else {
-                            setCustomizingSalonId(s.id);
-                            loadCustomizationForSalon(s.id);
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-semibold"
+                        onClick={() =>
+                          setExpandedBrands((prev) => ({ ...prev, [brandId]: !isExpanded }))
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-semibold flex items-center gap-1"
                       >
-                        {customizingSalonId === s.id ? 'Close Customizer' : 'Customize Logo, Menu & Stock'}
+                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        <span>{isExpanded ? 'Hide Branches' : `Show Branches (${branches.length})`}</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Subscription Controls Strip */}
+                  {/* Unified Brand Subscription Controls Strip */}
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-3 text-xs">
                     <span className="font-bold text-slate-700">Billing Cycle:</span>
                     <select
                       value={billingCycle}
                       onChange={async (e) => {
                         const nextBilling = e.target.value as PlanBilling;
-                        await updateSalonConfig(s.id, {
+                        await updateBrandSubscription(brandId, {
                           plan_billing: nextBilling,
                           plan_amount: PLAN_CATALOG[currentTier].prices[nextBilling],
                         });
@@ -1165,7 +1208,7 @@ function SuperAdminContent() {
                       type="number"
                       value={planAmount}
                       onChange={async (e) => {
-                        await updateSalonConfig(s.id, { plan_amount: Number(e.target.value) || 0 });
+                        await updateBrandSubscription(brandId, { plan_amount: Number(e.target.value) || 0 });
                         await loadSalons();
                       }}
                       className="w-24 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"
@@ -1176,7 +1219,7 @@ function SuperAdminContent() {
                       type="date"
                       value={sub.expiresAt}
                       onChange={async (e) => {
-                        await updateSalonConfig(s.id, {
+                        await updateBrandSubscription(brandId, {
                           subscription_expires_at: e.target.value,
                           renewal_date: e.target.value,
                         });
@@ -1191,43 +1234,139 @@ function SuperAdminContent() {
                       maxLength={10}
                       value={s.owner_phone || ''}
                       onChange={async (e) => {
-                        await updateSalonConfig(s.id, { owner_phone: e.target.value.replace(/\D/g, '') });
+                        await updateBrandSubscription(brandId, { owner_phone: e.target.value.replace(/\D/g, '') });
                         await loadSalons();
                       }}
                       className="w-28 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"
                     />
 
-                    <span className="font-bold text-slate-700">Owner PIN:</span>
-                    <span className="px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900">
-                      {s.owner_pin || '1234'}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await resetSalonOwnerPin(s.id);
+                    <span className="font-bold text-slate-700">Owner Master PIN:</span>
+                    <input
+                      type="tel"
+                      maxLength={4}
+                      value={s.owner_master_pin || '9999'}
+                      onChange={async (e) => {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                        await updateBrandSubscription(brandId, { owner_master_pin: digits || '9999' });
                         await loadSalons();
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold"
-                    >
-                      Reset PIN
-                    </button>
+                      className="w-16 px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900 text-center"
+                    />
 
                     <a
                       href={buildWhatsAppUrl(
                         s.owner_phone || s.whatsapp_number,
-                        `🔐 *Your ${s.name} Admin Access*\n\n🔗 *Owner Dashboard:* ${liveOrigin}/admin?salon=${s.slug}\n🔑 *4-Digit PIN:* ${s.owner_pin || '1234'}\n📱 *Registered Mobile:* +91 ${s.owner_phone || s.whatsapp_number.slice(-10)}`
+                        `🔐 *Your ${s.name} Owner Master Access*\n\n🔗 *Owner Dashboard:* ${liveOrigin}/admin?salon=${s.slug}\n👑 *Owner Master PIN:* ${s.owner_master_pin || '9999'}\n🔑 *Branch 1 PIN:* ${s.branch_pin || s.owner_pin || '1234'}`
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1"
                     >
                       <MessageCircle className="w-3 h-3 fill-white" />
-                      <span>Share Login &amp; PIN</span>
+                      <span>Share Access</span>
                     </a>
                   </div>
 
-                  {/* 6 Instant Feature Switches */}
+                  {/* Expandable Branch 1, 2, 3+ Tree */}
+                  {isExpanded && (
+                    <div className="pl-3 sm:pl-5 border-l-2 border-indigo-200 space-y-2.5">
+                      {branches.map((branch, bIdx) => (
+                        <div
+                          key={branch.id}
+                          className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-bold">
+                                Branch {branch.branch_number || bIdx + 1}
+                              </span>
+                              <span className="font-bold text-xs text-slate-900">
+                                {branch.branch_label || `${branch.name} • ${branch.city}`}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                {branch.city} • {branch.total_chairs} Chairs
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate max-w-xl">
+                              {branch.address}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-white px-2 py-1 rounded-lg border border-slate-200">
+                              <span>Branch PIN:</span>
+                              <input
+                                type="tel"
+                                maxLength={4}
+                                value={branch.branch_pin || branch.owner_pin || '1234'}
+                                onChange={async (e) => {
+                                  const pin = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                  await updateSalonConfig(branch.id, {
+                                    branch_pin: pin,
+                                    owner_pin: pin,
+                                  });
+                                  await loadSalons();
+                                }}
+                                className="w-12 font-mono font-bold text-slate-900 text-center focus:outline-none"
+                              />
+                            </label>
+
+                            <Link
+                              href={`/?salon=${branch.slug}`}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold flex items-center gap-1"
+                            >
+                              <span>Public Site</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+
+                            <a
+                              href={`/admin${buildCrossDeviceQuery(branch)}&sa_access=1`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold flex items-center gap-1"
+                            >
+                              <span>Open Admin</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(`${liveOrigin}/admin?salon=${branch.slug}`);
+                                  setCopiedVaultId(`owner-${branch.id}`);
+                                  setTimeout(() => setCopiedVaultId(null), 2000);
+                                } catch {
+                                  // ignore
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold flex items-center gap-1"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>{copiedVaultId === `owner-${branch.id}` ? 'Copied!' : 'Manager Link'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (customizingSalonId === branch.id) {
+                                  setCustomizingSalonId(null);
+                                } else {
+                                  setCustomizingSalonId(branch.id);
+                                  loadCustomizationForSalon(branch.id);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-semibold"
+                            >
+                              {customizingSalonId === branch.id ? 'Close Customizer' : 'Customize Menu & Stock'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 6 Instant Feature Switches (Shared across Brand) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-3 border-t border-slate-100">
                     {[
                       { key: 'enable_chairs' as const, label: 'Chair Floor Radar' },
@@ -1263,38 +1402,44 @@ function SuperAdminContent() {
                     })}
                   </div>
 
-                  {/* Per-Salon Logo, Service & Product Customizer */}
-                  {customizingSalonId === s.id && (
-                    <div className="pt-4 border-t border-slate-200 space-y-5">
-                      <LogoUploader
-                        logoUrl={s.logo_url}
-                        salonName={s.name}
-                        primaryColor={s.primary_color}
-                        blendWhite={s.logo_blend_white !== false}
-                        onToggleBlendWhite={async (val) => {
-                          await updateSalonConfig(s.id, { logo_blend_white: val });
-                          await loadSalons();
-                        }}
-                        onChange={async (newLogo) => {
-                          await updateSalonConfig(s.id, { logo_url: newLogo });
-                          await loadSalons();
-                        }}
-                      />
+                  {/* Per-Branch Logo, Service & Product Customizer */}
+                  {branches.some((b) => b.id === customizingSalonId) && (() => {
+                    const targetBranch = branches.find((b) => b.id === customizingSalonId)!;
+                    return (
+                      <div className="pt-4 border-t border-slate-200 space-y-5">
+                        <div className="text-xs font-bold text-indigo-700">
+                          Customizing {targetBranch.branch_label || targetBranch.name}
+                        </div>
+                        <LogoUploader
+                          logoUrl={targetBranch.logo_url}
+                          salonName={targetBranch.name}
+                          primaryColor={targetBranch.primary_color}
+                          blendWhite={targetBranch.logo_blend_white !== false}
+                          onToggleBlendWhite={async (val) => {
+                            await updateSalonConfig(targetBranch.id, { logo_blend_white: val });
+                            await loadSalons();
+                          }}
+                          onChange={async (newLogo) => {
+                            await updateSalonConfig(targetBranch.id, { logo_url: newLogo });
+                            await loadSalons();
+                          }}
+                        />
 
-                      <ServiceManagerPanel
-                        salon={s}
-                        services={customServices}
-                        inventory={customInventory}
-                        onRefresh={() => loadCustomizationForSalon(s.id)}
-                      />
+                        <ServiceManagerPanel
+                          salon={targetBranch}
+                          services={customServices}
+                          inventory={customInventory}
+                          onRefresh={() => loadCustomizationForSalon(targetBranch.id)}
+                        />
 
-                      <StockTab
-                        salon={s}
-                        inventory={customInventory}
-                        onRefresh={() => loadCustomizationForSalon(s.id)}
-                      />
-                    </div>
-                  )}
+                        <StockTab
+                          salon={targetBranch}
+                          inventory={customInventory}
+                          onRefresh={() => loadCustomizationForSalon(targetBranch.id)}
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
                 );
               })}
@@ -1584,6 +1729,126 @@ function SuperAdminContent() {
           </div>
         )}
       </div>
+
+      {/* Add Branch Modal */}
+      {addBranchTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Add Branch to {addBranchTarget.name}</h3>
+                <p className="text-[11px] text-slate-500">Shares parent subscription &amp; 5-visit loyalty wallet</p>
+              </div>
+              <button type="button" onClick={() => setAddBranchTarget(null)} className="p-1 text-slate-400 hover:text-slate-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmAddBranch} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Branch Label *</label>
+                <input
+                  type="text"
+                  required
+                  value={branchLabelInput}
+                  onChange={(e) => setBranchLabelInput(e.target.value)}
+                  placeholder="e.g. Branch 2 • Madhapur"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">City *</label>
+                  <input
+                    type="text"
+                    required
+                    value={branchCityInput}
+                    onChange={(e) => setBranchCityInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Chairs</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={branchChairsInput}
+                    onChange={(e) => setBranchChairsInput(Number(e.target.value) || 5)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Branch Address</label>
+                <input
+                  type="text"
+                  value={branchAddressInput}
+                  onChange={(e) => setBranchAddressInput(e.target.value)}
+                  placeholder="Street / Locality"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Branch Manager PIN (4-digit)</label>
+                <input
+                  type="tel"
+                  maxLength={4}
+                  value={branchPinInput}
+                  onChange={(e) => setBranchPinInput(e.target.value.replace(/\D/g, ''))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono font-bold text-slate-900"
+                />
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button type="button" onClick={() => setAddBranchTarget(null)} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                  Cancel
+                </button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+                  Create Branch
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Tier Branch Limit Upgrade Guard Modal */}
+      {upgradePrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-amber-200 shadow-xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Branch Limit Reached</h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{upgradePrompt.reason}</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setUpgradePrompt(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const billing: PlanBilling = upgradePrompt.nextTier === 'Platinum' ? 'Yearly' : 'Quarterly';
+                  await handlePlanChange(upgradePrompt.brandId, upgradePrompt.nextTier, billing);
+                  await updateBrandSubscription(upgradePrompt.brandId, { plan_billing: billing });
+                  setUpgradePrompt(null);
+                  await loadSalons();
+                }}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              >
+                Upgrade to {upgradePrompt.nextTier}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   getInventory, 
   getAutopilotLogs, 
   getAllLoyalty,
+  getBranchesForBrand,
   createNewBooking,
   updateSalonConfig,
   resetSalonOwnerPin
@@ -38,6 +39,7 @@ import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { ProductSuppliersPanel } from '@/components/admin/ProductSuppliersPanel';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
+import { PwaInstallButton } from '@/components/admin/PwaInstallButton';
 import { ThemeSwitcher } from '@/components/ThemeProvider';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
@@ -76,6 +78,9 @@ function AdminDashboardContent() {
 
   const [isSupportMode, setIsSupportMode] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [loginRole, setLoginRole] = useState<'branch' | 'master'>('branch');
+  const [brandBranches, setBrandBranches] = useState<Salon[]>([]);
+  const [branchScope, setBranchScope] = useState<string>('');
   const [activeTab, setActiveTab] = useState<AdminTab>('floor');
   const [searchQuery, setSearchQuery] = useState('');
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -95,12 +100,13 @@ function AdminDashboardContent() {
     if (saAccessParam) {
       setIsSupportMode(true);
       setUnlocked(true);
+      setLoginRole('master');
     } else {
       setIsSupportMode(false);
     }
   }, [saAccessParam]);
 
-  const loadAll = async () => {
+  const loadAll = async (overrideScope?: string) => {
     const pitchName = searchParams.get('name');
     const fallbackParams = pitchName
       ? {
@@ -112,15 +118,44 @@ function AdminDashboardContent() {
         }
       : undefined;
     const s = normalizeSalon(await getSalonData(salonSlug, fallbackParams));
+    const branches = await getBranchesForBrand(s.brand_id || s.id);
+    setBrandBranches(branches);
+    const activeScope = overrideScope !== undefined ? overrideScope : (branchScope || s.id);
+    if (!branchScope) setBranchScope(s.id);
+
+    if (activeScope === 'all' && branches.length > 1) {
+      const results = await Promise.all(
+        branches.map((b) =>
+          Promise.all([
+            getSalonStaff(b.id),
+            getSalonServices(b.id),
+            getSalonBookings(b.id),
+            getInventory(b.id),
+            getAutopilotLogs(b.id),
+          ])
+        )
+      );
+      const loy = await getAllLoyalty(s.id);
+      setSalon(s);
+      setStaff(results.flatMap((r) => safeArray<Staff>(r[0])));
+      setServices(safeArray<Service>(results[0]?.[1]));
+      setBookings(results.flatMap((r) => safeArray<Booking>(r[2])));
+      setInventory(results.flatMap((r) => safeArray<ProductInventory>(r[3])));
+      setLogs(results.flatMap((r) => safeArray<AutopilotLog>(r[4])));
+      setLoyalty(safeArray(loy));
+      return;
+    }
+
+    const targetBranch = branches.find((b) => b.id === activeScope) || s;
     const [st, srv, bk, inv, lg, loy] = await Promise.all([
-      getSalonStaff(s.id),
-      getSalonServices(s.id),
-      getSalonBookings(s.id),
-      getInventory(s.id),
-      getAutopilotLogs(s.id),
-      getAllLoyalty(s.id),
+      getSalonStaff(targetBranch.id),
+      getSalonServices(targetBranch.id),
+      getSalonBookings(targetBranch.id),
+      getInventory(targetBranch.id),
+      getAutopilotLogs(targetBranch.id),
+      getAllLoyalty(targetBranch.id),
     ]);
-    setSalon(s);
+    setSalon(targetBranch);
     setStaff(safeArray(st));
     const safeSrv = safeArray<Service>(srv);
     setServices(safeSrv);
@@ -222,7 +257,9 @@ function AdminDashboardContent() {
       <AdminPinGate
         salon={salon}
         onUnlock={() => setUnlocked(true)}
-        expectedPin={salon.owner_pin || '1234'}
+        onUnlockWithRole={(role) => setLoginRole(role)}
+        expectedPin={salon.branch_pin || salon.owner_pin || '1234'}
+        masterPin={salon.owner_master_pin || '9999'}
         registeredPhone={salon.owner_phone || salon.whatsapp_number}
         onPinReset={async (newPin) => {
           await resetSalonOwnerPin(salon.id, newPin);
@@ -407,8 +444,30 @@ function AdminDashboardContent() {
                   AI Autopilot ON
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500">Owner Command Center</p>
+              <p className="text-[11px] text-slate-500">
+                {branchScope === 'all'
+                  ? `All ${brandBranches.length} Branches Combined`
+                  : salon.branch_label || 'Owner Command Center'}
+              </p>
             </div>
+            {loginRole === 'master' && brandBranches.length >= 2 && (
+              <select
+                value={branchScope || salon.id}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setBranchScope(next);
+                  loadAll(next);
+                }}
+                className="ml-2 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                {brandBranches.map((b, idx) => (
+                  <option key={b.id} value={b.id}>
+                    Branch {b.branch_number || idx + 1}: {b.city}
+                  </option>
+                ))}
+                <option value="all">All Branches Combined ({brandBranches.length})</option>
+              </select>
+            )}
           </div>
 
           {/* Search Bar (/ or Ctrl+K) */}
@@ -429,6 +488,7 @@ function AdminDashboardContent() {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
+            <PwaInstallButton compact />
             <ThemeSwitcher compact />
             <button
               onClick={handleTogglePrivacyMask}
@@ -815,6 +875,19 @@ function AdminDashboardContent() {
                       >
                         {salon.privacy_mask_phones ? 'ON (Masked)' : 'OFF'}
                       </button>
+                    </div>
+
+                    {/* Installable Mobile App (PWA) */}
+                    <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-bold text-slate-900 block">
+                          Installable Mobile App (iPhone &amp; Android)
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Launch full-screen with zero browser bar on iOS Safari &amp; Android Chrome.
+                        </span>
+                      </div>
+                      <PwaInstallButton />
                     </div>
                   </div>
 

@@ -23,7 +23,9 @@ import { SalonMonogram } from '@/components/LogoUploader';
 interface AdminPinGateProps {
   salon: Salon;
   onUnlock: () => void;
+  onUnlockWithRole?: (role: 'branch' | 'master') => void;
   expectedPin?: string;
+  masterPin?: string;
   registeredPhone?: string;
   onPinReset?: (newPin: string) => Promise<void> | void;
   title?: string;
@@ -37,7 +39,9 @@ type ForgotStep = 0 | 1 | 2 | 3;
 export const AdminPinGate: React.FC<AdminPinGateProps> = ({
   salon,
   onUnlock,
+  onUnlockWithRole,
   expectedPin = '1234',
+  masterPin,
   registeredPhone,
   onPinReset,
   title,
@@ -94,8 +98,13 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
 
   const verifyPin = (candidate: string) => {
     if (lockoutSeconds > 0) return;
-    if (candidate === expectedPin) {
+    if (masterPin && !isSuperAdmin && candidate === masterPin) {
       setWrongAttempts(0);
+      onUnlockWithRole?.('master');
+      onUnlock();
+    } else if (candidate === expectedPin) {
+      setWrongAttempts(0);
+      onUnlockWithRole?.('branch');
       onUnlock();
     } else {
       const nextWrong = wrongAttempts + 1;

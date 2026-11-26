@@ -550,6 +550,57 @@ export async function updateStaffDuty(
   return updated;
 }
 
+export async function getBranchesForBrand(brandIdOrSlug: string): Promise<Salon[]> {
+  return mockStore.getBranchesForBrand(brandIdOrSlug);
+}
+
+export async function updateBrandSubscription(
+  brandId: string,
+  updates: Partial<Salon>
+): Promise<Salon[]> {
+  const updatedList = mockStore.updateBrandSubscription(brandId, updates);
+  if (isSupabaseConfigured && supabase && updatedList.length > 0) {
+    try {
+      await Promise.all(
+        updatedList.map((b) => supabase!.from('salons').update(updates).eq('id', b.id))
+      );
+    } catch {
+      // fallback
+    }
+  }
+  return updatedList;
+}
+
+export async function addBranchToBrand(
+  parentSalonId: string,
+  branchInput: {
+    branch_label: string;
+    city: string;
+    address: string;
+    total_chairs: number;
+    whatsapp_number?: string;
+    branch_pin?: string;
+  }
+): Promise<{ salon?: Salon; upgradeRequired?: { nextTier: PlanTier; reason: string } }> {
+  const res = mockStore.addBranchToBrand(parentSalonId, branchInput);
+  if (res.salon && isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('salons').upsert([res.salon], { onConflict: 'slug' });
+      const services = mockStore.getServices(res.salon.id);
+      const staff = mockStore.getStaff(res.salon.id);
+      const inv = mockStore.getInventory(res.salon.id);
+      await Promise.all([
+        supabase.from('services').upsert(services, { onConflict: 'id' }),
+        supabase.from('staff').upsert(staff, { onConflict: 'id' }),
+        supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
+      ]);
+    } catch {
+      // fallback
+    }
+  }
+  return res;
+}
+
 export async function applySupplierToAllProducts(
   salonId: string,
   supplierName: string,

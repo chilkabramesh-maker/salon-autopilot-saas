@@ -55,6 +55,12 @@ export const PLAN_CATALOG: Record<
   },
 };
 
+export const TIER_MAX_BRANCHES: Record<PlanTier, number | null> = {
+  Silver: 1,
+  Gold: 2,
+  Platinum: null,
+};
+
 export function migratePlanTier(raw?: string | null): PlanTier {
   if (!raw) return 'Platinum';
   const lower = raw.toLowerCase();
@@ -118,6 +124,12 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     whatsapp_number: r.whatsapp_number || `91${waDigits}`,
     owner_phone: normalizeIndianPhone10(r.owner_phone || r.whatsapp_number || r.phone),
     owner_pin: r.owner_pin && /^\d{4}$/.test(r.owner_pin) ? r.owner_pin : '1234',
+    brand_id: r.brand_id || r.id || 'salon-aura-solapur',
+    parent_slug: r.parent_slug || r.slug || 'aura',
+    branch_number: typeof r.branch_number === 'number' && r.branch_number > 0 ? r.branch_number : 1,
+    branch_label: r.branch_label || `Branch ${r.branch_number || 1} • ${r.city || 'Main'}`,
+    branch_pin: r.branch_pin && /^\d{4}$/.test(r.branch_pin) ? r.branch_pin : (r.owner_pin && /^\d{4}$/.test(r.owner_pin) ? r.owner_pin : '1234'),
+    owner_master_pin: r.owner_master_pin && /^\d{4}$/.test(r.owner_master_pin) ? r.owner_master_pin : '9999',
     primary_color: r.primary_color || '#a8293e',
     secondary_color: r.secondary_color || '#d97706',
     logo_url: typeof r.logo_url === 'string' ? r.logo_url : '',

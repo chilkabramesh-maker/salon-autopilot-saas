@@ -55,6 +55,12 @@ export interface Salon {
   agency_whatsapp?: string;
   owner_phone?: string;
   owner_pin?: string;
+  brand_id?: string;
+  parent_slug?: string;
+  branch_number?: number;
+  branch_label?: string;
+  branch_pin?: string;
+  owner_master_pin?: string;
   renewal_date?: string;
   meta_title?: string;
   meta_description?: string;

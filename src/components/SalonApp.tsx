@@ -173,6 +173,30 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     setBookings(bookingsList);
   };
 
+  const handleSwitchBranch = async (branch: Salon) => {
+    setSalon(branch);
+    setSelectedServiceIds([]);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('salon', branch.slug);
+      window.history.replaceState({}, '', url.toString());
+    }
+    const [st, srv, bk, rl] = await Promise.all([
+      getSalonStaff(branch.id),
+      getSalonServices(branch.id),
+      getSalonBookings(branch.id),
+      getInstagramReels(branch.id),
+    ]);
+    setStaff(st);
+    setServices(srv);
+    setBookings(bk);
+    setReels(rl);
+  };
+
+  const brandBranches = allSalons
+    .filter((b) => (b.brand_id || b.id) === (salon.brand_id || salon.id))
+    .sort((a, b) => (a.branch_number || 1) - (b.branch_number || 1));
+
   const subStatus = mounted ? getSubscriptionStatus(salon) : null;
 
   // Auto-Pause Public Website after 5-Day Grace Buffer expires
@@ -223,6 +247,36 @@ export const SalonApp: React.FC<SalonAppProps> = ({
 
   return (
     <div className="relative min-h-screen flex flex-col">
+      {/* Cross-Branch Switcher Bar (shown when Parent Brand has 2+ branches) */}
+      {brandBranches.length >= 2 && (
+        <div className="bg-stone-900 text-white px-4 py-2 border-b border-stone-800">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs">
+            <span className="font-semibold text-stone-300">
+              Select Branch ({brandBranches.length}):
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {brandBranches.map((b, idx) => {
+                const active = b.id === salon.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => handleSwitchBranch(b)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                      active
+                        ? 'bg-white text-stone-900 shadow-sm'
+                        : 'bg-stone-800 text-stone-300 hover:bg-stone-700 hover:text-white'
+                    }`}
+                  >
+                    Branch {b.branch_number || idx + 1}: {b.branch_label?.replace(/^Branch \d+\s*•\s*/i, '') || b.city}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* White-Label Header */}
       <WhiteLabelHeader
         salon={salon}

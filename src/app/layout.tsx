@@ -7,6 +7,16 @@ export const metadata: Metadata = {
   title: 'Aura Unisex Salon & Spa | Luxury Hair, Skin & Wellness Experience',
   description: 'Book haircuts, bridal styling, O3+ facials, Moroccan hair spa, and massage therapies at Aura Unisex Salon & Spa in Solapur, Maharashtra.',
   keywords: 'salon in solapur, hair spa, haircuts, bridal makeup solapur, salon booking',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'SalonOS',
+  },
+  icons: {
+    icon: '/icon-192.png',
+    apple: '/apple-touch-icon.png',
+  },
 };
 
 export const viewport: Viewport = {

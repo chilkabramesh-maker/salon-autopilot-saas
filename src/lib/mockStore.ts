@@ -339,14 +339,19 @@ class MockStore {
     const baseMs = Math.max(todayMs, currentExpMs);
     const nextExpiry = getISTDateString(new Date(baseMs + addDays * 86400000));
 
-    salon.plan_billing = cycle;
-    salon.subscription_expires_at = nextExpiry;
-    salon.renewal_date = nextExpiry;
-    salon.bookings_paused = false;
+    const brandId = salon.brand_id || salon.id;
+    this.state.salons.forEach((b) => {
+      if ((b.brand_id || b.id) === brandId) {
+        b.plan_billing = cycle;
+        b.subscription_expires_at = nextExpiry;
+        b.renewal_date = nextExpiry;
+        b.bookings_paused = false;
+      }
+    });
 
     this.addLog(
       salon.id,
-      `Subscription renewed (${cycle}) until ${nextExpiry} — Salon Active`,
+      `Subscription renewed (${cycle}) until ${nextExpiry} — All Brand Branches Active`,
       'completion'
     );
     this.addSuperAdminLog(
@@ -355,6 +360,127 @@ class MockStore {
     );
     this.saveToLocalStorage();
     return normalizeSalon(salon);
+  }
+
+  public getBranchesForBrand(brandIdOrSlug: string): Salon[] {
+    const target = this.state.salons.find(
+      (s) => s.brand_id === brandIdOrSlug || s.parent_slug === brandIdOrSlug || s.id === brandIdOrSlug || s.slug === brandIdOrSlug
+    );
+    const resolvedBrandId = target ? (target.brand_id || target.id) : brandIdOrSlug;
+    return this.state.salons
+      .filter((s) => (s.brand_id || s.id) === resolvedBrandId)
+      .map((s) => normalizeSalon(s))
+      .sort((a, b) => (a.branch_number || 1) - (b.branch_number || 1));
+  }
+
+  public updateBrandSubscription(brandId: string, updates: Partial<Salon>): Salon[] {
+    const updated: Salon[] = [];
+    this.state.salons.forEach((s) => {
+      if ((s.brand_id || s.id) === brandId) {
+        Object.assign(s, updates);
+        updated.push(normalizeSalon(s));
+      }
+    });
+    this.saveToLocalStorage();
+    return updated;
+  }
+
+  public addBranchToBrand(
+    parentSalonId: string,
+    branchInput: {
+      branch_label: string;
+      city: string;
+      address: string;
+      total_chairs: number;
+      whatsapp_number?: string;
+      branch_pin?: string;
+    }
+  ): { salon?: Salon; upgradeRequired?: { nextTier: PlanTier; reason: string } } {
+    const parent = this.state.salons.find((s) => s.id === parentSalonId);
+    if (!parent) return {};
+    const brandId = parent.brand_id || parent.id;
+    const existingBranches = this.getBranchesForBrand(brandId);
+    const tier = normalizeSalon(parent).plan_tier || 'Platinum';
+
+    if (tier === 'Silver' && existingBranches.length >= 1) {
+      return {
+        upgradeRequired: {
+          nextTier: 'Gold',
+          reason: 'Silver plan supports 1 Salon Branch. Upgrade to Gold (up to 2 branches) to add Branch 2.',
+        },
+      };
+    }
+    if (tier === 'Gold' && existingBranches.length >= 2) {
+      return {
+        upgradeRequired: {
+          nextTier: 'Platinum',
+          reason: 'Gold plan supports up to 2 Salon Branches. Upgrade to Platinum (₹40,000/yr) for 3+ branches.',
+        },
+      };
+    }
+
+    const nextNum = Math.max(...existingBranches.map((b) => b.branch_number || 1), 0) + 1;
+    const parentSlug = parent.parent_slug || parent.slug;
+    const slug = `${parentSlug}-b${nextNum}`;
+    const branchId = `${brandId}-b${nextNum}-${Date.now().toString().slice(-3)}`;
+    const cleanPhone = (branchInput.whatsapp_number || parent.whatsapp_number).replace(/\D/g, '').slice(-10) || '9876543210';
+    const normParent = normalizeSalon(parent);
+
+    const newBranch: Salon = {
+      ...normParent,
+      id: branchId,
+      slug,
+      brand_id: brandId,
+      parent_slug: parentSlug,
+      branch_number: nextNum,
+      branch_label: branchInput.branch_label.trim() || `Branch ${nextNum} • ${branchInput.city}`,
+      city: branchInput.city.trim() || parent.city,
+      address: branchInput.address.trim() || `${branchInput.branch_label}, ${branchInput.city}`,
+      total_chairs: branchInput.total_chairs || parent.total_chairs || 5,
+      whatsapp_number: `91${cleanPhone}`,
+      phone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
+      branch_pin: branchInput.branch_pin && /^\d{4}$/.test(branchInput.branch_pin) ? branchInput.branch_pin : '1234',
+      owner_pin: branchInput.branch_pin && /^\d{4}$/.test(branchInput.branch_pin) ? branchInput.branch_pin : '1234',
+      owner_master_pin: normParent.owner_master_pin || '9999',
+      domain: `${slug.replace(/-/g, '')}.in`,
+    };
+
+    this.state.salons.push(newBranch);
+
+    // Clone parent's services, staff & inventory so the new branch works out-of-the-box
+    const parentServices = this.getServices(parent.id);
+    parentServices.forEach((srv, idx) => {
+      this.state.services.push({
+        ...srv,
+        id: `${branchId}-srv-${idx}-${Date.now().toString().slice(-3)}`,
+        salon_id: branchId,
+      });
+    });
+
+    const parentStaff = this.getStaff(parent.id).filter((st) => st.employment_status !== 'left');
+    parentStaff.forEach((st, idx) => {
+      this.state.staff.push({
+        ...st,
+        id: `${branchId}-st-${idx}-${Date.now().toString().slice(-3)}`,
+        salon_id: branchId,
+      });
+    });
+
+    const parentInv = this.getInventory(parent.id);
+    parentInv.forEach((inv, idx) => {
+      this.state.inventory.push({
+        ...inv,
+        id: `${branchId}-inv-${idx}-${Date.now().toString().slice(-3)}`,
+        salon_id: branchId,
+      });
+    });
+
+    this.addSuperAdminLog(
+      `Added ${newBranch.branch_label} to ${parent.name} (${tier})`,
+      'completion'
+    );
+    this.saveToLocalStorage();
+    return { salon: normalizeSalon(newBranch) };
   }
 
   public updateSalonReels(salonId: string, reels: InstagramReel[]): InstagramReel[] {
@@ -537,8 +663,18 @@ class MockStore {
     return this.state.logs.filter((l) => l.salon_id === salonId || !l.salon_id);
   }
 
+  private getBrandSalonIds(salonId: string): string[] {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (!salon) return [salonId];
+    const brandId = salon.brand_id || salon.id;
+    return this.state.salons
+      .filter((s) => (s.brand_id || s.id) === brandId)
+      .map((s) => s.id);
+  }
+
   public getAllLoyalty(salonId: string): LoyaltyRecord[] {
-    return this.state.loyalty.filter((l) => l.salon_id === salonId);
+    const brandIds = this.getBrandSalonIds(salonId);
+    return this.state.loyalty.filter((l) => brandIds.includes(l.salon_id));
   }
 
   public addService(
@@ -907,8 +1043,9 @@ class MockStore {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const todayIST = getISTDateString();
 
+    const brandIds = this.getBrandSalonIds(salonId);
     let record = this.state.loyalty.find(
-      (l) => l.salon_id === salonId && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone
+      (l) => brandIds.includes(l.salon_id) && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone
     );
 
     // Check Minimum Bill Threshold (default ₹300)
@@ -1189,9 +1326,10 @@ class MockStore {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     if (!cleanPhone) return null;
 
+    const brandIds = this.getBrandSalonIds(salonId);
     const record = this.state.loyalty.find(
       (l) =>
-        l.salon_id === salonId && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone
+        brandIds.includes(l.salon_id) && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone
     );
 
     return record || null;
