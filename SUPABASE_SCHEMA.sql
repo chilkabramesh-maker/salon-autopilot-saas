@@ -26,8 +26,11 @@ create table if not exists public.salons (
   loyalty_target_visits integer default 5,
   loyalty_reward_text text default '1 Free Hair Spa or Classic Facial',
   min_loyalty_bill_inr integer default 300,
-  opening_time text default '09:00',
+  opening_time text default '10:00',
   closing_time text default '21:00',
+  weekly_off_day text default 'None',
+  bookings_paused boolean default false,
+  pause_reason text,
   slot_interval_minutes integer default 30,
   domain text,
   plan_tier text default 'Pro Brand ₹8,999/qtr',
@@ -40,7 +43,8 @@ create table if not exists public.salons (
     "enable_staff_tiers": true,
     "enable_inventory": true,
     "enable_loyalty": true,
-    "enable_instagram": true
+    "enable_instagram": true,
+    "enable_ai_advisor": true
   }'::jsonb,
   created_at timestamptz default now()
 );
@@ -58,6 +62,7 @@ create table if not exists public.services (
   required_product_tags text[] default '{}',
   linked_product_id text,
   is_popular boolean default false,
+  is_hidden boolean default false,
   created_at timestamptz default now()
 );
 create index if not exists idx_services_salon_id on public.services(salon_id);
@@ -93,6 +98,7 @@ create table if not exists public.inventory (
   unit_cost_inr integer default 0,
   supplier_whatsapp text,
   linked_service_ids text[] default '{}',
+  is_hidden boolean default false,
   created_at timestamptz default now()
 );
 create index if not exists idx_inventory_salon_id on public.inventory(salon_id);

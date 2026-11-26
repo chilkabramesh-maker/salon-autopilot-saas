@@ -3,6 +3,7 @@
 import React from 'react';
 import { Salon } from '@/types';
 import { buildWhatsAppUrl } from '@/lib/utils';
+import { SalonMonogram } from './LogoUploader';
 import { Phone, MessageCircle, MapPin, Sparkles, ShieldCheck } from 'lucide-react';
 
 interface WhiteLabelHeaderProps {
@@ -21,21 +22,7 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Salon Identity */}
         <div className="flex items-center gap-3">
-          <div 
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-sm overflow-hidden flex-shrink-0"
-            style={{ backgroundColor: salon.primary_color }}
-          >
-            {salon.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img 
-                src={salon.logo_url} 
-                alt={salon.name} 
-                className="w-full h-full object-cover" 
-              />
-            ) : (
-              salon.name.slice(0, 2).toUpperCase()
-            )}
-          </div>
+          <SalonMonogram salon={salon} sizeClass="w-10 h-10 rounded-full" textClass="text-sm" />
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-bold text-stone-900 text-sm sm:text-base tracking-tight truncate max-w-[170px] sm:max-w-none">

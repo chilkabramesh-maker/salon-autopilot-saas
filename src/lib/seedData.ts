@@ -31,6 +31,9 @@ export const SEED_SALONS: Salon[] = [
     min_loyalty_bill_inr: 300,
     opening_time: '09:00',
     closing_time: '21:00',
+    weekly_off_day: 'None',
+    bookings_paused: false,
+    pause_reason: '',
     slot_interval_minutes: 30,
     domain: 'aurasalon.in',
     plan_tier: 'Pro Brand ₹8,999/qtr',
@@ -44,6 +47,7 @@ export const SEED_SALONS: Salon[] = [
       enable_inventory: true,
       enable_loyalty: true,
       enable_instagram: true,
+      enable_ai_advisor: true,
     },
   },
   {
@@ -80,6 +84,7 @@ export const SEED_SALONS: Salon[] = [
       enable_inventory: true,
       enable_loyalty: true,
       enable_instagram: true,
+      enable_ai_advisor: true,
     },
   },
 ];

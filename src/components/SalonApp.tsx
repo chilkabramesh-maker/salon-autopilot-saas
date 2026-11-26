@@ -20,6 +20,7 @@ import { LoyaltyModal } from '@/components/LoyaltyModal';
 import { LiveChairsModal } from '@/components/LiveChairsModal';
 import { BookingsDeskModal } from '@/components/BookingsDeskModal';
 import { AdminBar } from '@/components/AdminBar';
+import { SalonMonogram } from '@/components/LogoUploader';
 import { buildWhatsAppUrl } from '@/lib/utils';
 import { AIStyleAdvisor } from '@/components/AIStyleAdvisor';
 import { MirrorExperienceBanner } from '@/components/MirrorExperienceBanner';
@@ -114,8 +115,21 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       if (salon.meta_title) {
         document.title = salon.meta_title;
       }
+      // Dynamic browser favicon
+      if (salon.logo_url) {
+        let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.href = salon.logo_url;
+      }
     }
   }, [salon]);
+
+  const visibleServices = services.filter((s) => !s.is_hidden);
+  const availableStaff = staff.filter((m) => m.is_available !== false);
 
   const handleToggleService = (service: Service) => {
     if (selectedServiceIds.includes(service.id)) {
@@ -204,19 +218,21 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         />
 
         {/* AI Style & Skin Advisor */}
-        <AIStyleAdvisor
-          salon={salon}
-          services={services}
-          onAddComboToBooking={(ids) => {
-            setSelectedServiceIds(ids);
-            setIsBookingOpen(true);
-          }}
-        />
+        {salon.feature_flags.enable_ai_advisor !== false && (
+          <AIStyleAdvisor
+            salon={salon}
+            services={visibleServices}
+            onAddComboToBooking={(ids) => {
+              setSelectedServiceIds(ids);
+              setIsBookingOpen(true);
+            }}
+          />
+        )}
 
         {/* Categorized Service Menu with Indian Pricing */}
         <ServiceMenu
           salon={salon}
-          services={services}
+          services={visibleServices}
           selectedServiceIds={selectedServiceIds}
           onToggleService={handleToggleService}
           onProceedToBook={() => setIsBookingOpen(true)}
@@ -232,13 +248,8 @@ export const SalonApp: React.FC<SalonAppProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
             {/* Salon Info */}
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <div 
-                  className="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm"
-                  style={{ backgroundColor: salon.primary_color }}
-                >
-                  {salon.name.slice(0, 1)}
-                </div>
+              <div className="flex items-center gap-2.5">
+                <SalonMonogram salon={salon} sizeClass="w-9 h-9 rounded-full" />
                 <h3 className="font-bold text-lg text-white">{salon.name}</h3>
               </div>
               <p className="text-xs text-stone-400 leading-relaxed">
@@ -311,8 +322,8 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         isOpen={isBookingOpen}
         onClose={() => setIsBookingOpen(false)}
         salon={salon}
-        staff={staff}
-        services={services}
+        staff={availableStaff}
+        services={visibleServices}
         initialSelectedServiceIds={selectedServiceIds}
         onBookingCreated={refreshData}
       />

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Salon } from '@/types';
 import { QRCodeSVG } from 'qrcode.react';
+import { SalonMonogram } from '@/components/LogoUploader';
 import { motion } from 'framer-motion';
 import { QrCode, Printer, ExternalLink, Armchair, UserCheck } from 'lucide-react';
 
@@ -51,10 +52,13 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
         className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6"
       >
         <div className="space-y-2 text-center sm:text-left">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200">
-            <UserCheck className="w-3.5 h-3.5" />
-            Reception Desk Standee
-          </span>
+          <div className="flex items-center justify-center sm:justify-start gap-2.5">
+            <SalonMonogram salon={salon} sizeClass="w-9 h-9" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200">
+              <UserCheck className="w-3.5 h-3.5" />
+              Reception Desk Standee
+            </span>
+          </div>
           <h3 className="text-xl font-bold text-slate-900">Walk-In Queue &amp; Live Wait Times</h3>
           <p className="text-xs text-slate-600 max-w-md">
             Place at reception. Clients scan to see live chair wait times and self-check-in without waiting for the receptionist.
@@ -122,7 +126,10 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
                   />
                 </div>
 
-                <h4 className="font-bold text-sm text-slate-900">{salon.name}</h4>
+                <div className="flex items-center justify-center gap-2 mb-1">
+                  <SalonMonogram salon={salon} sizeClass="w-6 h-6" textClass="text-[10px]" />
+                  <h4 className="font-bold text-sm text-slate-900">{salon.name}</h4>
+                </div>
                 <p className="text-[11px] text-slate-600 mt-0.5 mb-3">
                   Scan for Live Timer, 5-Visit Loyalty &amp; 1-Tap Add-Ons
                 </p>

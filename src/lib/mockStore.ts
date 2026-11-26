@@ -177,6 +177,7 @@ class MockStore {
     whatsapp_number: string;
     total_chairs: number;
     primary_color: string;
+    logo_url?: string;
     forcedSlug?: string;
   }): Salon {
     const slug =
@@ -217,7 +218,7 @@ class MockStore {
       whatsapp_number: fullWa,
       primary_color: input.primary_color || preset.defaultColor,
       secondary_color: '#d97706',
-      logo_url: SEED_SALONS[0].logo_url,
+      logo_url: input.logo_url !== undefined ? input.logo_url : SEED_SALONS[0].logo_url,
       hero_banner_url: SEED_SALONS[0].hero_banner_url,
       google_rating: 4.9,
       google_reviews_count: 320,
@@ -240,6 +241,7 @@ class MockStore {
         enable_inventory: true,
         enable_loyalty: true,
         enable_instagram: true,
+        enable_ai_advisor: true,
       },
     };
 
@@ -327,6 +329,103 @@ class MockStore {
 
   public getAllLoyalty(salonId: string): LoyaltyRecord[] {
     return this.state.loyalty.filter((l) => l.salon_id === salonId);
+  }
+
+  public addService(
+    salonId: string,
+    srvData: Omit<Service, 'id' | 'salon_id'>
+  ): Service {
+    const newSrv: Service = {
+      ...srvData,
+      id: `srv-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      salon_id: salonId,
+      is_hidden: false,
+    };
+    this.state.services.unshift(newSrv);
+    this.addLog(salonId, `Added new service: ${newSrv.name} (₹${newSrv.price})`, 'completion');
+    this.saveToLocalStorage();
+    return newSrv;
+  }
+
+  public updateService(serviceId: string, updates: Partial<Service>): Service | null {
+    const srv = this.state.services.find((s) => s.id === serviceId);
+    if (!srv) return null;
+    Object.assign(srv, updates);
+    this.saveToLocalStorage();
+    return srv;
+  }
+
+  public deleteService(serviceId: string): boolean {
+    const idx = this.state.services.findIndex((s) => s.id === serviceId);
+    if (idx === -1) return false;
+    const removed = this.state.services[idx];
+    this.state.services.splice(idx, 1);
+    this.addLog(removed.salon_id, `Removed service from menu: ${removed.name}`, 'completion');
+    this.saveToLocalStorage();
+    return true;
+  }
+
+  public addProduct(
+    salonId: string,
+    prodData: Omit<ProductInventory, 'id' | 'salon_id'>
+  ): ProductInventory {
+    const newProd: ProductInventory = {
+      ...prodData,
+      id: `inv-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      salon_id: salonId,
+      is_hidden: false,
+    };
+    this.state.inventory.unshift(newProd);
+    this.addLog(salonId, `Added new inventory item: ${newProd.name} (${newProd.stock_units} units)`, 'stock');
+    this.saveToLocalStorage();
+    return newProd;
+  }
+
+  public updateProduct(productId: string, updates: Partial<ProductInventory>): ProductInventory | null {
+    const prod = this.state.inventory.find((p) => p.id === productId);
+    if (!prod) return null;
+    Object.assign(prod, updates);
+    this.saveToLocalStorage();
+    return prod;
+  }
+
+  /**
+   * Safe Unlink Integrity:
+   * Deleting a product automatically unlinks it from any service (`linked_product_id = undefined`)
+   * so chair auto-completion never crashes.
+   */
+  public deleteProduct(productId: string): boolean {
+    const idx = this.state.inventory.findIndex((p) => p.id === productId);
+    if (idx === -1) return false;
+    const removed = this.state.inventory[idx];
+    this.state.inventory.splice(idx, 1);
+
+    this.state.services.forEach((srv) => {
+      if (srv.linked_product_id === productId) {
+        srv.linked_product_id = undefined;
+      }
+    });
+
+    this.addLog(
+      removed.salon_id,
+      `Deleted product ${removed.name} & safely unlinked from services`,
+      'stock'
+    );
+    this.saveToLocalStorage();
+    return true;
+  }
+
+  public toggleStaffAvailability(staffId: string, isAvailable: boolean): Staff | null {
+    const member = this.state.staff.find((s) => s.id === staffId);
+    if (!member) return null;
+    member.is_available = isAvailable;
+    this.addLog(
+      member.salon_id,
+      `${member.name} marked as ${isAvailable ? 'Available' : 'On Leave'}`,
+      'completion'
+    );
+    this.saveToLocalStorage();
+    return member;
   }
 
   /**

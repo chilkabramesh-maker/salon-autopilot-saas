@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Salon, Staff, Booking } from '@/types';
+import { toggleStaffAvailability } from '@/lib/storage';
 import { formatINR } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { Users, Star, Armchair, Briefcase } from 'lucide-react';
@@ -11,9 +12,19 @@ interface TeamTabProps {
   staff: Staff[];
   bookings: Booking[];
   searchQuery?: string;
+  onRefresh?: () => void;
 }
 
-export const TeamTab: React.FC<TeamTabProps> = ({ staff, bookings, searchQuery = '' }) => {
+export const TeamTab: React.FC<TeamTabProps> = ({
+  staff,
+  bookings,
+  searchQuery = '',
+  onRefresh,
+}) => {
+  const handleToggleLeave = async (member: Staff) => {
+    await toggleStaffAvailability(member.id, !member.is_available);
+    onRefresh?.();
+  };
   const q = searchQuery.trim().toLowerCase();
   const filtered = staff.filter(
     (m) =>
@@ -77,13 +88,24 @@ export const TeamTab: React.FC<TeamTabProps> = ({ staff, bookings, searchQuery =
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 truncate">{member.role}</p>
-                  <div className="mt-1.5 flex items-center gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${tierBadge}`}>
                       {member.tier}
                     </span>
                     <span className="text-[11px] font-semibold text-slate-600">
                       {member.tier_surcharge > 0 ? `+${formatINR(member.tier_surcharge)}` : 'Standard ₹0'}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleLeave(member)}
+                      className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                        member.is_available !== false
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                      }`}
+                    >
+                      {member.is_available !== false ? 'Available' : 'On Leave'}
+                    </button>
                   </div>
                 </div>
               </div>

@@ -20,7 +20,8 @@ import {
   getInventory, 
   getAutopilotLogs, 
   getAllLoyalty,
-  createNewBooking
+  createNewBooking,
+  updateSalonConfig
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
 import { formatINR, getISTDateString, getISTTimeString } from '@/lib/utils';
@@ -30,6 +31,8 @@ import { RetentionTab } from '@/components/admin/RetentionTab';
 import { SmartQRKitTab } from '@/components/admin/SmartQRKitTab';
 import { TeamTab } from '@/components/admin/TeamTab';
 import { StockTab } from '@/components/admin/StockTab';
+import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
+import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -39,17 +42,20 @@ import {
   Users, 
   Package, 
   ExternalLink, 
-  Bot, 
   LogOut,
   TrendingUp,
   Search,
   Plus,
   Keyboard,
   X,
-  UserCheck
+  UserCheck,
+  Settings,
+  PauseCircle,
+  PlayCircle,
+  Clock
 } from 'lucide-react';
 
-type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock';
+type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock' | 'settings';
 
 function AdminDashboardContent() {
   const searchParams = useSearchParams();
@@ -160,6 +166,8 @@ function AdminDashboardContent() {
         setActiveTab('team');
       } else if (e.key === '5') {
         setActiveTab('stock');
+      } else if (e.key === '6') {
+        setActiveTab('settings');
       } else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setShowQuickWalkIn(true);
@@ -239,11 +247,35 @@ function AdminDashboardContent() {
 
   const TABS: { id: AdminTab; keyHint: string; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'floor', keyHint: '1', label: 'Live Floor', shortLabel: 'Floor', icon: <Armchair className="w-4 h-4" />, badge: activeChairsCount },
-    { id: 'retention', keyHint: '2', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount },
+    ...(salon.feature_flags.enable_loyalty ? [{ id: 'retention' as const, keyHint: '2', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount }] : []),
     { id: 'qr', keyHint: '3', label: 'Smart QR Kit', shortLabel: 'QR Kit', icon: <QrCode className="w-4 h-4" /> },
-    { id: 'team', keyHint: '4', label: 'Team & Tiers', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> },
-    { id: 'stock', keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount },
+    ...(salon.feature_flags.enable_staff_tiers ? [{ id: 'team' as const, keyHint: '4', label: 'Team & Tiers', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> }] : []),
+    ...(salon.feature_flags.enable_inventory ? [{ id: 'stock' as const, keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount }] : []),
+    { id: 'settings', keyHint: '6', label: 'Menu & Settings', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ];
+
+  // Dynamic favicon for /admin
+  useEffect(() => {
+    if (typeof document !== 'undefined' && salon.logo_url) {
+      let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = salon.logo_url;
+    }
+  }, [salon.logo_url]);
+
+  const handleTogglePauseBookings = async () => {
+    await updateSalonConfig(salon.id, { bookings_paused: !salon.bookings_paused });
+    await loadAll();
+  };
+
+  const handleUpdateSalonSettings = async (updates: Partial<Salon>) => {
+    await updateSalonConfig(salon.id, updates);
+    await loadAll();
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 lg:pb-12">
@@ -251,12 +283,7 @@ function AdminDashboardContent() {
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-sm flex-shrink-0"
-              style={{ backgroundColor: salon.primary_color }}
-            >
-              <Bot className="w-5 h-5" />
-            </div>
+            <SalonMonogram salon={salon} sizeClass="w-9 h-9" />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-bold text-sm sm:text-base tracking-tight text-slate-900 truncate">
@@ -476,6 +503,7 @@ function AdminDashboardContent() {
                 staff={staff}
                 bookings={bookings}
                 searchQuery={searchQuery}
+                onRefresh={loadAll}
               />
             )}
             {activeTab === 'stock' && (
@@ -485,6 +513,114 @@ function AdminDashboardContent() {
                 searchQuery={searchQuery}
                 onRefresh={loadAll}
               />
+            )}
+            {activeTab === 'settings' && (
+              <div className="space-y-6">
+                {/* Emergency Pause Bookings & Hours Safeguards */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                          {salon.bookings_paused ? (
+                            <PauseCircle className="w-4 h-4 text-rose-600" />
+                          ) : (
+                            <PlayCircle className="w-4 h-4 text-emerald-600" />
+                          )}
+                          <span>Online Booking Switch</span>
+                        </h3>
+                        <p className="text-xs text-slate-600">
+                          Emergency toggle to pause online slot bookings today
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleTogglePauseBookings}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                          salon.bookings_paused
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {salon.bookings_paused ? 'Paused Today' : 'Accepting Bookings'}
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Pause Reason (shown to customers when paused)
+                      </label>
+                      <input
+                        type="text"
+                        value={salon.pause_reason || ''}
+                        onChange={(e) => handleUpdateSalonSettings({ pause_reason: e.target.value })}
+                        placeholder="e.g. Closed today for festival / maintenance"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                      />
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> Open Time
+                        </label>
+                        <input
+                          type="time"
+                          value={salon.opening_time}
+                          onChange={(e) => handleUpdateSalonSettings({ opening_time: e.target.value })}
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Close Time
+                        </label>
+                        <input
+                          type="time"
+                          value={salon.closing_time}
+                          onChange={(e) => handleUpdateSalonSettings({ closing_time: e.target.value })}
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Weekly Off-Day
+                        </label>
+                        <select
+                          value={salon.weekly_off_day || 'None'}
+                          onChange={(e) => handleUpdateSalonSettings({ weekly_off_day: e.target.value })}
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                        >
+                          {['None', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Salon Logo Uploader */}
+                  <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <LogoUploader
+                      logoUrl={salon.logo_url}
+                      salonName={salon.name}
+                      primaryColor={salon.primary_color}
+                      onChange={(newUrl) => handleUpdateSalonSettings({ logo_url: newUrl })}
+                    />
+                  </div>
+                </div>
+
+                {/* Service Menu Manager (Add / Cut / Toggle) */}
+                <ServiceManagerPanel
+                  salon={salon}
+                  services={services}
+                  inventory={inventory}
+                  onRefresh={loadAll}
+                />
+              </div>
             )}
           </motion.div>
         </AnimatePresence>

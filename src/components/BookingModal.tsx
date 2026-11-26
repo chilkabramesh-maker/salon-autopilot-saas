@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Salon, Staff, Service, Booking, TimeSlot } from '@/types';
-import { formatINR, getISTDateString, getOrCreateDeviceId } from '@/lib/utils';
+import { formatINR, getISTDateString, getOrCreateDeviceId, buildWhatsAppUrl } from '@/lib/utils';
 import { createNewBooking, getTimeSlots } from '@/lib/storage';
 import { BookingPass } from './BookingPass';
 import confetti from 'canvas-confetti';
@@ -11,16 +11,14 @@ import {
   Check, 
   ArrowRight, 
   ArrowLeft, 
-  Scissors, 
-  User, 
-  Calendar, 
-  Clock, 
   Sparkles, 
-  ShieldCheck, 
   CheckCircle2, 
   AlertCircle,
   Armchair,
-  Info
+  Info,
+  PauseCircle,
+  MessageCircle,
+  CalendarOff
 } from 'lucide-react';
 
 interface BookingModalProps {
@@ -69,26 +67,30 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [initialSelectedServiceIds, services]);
 
-  // Generate next 7 days for date picker
+  // Generate next 7 days for date picker (marking weekly_off_day as Closed)
   const upcomingDays = React.useMemo(() => {
-    const list: { dateStr: string; dayName: string; monthDay: string; isToday: boolean }[] = [];
+    const list: { dateStr: string; dayName: string; fullWeekday: string; monthDay: string; isToday: boolean; isClosed: boolean }[] = [];
     const today = new Date();
+    const offDay = salon.weekly_off_day && salon.weekly_off_day !== 'None' ? salon.weekly_off_day.toLowerCase() : null;
 
     for (let i = 0; i < 7; i++) {
       const d = new Date();
       d.setDate(today.getDate() + i);
       const dateStr = getISTDateString(d);
-      const dayName = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short' });
-      const monthDay = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-      list.push({ dateStr, dayName, monthDay, isToday: i === 0 });
+      const fullWeekday = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' });
+      const dayName = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' });
+      const monthDay = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+      const isClosed = Boolean(offDay && fullWeekday.toLowerCase() === offDay);
+      list.push({ dateStr, dayName, fullWeekday, monthDay, isToday: i === 0, isClosed });
     }
     return list;
-  }, []);
+  }, [salon.weekly_off_day]);
 
-  // Default to today's date if not set
+  // Default to first open day if not set
   useEffect(() => {
     if (!selectedDate && upcomingDays.length > 0) {
-      setSelectedDate(upcomingDays[0].dateStr);
+      const firstOpen = upcomingDays.find((d) => !d.isClosed) || upcomingDays[0];
+      setSelectedDate(firstOpen.dateStr);
     }
   }, [upcomingDays, selectedDate]);
 
@@ -186,11 +188,46 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
+  const selectedDayObj = upcomingDays.find((d) => d.dateStr === selectedDate);
+  const isSelectedDayClosed = Boolean(selectedDayObj?.isClosed);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/65 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-stone-200 flex flex-col my-auto max-h-[92vh]">
-        {/* If completed, show Booking Pass */}
-        {completedBooking ? (
+        {/* Emergency Pause Online Bookings Safeguard */}
+        {salon.bookings_paused ? (
+          <div className="p-6 sm:p-8 text-center space-y-4">
+            <div className="flex justify-end">
+              <button
+                onClick={onClose}
+                className="p-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+              <PauseCircle className="w-8 h-8" />
+            </div>
+            <h2 className="text-xl font-bold text-stone-900">
+              Online Bookings Paused
+            </h2>
+            <p className="text-sm text-stone-600 max-w-md mx-auto">
+              {salon.pause_reason || `${salon.name} has temporarily paused online slot bookings today.`}
+            </p>
+            <a
+              href={buildWhatsAppUrl(
+                salon.whatsapp_number,
+                `Hi ${salon.name}, I saw online bookings are paused today. Can I check availability directly?`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md"
+            >
+              <MessageCircle className="w-4 h-4 fill-white" />
+              <span>Message Salon on WhatsApp</span>
+            </a>
+          </div>
+        ) : completedBooking ? (
           <div className="p-4 sm:p-6 overflow-y-auto">
             <BookingPass
               booking={completedBooking}
@@ -447,8 +484,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               setSelectedDate(day.dateStr);
                               setSelectedSlot(null);
                             }}
-                            className={`flex flex-col items-center min-w-[72px] px-3 py-2.5 rounded-2xl border text-center transition-all ${
-                              isSelected
+                            className={`flex flex-col items-center min-w-[78px] px-3 py-2.5 rounded-2xl border text-center transition-all ${
+                              day.isClosed
+                                ? isSelected
+                                  ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                  : 'bg-stone-50 text-stone-400 border-stone-200'
+                                : isSelected
                                 ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
                                 : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
                             }`}
@@ -459,6 +500,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             <span className="text-xs font-black mt-0.5">
                               {day.monthDay}
                             </span>
+                            {day.isClosed && (
+                              <span className="text-[9px] font-bold text-rose-600 mt-0.5">
+                                Closed
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -487,7 +533,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       Select Available Time Slot
                     </label>
 
-                    {slotsLoading ? (
+                    {isSelectedDayClosed ? (
+                      <div className="p-6 rounded-2xl bg-rose-50 border border-rose-200 text-center space-y-2">
+                        <CalendarOff className="w-7 h-7 text-rose-500 mx-auto" />
+                        <h4 className="text-sm font-bold text-rose-900">
+                          Salon Closed on {selectedDayObj?.fullWeekday}s
+                        </h4>
+                        <p className="text-xs text-rose-700">
+                          {salon.name} observes its weekly off on {salon.weekly_off_day}. Please select another date above.
+                        </p>
+                      </div>
+                    ) : slotsLoading ? (
                       <div className="text-center py-8 text-xs text-stone-400">
                         Checking chair availability...
                       </div>

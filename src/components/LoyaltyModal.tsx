@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Salon, LoyaltyRecord } from '@/types';
 import { lookupLoyalty } from '@/lib/storage';
+import { SalonMonogram } from './LogoUploader';
 import { X, Gift, Sparkles, Check, ArrowRight, Award, Trophy, Lock } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -86,9 +87,7 @@ export const LoyaltyModal: React.FC<LoyaltyModalProps> = ({
           }}
         >
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center text-amber-300 border border-white/20 shadow-inner">
-              <Gift className="w-6 h-6" />
-            </div>
+            <SalonMonogram salon={salon} sizeClass="w-12 h-12" />
             <div>
               <div className="flex items-center gap-1.5 text-xs text-amber-200 font-semibold tracking-wider uppercase">
                 <Sparkles className="w-3.5 h-3.5" />

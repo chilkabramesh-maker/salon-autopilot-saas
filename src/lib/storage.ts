@@ -62,6 +62,7 @@ export async function createCustomSalon(input: {
   whatsapp_number: string;
   total_chairs: number;
   primary_color: string;
+  logo_url?: string;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
 
@@ -329,6 +330,100 @@ export async function updateFeatureFlags(salonId: string, flags: Partial<SalonFe
         .from('salons')
         .update({ feature_flags: updated.feature_flags })
         .eq('id', salonId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function addService(
+  salonId: string,
+  srvData: Omit<Service, 'id' | 'salon_id'>
+): Promise<Service> {
+  const created = mockStore.addService(salonId, srvData);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('services').insert([created]);
+    } catch {
+      // fallback
+    }
+  }
+  return created;
+}
+
+export async function updateService(serviceId: string, updates: Partial<Service>): Promise<Service | null> {
+  const updated = mockStore.updateService(serviceId, updates);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase.from('services').update(updates).eq('id', serviceId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function deleteService(serviceId: string): Promise<boolean> {
+  const ok = mockStore.deleteService(serviceId);
+  if (isSupabaseConfigured && supabase && ok) {
+    try {
+      await supabase.from('services').delete().eq('id', serviceId);
+    } catch {
+      // fallback
+    }
+  }
+  return ok;
+}
+
+export async function addProduct(
+  salonId: string,
+  prodData: Omit<ProductInventory, 'id' | 'salon_id'>
+): Promise<ProductInventory> {
+  const created = mockStore.addProduct(salonId, prodData);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('inventory').insert([created]);
+    } catch {
+      // fallback
+    }
+  }
+  return created;
+}
+
+export async function updateProduct(
+  productId: string,
+  updates: Partial<ProductInventory>
+): Promise<ProductInventory | null> {
+  const updated = mockStore.updateProduct(productId, updates);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase.from('inventory').update(updates).eq('id', productId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function deleteProduct(productId: string): Promise<boolean> {
+  const ok = mockStore.deleteProduct(productId);
+  if (isSupabaseConfigured && supabase && ok) {
+    try {
+      await supabase.from('services').update({ linked_product_id: null }).eq('linked_product_id', productId);
+      await supabase.from('inventory').delete().eq('id', productId);
+    } catch {
+      // fallback
+    }
+  }
+  return ok;
+}
+
+export async function toggleStaffAvailability(staffId: string, isAvailable: boolean): Promise<Staff | null> {
+  const updated = mockStore.toggleStaffAvailability(staffId, isAvailable);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase.from('staff').update({ is_available: isAvailable }).eq('id', staffId);
     } catch {
       // fallback
     }

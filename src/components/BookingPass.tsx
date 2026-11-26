@@ -3,6 +3,7 @@
 import React from 'react';
 import { Booking, Salon } from '@/types';
 import { formatINR, formatPhoneIndian, buildWhatsAppUrl } from '@/lib/utils';
+import { SalonMonogram } from './LogoUploader';
 import { 
   CheckCircle2, 
   MessageCircle, 
@@ -58,8 +59,11 @@ export const BookingPass: React.FC<BookingPassProps> = ({
             background: `linear-gradient(135deg, ${salon.primary_color} 0%, #0f172a 100%)`
           }}
         >
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white/20 backdrop-blur-md mb-2 border border-white/30">
-            <CheckCircle2 className="w-7 h-7 text-emerald-400" />
+          <div className="flex items-center justify-center gap-2.5 mb-2">
+            <SalonMonogram salon={salon} sizeClass="w-10 h-10 rounded-full" />
+            <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30">
+              <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+            </div>
           </div>
           <h2 className="text-xl font-black tracking-tight">Appointment Confirmed!</h2>
           <p className="text-xs text-stone-200 mt-0.5">

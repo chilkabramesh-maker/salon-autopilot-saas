@@ -2,19 +2,24 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { Salon, SalonFeatureFlags, PlanTier, InstagramReel } from '@/types';
+import { Salon, SalonFeatureFlags, PlanTier, InstagramReel, Service, ProductInventory } from '@/types';
 import { 
   getAllSalons, 
   createCustomSalon, 
   updateFeatureFlags, 
   updateSalonConfig,
   getInstagramReels,
-  updateSalonReels
+  updateSalonReels,
+  getSalonServices,
+  getInventory
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
 import { buildWhatsAppUrl } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
+import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
+import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
+import { StockTab } from '@/components/admin/StockTab';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -78,8 +83,23 @@ function SuperAdminContent() {
   const [pitchWa, setPitchWa] = useState('9876543210');
   const [pitchChairs, setPitchChairs] = useState(6);
   const [pitchColor, setPitchColor] = useState('#9333ea');
+  const [pitchLogoUrl, setPitchLogoUrl] = useState('');
   const [launchedSalon, setLaunchedSalon] = useState<Salon | null>(null);
   const [copiedDemoLink, setCopiedDemoLink] = useState(false);
+
+  // Per-salon Menu/Stock/Logo Customizer
+  const [customizingSalonId, setCustomizingSalonId] = useState<string | null>(null);
+  const [customServices, setCustomServices] = useState<Service[]>([]);
+  const [customInventory, setCustomInventory] = useState<ProductInventory[]>([]);
+
+  const loadCustomizationForSalon = async (salonId: string) => {
+    const [srv, inv] = await Promise.all([
+      getSalonServices(salonId),
+      getInventory(salonId),
+    ]);
+    setCustomServices(srv);
+    setCustomInventory(inv);
+  };
 
   const buildCrossDeviceQuery = (s: Salon) => {
     const params = new URLSearchParams({
@@ -200,6 +220,7 @@ function SuperAdminContent() {
       whatsapp_number: pitchWa,
       total_chairs: pitchChairs,
       primary_color: pitchColor,
+      logo_url: pitchLogoUrl,
     });
     setLaunchedSalon(created);
     await loadSalons();
@@ -490,6 +511,14 @@ function SuperAdminContent() {
                   </div>
                 </div>
 
+                <LogoUploader
+                  logoUrl={pitchLogoUrl}
+                  salonName={pitchName}
+                  primaryColor={pitchColor}
+                  onChange={setPitchLogoUrl}
+                  compact
+                />
+
                 <motion.button
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
@@ -587,12 +616,7 @@ function SuperAdminContent() {
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                      <div
-                        className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-base flex-shrink-0 shadow-sm"
-                        style={{ backgroundColor: s.primary_color }}
-                      >
-                        {s.name.slice(0, 2).toUpperCase()}
-                      </div>
+                      <SalonMonogram salon={s} sizeClass="w-11 h-11" />
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-bold text-base text-slate-900">{s.name}</h3>
@@ -636,25 +660,41 @@ function SuperAdminContent() {
                       </Link>
 
                       <Link
-                        href={`/admin?salon=${s.slug}`}
+                        href={`/admin${buildCrossDeviceQuery(s)}`}
                         className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1"
                       >
                         <span>/admin</span>
                         <ExternalLink className="w-3 h-3" />
                       </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (customizingSalonId === s.id) {
+                            setCustomizingSalonId(null);
+                          } else {
+                            setCustomizingSalonId(s.id);
+                            loadCustomizationForSalon(s.id);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-semibold"
+                      >
+                        {customizingSalonId === s.id ? 'Close Customizer' : 'Customize Logo, Menu & Stock'}
+                      </button>
                     </div>
                   </div>
 
-                  {/* 5 Instant Feature Switches */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100">
+                  {/* 6 Instant Feature Switches */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-3 border-t border-slate-100">
                     {[
-                      { key: 'enable_chairs' as const, label: 'Chair Floor Radar & Timers' },
+                      { key: 'enable_chairs' as const, label: 'Chair Floor Radar' },
                       { key: 'enable_staff_tiers' as const, label: 'Staff Expertise Tiers' },
-                      { key: 'enable_inventory' as const, label: 'Auto-Deduct Inventory' },
-                      { key: 'enable_loyalty' as const, label: '5-Visit Loyalty & Shield' },
-                      { key: 'enable_instagram' as const, label: 'Instagram Reels & SEO' },
+                      { key: 'enable_inventory' as const, label: 'Auto-Deduct Stock' },
+                      { key: 'enable_loyalty' as const, label: '5-Visit Loyalty' },
+                      { key: 'enable_instagram' as const, label: 'Instagram & SEO' },
+                      { key: 'enable_ai_advisor' as const, label: 'AI Style Advisor' },
                     ].map((item) => {
-                      const enabled = s.feature_flags[item.key];
+                      const enabled = s.feature_flags[item.key] !== false;
                       return (
                         <button
                           key={item.key}
@@ -679,6 +719,34 @@ function SuperAdminContent() {
                       );
                     })}
                   </div>
+
+                  {/* Per-Salon Logo, Service & Product Customizer */}
+                  {customizingSalonId === s.id && (
+                    <div className="pt-4 border-t border-slate-200 space-y-5">
+                      <LogoUploader
+                        logoUrl={s.logo_url}
+                        salonName={s.name}
+                        primaryColor={s.primary_color}
+                        onChange={async (newLogo) => {
+                          await updateSalonConfig(s.id, { logo_url: newLogo });
+                          await loadSalons();
+                        }}
+                      />
+
+                      <ServiceManagerPanel
+                        salon={s}
+                        services={customServices}
+                        inventory={customInventory}
+                        onRefresh={() => loadCustomizationForSalon(s.id)}
+                      />
+
+                      <StockTab
+                        salon={s}
+                        inventory={customInventory}
+                        onRefresh={() => loadCustomizationForSalon(s.id)}
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -11,6 +11,7 @@ export interface SalonFeatureFlags {
   enable_inventory: boolean;
   enable_loyalty: boolean;
   enable_instagram: boolean;
+  enable_ai_advisor?: boolean;
 }
 
 export interface Salon {
@@ -34,6 +35,9 @@ export interface Salon {
   min_loyalty_bill_inr?: number;
   opening_time: string;
   closing_time: string;
+  weekly_off_day?: string;
+  bookings_paused?: boolean;
+  pause_reason?: string;
   slot_interval_minutes: number;
   domain?: string;
   plan_tier?: PlanTier;
@@ -78,6 +82,7 @@ export interface Service {
   required_product_tags: string[];
   linked_product_id?: string;
   is_popular?: boolean;
+  is_hidden?: boolean;
 }
 
 export type BookingStatus = 'confirmed' | 'in_chair' | 'completed' | 'cancelled';
@@ -144,6 +149,7 @@ export interface ProductInventory {
   unit_cost_inr: number;
   supplier_whatsapp: string;
   linked_service_ids: string[];
+  is_hidden?: boolean;
 }
 
 export interface AutopilotLog {
