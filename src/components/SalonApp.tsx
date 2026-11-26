@@ -128,7 +128,9 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   }, [salon]);
 
   const visibleServices = services.filter((s) => !s.is_hidden);
-  const availableStaff = staff.filter((m) => m.is_available !== false);
+  const availableStaff = staff.filter(
+    (m) => m.is_available !== false && m.employment_status !== 'left'
+  );
 
   const handleToggleService = (service: Service) => {
     if (selectedServiceIds.includes(service.id)) {
@@ -351,9 +353,10 @@ export const SalonApp: React.FC<SalonAppProps> = ({
 
           <div className="border-t border-stone-800/80 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-stone-500 gap-2">
             <p>© {new Date().getFullYear()} {salon.name}. All rights reserved.</p>
-            <p className="flex items-center gap-1">
-              <span>Powered by</span>
-              <span className="font-bold text-stone-300">WhiteLabel SalonOS</span>
+            <p className="flex items-center gap-1.5 text-[11px] text-stone-400">
+              <span className="font-medium text-stone-300">
+                {salon.agency_attribution || 'Autopilot System by Bravik Labs'}
+              </span>
             </p>
           </div>
         </div>

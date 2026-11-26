@@ -92,6 +92,8 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     meta_title: r.meta_title || `${r.name || 'Salon'} | ${r.city || 'India'}`,
     meta_description: r.meta_description || r.tagline || 'Luxury Hair, Skin & Wellness Experience',
     google_review_url: r.google_review_url || '',
+    privacy_mask_phones: Boolean(r.privacy_mask_phones),
+    agency_attribution: r.agency_attribution || 'Autopilot System by Bravik Labs',
     feature_flags: flags,
   };
 }

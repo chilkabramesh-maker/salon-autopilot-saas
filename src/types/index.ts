@@ -55,6 +55,8 @@ export interface Salon {
   meta_title?: string;
   meta_description?: string;
   google_review_url?: string;
+  privacy_mask_phones?: boolean;
+  agency_attribution?: string;
   feature_flags: SalonFeatureFlags;
 }
 
@@ -71,6 +73,9 @@ export interface Staff {
   chair_number?: number;
   tier_surcharge: number;
   is_available: boolean;
+  employment_status?: 'active' | 'left';
+  joined_date?: string;
+  phone?: string;
 }
 
 export type ServiceCategory =
@@ -118,6 +123,8 @@ export interface Booking {
   fraud_flag?: string;
   started_at?: string;
   timer_end_at?: string;
+  arrived_at?: string;
+  completed_at?: string;
   is_walkin?: boolean;
   created_at: string;
 }

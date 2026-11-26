@@ -204,6 +204,9 @@ export const BookingPass: React.FC<BookingPassProps> = ({
           <p className="text-center text-[11px] text-stone-400">
             Pre-fills full appointment slip to {salon.name}&apos;s verified number
           </p>
+          <p className="text-center text-[10px] text-stone-400/90 font-medium pt-1">
+            {salon.agency_attribution || 'Autopilot System by Bravik Labs'}
+          </p>
         </div>
 
         {/* Footer Actions */}

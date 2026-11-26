@@ -7,7 +7,7 @@ import {
   completeChairAutopilot, 
   verifyArrivalAndStartChair 
 } from '@/lib/storage';
-import { formatINR, formatISTDateTime } from '@/lib/utils';
+import { formatINR, formatISTDateTime, maskIndianPhone } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -21,7 +21,10 @@ import {
   Scissors,
   Bot,
   ShieldAlert,
-  ShieldCheck
+  ShieldCheck,
+  Phone,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 interface LiveFloorTabProps {
@@ -42,6 +45,11 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
   const [autoCompletingIds, setAutoCompletingIds] = useState<string[]>([]);
+  const [revealedPhones, setRevealedPhones] = useState<Record<string, boolean>>({});
+
+  const toggleRevealPhone = (bookingId: string) => {
+    setRevealedPhones((prev) => ({ ...prev, [bookingId]: !prev[bookingId] }));
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -202,8 +210,34 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                             <User className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                             {active.customer_name}
                           </h4>
-                          <p className="text-xs text-slate-600 truncate">
-                            {active.service_names[0]}
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+                            <Phone className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                            <span className="font-mono">
+                              {maskIndianPhone(
+                                active.customer_phone,
+                                Boolean(salon.privacy_mask_phones) && !revealedPhones[active.id]
+                              )}
+                            </span>
+                            {salon.privacy_mask_phones && (
+                              <button
+                                type="button"
+                                onClick={() => toggleRevealPhone(active.id)}
+                                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 ml-0.5"
+                              >
+                                {revealedPhones[active.id] ? (
+                                  <>
+                                    <EyeOff className="w-2.5 h-2.5" /> Hide
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye className="w-2.5 h-2.5" /> Reveal
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600 truncate mt-0.5">
+                            {active.service_names.join(', ')}
                           </p>
                           <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                             <Scissors className="w-3 h-3" />
@@ -269,6 +303,32 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                     <p className="text-xs text-slate-600 mt-1">
                       {b.service_names.join(', ')} ({b.duration_minutes}m) • {formatINR(b.total_price)}
                     </p>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+                      <Phone className="w-3 h-3 text-slate-400" />
+                      <span className="font-mono">
+                        {maskIndianPhone(
+                          b.customer_phone,
+                          Boolean(salon.privacy_mask_phones) && !revealedPhones[b.id]
+                        )}
+                      </span>
+                      {salon.privacy_mask_phones && (
+                        <button
+                          type="button"
+                          onClick={() => toggleRevealPhone(b.id)}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 ml-1"
+                        >
+                          {revealedPhones[b.id] ? (
+                            <>
+                              <EyeOff className="w-2.5 h-2.5" /> Hide
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-2.5 h-2.5" /> Reveal
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <motion.button
                     whileTap={{ scale: 0.96 }}

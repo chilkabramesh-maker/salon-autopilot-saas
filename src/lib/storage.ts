@@ -515,3 +515,33 @@ export async function toggleStaffAvailability(staffId: string, isAvailable: bool
   }
   return updated;
 }
+
+export async function addStaff(
+  salonId: string,
+  staffData: Omit<Staff, 'id' | 'salon_id' | 'rating' | 'experience_years' | 'avatar_url' | 'specialties' | 'is_available' | 'employment_status'>
+): Promise<Staff> {
+  const created = mockStore.addStaff(salonId, staffData);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('staff').insert([created]);
+    } catch {
+      // fallback
+    }
+  }
+  return created;
+}
+
+export async function markStaffLeft(staffId: string): Promise<Staff | null> {
+  const updated = mockStore.markStaffLeft(staffId);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('staff')
+        .update({ employment_status: 'left', is_available: false })
+        .eq('id', staffId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}

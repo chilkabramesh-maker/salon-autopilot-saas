@@ -46,6 +46,8 @@ create table if not exists public.salons (
   meta_title text,
   meta_description text,
   google_review_url text,
+  privacy_mask_phones boolean default false,
+  agency_attribution text default 'Autopilot System by Bravik Labs',
   feature_flags jsonb default '{
     "enable_chairs": true,
     "enable_staff_tiers": true,
@@ -89,6 +91,9 @@ create table if not exists public.staff (
   chair_number integer,
   tier_surcharge integer default 0,
   is_available boolean default true,
+  employment_status text default 'active' check (employment_status in ('active', 'left')),
+  joined_date date default current_date,
+  phone text,
   created_at timestamptz default now()
 );
 create index if not exists idx_staff_salon_id on public.staff(salon_id);
@@ -151,6 +156,8 @@ create table if not exists public.appointments (
   fraud_flag text,
   started_at timestamptz,
   timer_end_at timestamptz,
+  arrived_at timestamptz,
+  completed_at timestamptz,
   created_at timestamptz default now()
 );
 create index if not exists idx_appointments_salon_date on public.appointments(salon_id, booking_date);

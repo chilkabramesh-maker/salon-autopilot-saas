@@ -22,6 +22,35 @@ export function formatPhoneIndian(phone: string): string {
 }
 
 /**
+ * Masks customer mobile as 98XXXXXX42 when Staff Privacy Mode is active
+ */
+export function maskIndianPhone(phone: string, mask: boolean): string {
+  const clean = phone.replace(/\D/g, '').slice(-10);
+  if (!mask) return formatPhoneIndian(phone);
+  if (clean.length === 10) {
+    return `${clean.slice(0, 2)}XXXXXX${clean.slice(8)}`;
+  }
+  return 'XXXXXXXXXX';
+}
+
+/**
+ * Formats ISO timestamp as IST time only (e.g. "04:15 PM")
+ */
+export function formatISTTimeOnly(iso?: string): string {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(iso));
+  } catch {
+    return '—';
+  }
+}
+
+/**
  * Normalizes any phone number to 91XXXXXXXXXX for wa.me links
  */
 export function buildWhatsAppUrl(phone: string, text?: string): string {

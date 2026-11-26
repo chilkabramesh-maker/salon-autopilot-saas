@@ -625,7 +625,47 @@ class MockStore {
     member.is_available = isAvailable;
     this.addLog(
       member.salon_id,
-      `${member.name} marked as ${isAvailable ? 'Available' : 'On Leave'}`,
+      `${member.name} marked as ${isAvailable ? 'In / On Duty' : 'Off Today / On Leave'}`,
+      'completion'
+    );
+    this.saveToLocalStorage();
+    return member;
+  }
+
+  public addStaff(
+    salonId: string,
+    staffData: Omit<Staff, 'id' | 'salon_id' | 'rating' | 'experience_years' | 'avatar_url' | 'specialties' | 'is_available' | 'employment_status'>
+  ): Staff {
+    const surcharge =
+      staffData.tier === 'Senior Expert' ? 250 : staffData.tier === 'Intermediate' ? 100 : 0;
+    const newMember: Staff = {
+      ...staffData,
+      id: `staff-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      salon_id: salonId,
+      rating: 4.8,
+      experience_years: staffData.tier === 'Senior Expert' ? 7 : staffData.tier === 'Intermediate' ? 4 : 1,
+      avatar_url:
+        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
+      specialties: ['Precision Styling', 'Client Consultation'],
+      tier_surcharge: staffData.tier_surcharge ?? surcharge,
+      is_available: true,
+      employment_status: 'active',
+      joined_date: staffData.joined_date || getISTDateString(),
+    };
+    this.state.staff.unshift(newMember);
+    this.addLog(salonId, `New staff joined: ${newMember.name} (${newMember.tier})`, 'completion');
+    this.saveToLocalStorage();
+    return newMember;
+  }
+
+  public markStaffLeft(staffId: string): Staff | null {
+    const member = this.state.staff.find((s) => s.id === staffId);
+    if (!member) return null;
+    member.employment_status = 'left';
+    member.is_available = false;
+    this.addLog(
+      member.salon_id,
+      `${member.name} archived to Ex-Staff Archive (historical logs preserved)`,
       'completion'
     );
     this.saveToLocalStorage();
@@ -640,9 +680,11 @@ class MockStore {
     if (!booking) return null;
 
     const now = Date.now();
+    const isoNow = new Date(now).toISOString();
     booking.arrival_verified = true;
     booking.status = 'in_chair';
-    booking.started_at = new Date(now).toISOString();
+    booking.started_at = isoNow;
+    booking.arrived_at = booking.arrived_at || isoNow;
     booking.timer_end_at = new Date(now + booking.duration_minutes * 60000).toISOString();
 
     this.addLog(
@@ -712,8 +754,13 @@ class MockStore {
     const booking = this.state.bookings.find((b) => b.id === bookingId);
     if (!booking || booking.status === 'completed') return booking || null;
 
+    const completedIso = new Date().toISOString();
     booking.status = 'completed';
-    booking.timer_end_at = new Date().toISOString();
+    booking.timer_end_at = completedIso;
+    booking.completed_at = completedIso;
+    if (!booking.arrived_at) {
+      booking.arrived_at = booking.started_at || booking.created_at || completedIso;
+    }
 
     const salon = this.state.salons.find((s) => s.id === booking.salon_id) || this.state.salons[0];
 
@@ -1051,8 +1098,10 @@ class MockStore {
     };
 
     if (newBooking.status === 'in_chair') {
+      const isoNow = new Date(now).toISOString();
       newBooking.arrival_verified = true;
-      newBooking.started_at = new Date(now).toISOString();
+      newBooking.started_at = isoNow;
+      newBooking.arrived_at = isoNow;
       newBooking.timer_end_at = new Date(now + newBooking.duration_minutes * 60000).toISOString();
     }
 

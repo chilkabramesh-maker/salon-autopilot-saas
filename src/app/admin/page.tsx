@@ -35,6 +35,7 @@ import { SmartQRKitTab } from '@/components/admin/SmartQRKitTab';
 import { TeamTab } from '@/components/admin/TeamTab';
 import { StockTab } from '@/components/admin/StockTab';
 import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
+import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
@@ -58,7 +59,10 @@ import {
   Clock,
   AlertTriangle,
   MessageCircle,
-  Lock
+  Lock,
+  Shield,
+  EyeOff,
+  Eye
 } from 'lucide-react';
 
 type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock' | 'settings';
@@ -74,11 +78,6 @@ function AdminDashboardContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showQuickWalkIn, setShowQuickWalkIn] = useState(false);
-
-  // Quick Walk-In Form State
-  const [walkInName, setWalkInName] = useState('');
-  const [walkInPhone, setWalkInPhone] = useState('');
-  const [walkInServiceId, setWalkInServiceId] = useState('');
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -131,9 +130,6 @@ function AdminDashboardContent() {
     setStaff(safeArray(st));
     const safeSrv = safeArray<Service>(srv);
     setServices(safeSrv);
-    if (safeSrv.length > 0 && !walkInServiceId) {
-      setWalkInServiceId(safeSrv[0].id);
-    }
     setBookings(safeArray(bk));
     setInventory(safeArray(inv));
     setLogs(safeArray(lg));
@@ -226,50 +222,6 @@ function AdminDashboardContent() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [unlocked, showQuickWalkIn, showShortcuts]);
-
-  const handleQuickWalkInSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanPhone = walkInPhone.replace(/\D/g, '').slice(-10);
-    if (!walkInName.trim() || cleanPhone.length !== 10) return;
-
-    const srv = services.find((s) => s.id === walkInServiceId) || services[0];
-    if (!srv) return;
-
-    const occupiedChairs = bookings.filter((b) => b.status === 'in_chair').map((b) => b.chair_number);
-    let freeChair = 1;
-    for (let c = 1; c <= salon.total_chairs; c++) {
-      if (!occupiedChairs.includes(c)) {
-        freeChair = c;
-        break;
-      }
-    }
-
-    await createNewBooking({
-      salon_id: salon.id,
-      customer_name: walkInName.trim(),
-      customer_phone: cleanPhone,
-      service_ids: [srv.id],
-      service_names: [srv.name],
-      booking_date: getISTDateString(),
-      booking_time: getISTTimeString(),
-      duration_minutes: srv.duration_minutes,
-      total_price: srv.price,
-      status: 'in_chair',
-      chair_number: freeChair,
-      is_walkin: true,
-    });
-
-    setWalkInName('');
-    setWalkInPhone('');
-    setShowQuickWalkIn(false);
-    setActiveTab('floor');
-    await loadAll();
-    try {
-      confetti({ particleCount: 60, spread: 50, origin: { y: 0.6 } });
-    } catch {
-      // ignore
-    }
-  };
 
   if (!unlocked) {
     return (
@@ -369,10 +321,64 @@ function AdminDashboardContent() {
     await loadAll();
   };
 
+  const handleTogglePrivacyMask = async () => {
+    await updateSalonConfig(salon.id, { privacy_mask_phones: !salon.privacy_mask_phones });
+    await loadAll();
+  };
+
   const handleUpdateSalonSettings = async (updates: Partial<Salon>) => {
     await updateSalonConfig(salon.id, updates);
     await loadAll();
   };
+
+  // Nightly Closing Report computation (IST Today)
+  const todayStr = getISTDateString();
+  const todayValidBookings = bookings.filter(
+    (b) => b.booking_date === todayStr && b.status !== 'cancelled'
+  );
+  const todayClientsServed = todayValidBookings.length;
+  const todayClosingRevenue = todayValidBookings.reduce((sum, b) => sum + b.total_price, 0);
+  const todayWalkInCount = todayValidBookings.filter((b) => b.is_walkin).length;
+  const todayOnlineCount = todayClientsServed - todayWalkInCount;
+
+  const staffRevenueMap: Record<string, { name: string; count: number; revenue: number }> = {};
+  todayValidBookings.forEach((b) => {
+    const st = staff.find((s) => s.id === b.staff_id);
+    const key = st ? st.id : 'unassigned';
+    if (!staffRevenueMap[key]) {
+      staffRevenueMap[key] = { name: st ? st.name : 'Unassigned', count: 0, revenue: 0 };
+    }
+    staffRevenueMap[key].count += 1;
+    staffRevenueMap[key].revenue += b.total_price;
+  });
+  const topStaffEntry = Object.values(staffRevenueMap).sort((a, b) => b.revenue - a.revenue)[0];
+  const topStaffSummary = topStaffEntry
+    ? `${topStaffEntry.name} (${topStaffEntry.count} clients • ${formatINR(topStaffEntry.revenue)})`
+    : 'No bookings recorded today';
+
+  const lowStockList = inventory.filter((i) => i.stock_units <= i.low_stock_threshold);
+  const lowStockSummary =
+    lowStockList.length > 0
+      ? lowStockList.map((i) => `${i.name} (${i.stock_units} left)`).join(', ')
+      : 'All products stocked';
+
+  const closingReportText = [
+    `📊 *NIGHTLY CLOSING REPORT — ${salon.name}*`,
+    `📅 Date: ${todayStr} (${salon.city})`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `👥 Total Clients Served: *${todayClientsServed}*`,
+    `💰 Total Revenue: *${formatINR(todayClosingRevenue)}*`,
+    `🚶 Walk-Ins: *${todayWalkInCount}* | 📱 Online: *${todayOnlineCount}*`,
+    `🏆 Top Performer: *${topStaffSummary}*`,
+    `📦 Low Stock Alerts (${lowStockList.length}): ${lowStockSummary}`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `_Generated via WhiteLabel SalonOS_`,
+  ].join('\n');
+
+  const closingReportHref = buildWhatsAppUrl(
+    salon.owner_phone || salon.whatsapp_number,
+    closingReportText
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 lg:pb-12">
@@ -429,6 +435,36 @@ function AdminDashboardContent() {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
+            <button
+              onClick={handleTogglePrivacyMask}
+              title="Staff Privacy Mode: Mask customer phone numbers on floor & logs"
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                salon.privacy_mask_phones
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              {salon.privacy_mask_phones ? (
+                <EyeOff className="w-3.5 h-3.5 text-indigo-600" />
+              ) : (
+                <Eye className="w-3.5 h-3.5 text-slate-500" />
+              )}
+              <span className="hidden xl:inline">
+                {salon.privacy_mask_phones ? 'Privacy: Masked' : 'Mask Phones'}
+              </span>
+            </button>
+
+            <a
+              href={closingReportHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Send 1-Tap Nightly Closing Report on WhatsApp"
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="hidden xl:inline">Closing Report</span>
+            </a>
+
             <button
               onClick={() => setShowQuickWalkIn(true)}
               className="px-3 py-1.5 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -761,6 +797,30 @@ function AdminDashboardContent() {
                         </select>
                       </div>
                     </div>
+
+                    {/* Staff Privacy Mode (Anti-Poaching) */}
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                          <Shield className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Staff Privacy Mode (Mask Customer Numbers)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Masks customer mobiles as 98XXXXXX42 across Floor &amp; Staff Logs to prevent poaching.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleTogglePrivacyMask}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex-shrink-0 ${
+                          salon.privacy_mask_phones
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                        }`}
+                      >
+                        {salon.privacy_mask_phones ? 'ON (Masked)' : 'OFF'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Salon Logo Uploader */}
@@ -790,95 +850,18 @@ function AdminDashboardContent() {
       </div>
 
       {/* Quick Walk-In Modal (Shortcut: N) */}
-      {showQuickWalkIn && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-indigo-600" />
-                <h3 className="font-bold text-base text-slate-900">Quick Walk-In Check-In</h3>
-              </div>
-              <button
-                onClick={() => setShowQuickWalkIn(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleQuickWalkInSubmit} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Client Full Name *
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  required
-                  value={walkInName}
-                  onChange={(e) => setWalkInName(e.target.value)}
-                  placeholder="e.g. Rohan Kulkarni"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  10-Digit WhatsApp Number *
-                </label>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  required
-                  value={walkInPhone}
-                  onChange={(e) => setWalkInPhone(e.target.value.replace(/\D/g, ''))}
-                  placeholder="9876543210"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Select Service *
-                </label>
-                <select
-                  value={walkInServiceId}
-                  onChange={(e) => setWalkInServiceId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({formatINR(s.price)} • {s.duration_minutes}m)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowQuickWalkIn(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
-                >
-                  Cancel (Esc)
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl text-white text-xs font-bold shadow-sm"
-                  style={{ backgroundColor: salon.primary_color }}
-                >
-                  Seat &amp; Start Timer
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </div>
-      )}
+      <QuickWalkInModal
+        isOpen={showQuickWalkIn}
+        onClose={() => setShowQuickWalkIn(false)}
+        salon={salon}
+        services={services}
+        staff={staff}
+        bookings={bookings}
+        onSuccess={() => {
+          setActiveTab('floor');
+          loadAll();
+        }}
+      />
 
       {/* Mobile App-Like Bottom Navigation Bar */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-2 flex items-center justify-around shadow-lg print:hidden">

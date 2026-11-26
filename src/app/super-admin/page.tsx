@@ -97,6 +97,7 @@ function SuperAdminContent() {
     meta_title: '',
     meta_description: '',
     google_review_url: '',
+    agency_attribution: 'Autopilot System by Bravik Labs',
   });
   const [reelsForm, setReelsForm] = useState<InstagramReel[]>([]);
   const [seoSaved, setSeoSaved] = useState(false);
@@ -249,6 +250,7 @@ function SuperAdminContent() {
       meta_title: s.meta_title || `${s.name} | ${s.city}`,
       meta_description: s.meta_description || s.tagline,
       google_review_url: s.google_review_url || '',
+      agency_attribution: s.agency_attribution || 'Autopilot System by Bravik Labs',
     });
     const r = await getInstagramReels(s.id);
     setReelsForm(r);
@@ -303,6 +305,7 @@ function SuperAdminContent() {
       meta_title: seoForm.meta_title,
       meta_description: seoForm.meta_description,
       google_review_url: seoForm.google_review_url,
+      agency_attribution: seoForm.agency_attribution.trim() || 'Autopilot System by Bravik Labs',
     });
     if (reelsForm.length > 0) {
       await updateSalonReels(selectedSeoSalonId, reelsForm);
@@ -1230,6 +1233,18 @@ function SuperAdminContent() {
                     type="url"
                     value={seoForm.google_review_url}
                     onChange={(e) => setSeoForm({ ...seoForm, google_review_url: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Agency Attribution Text (Footer &amp; Booking Pass)
+                  </label>
+                  <input
+                    type="text"
+                    value={seoForm.agency_attribution}
+                    onChange={(e) => setSeoForm({ ...seoForm, agency_attribution: e.target.value })}
+                    placeholder="Autopilot System by Bravik Labs"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>

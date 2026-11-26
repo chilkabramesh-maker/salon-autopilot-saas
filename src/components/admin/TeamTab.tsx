@@ -1,11 +1,35 @@
 'use client';
 
-import React from 'react';
-import { Salon, Staff, Booking } from '@/types';
-import { toggleStaffAvailability } from '@/lib/storage';
-import { formatINR } from '@/lib/utils';
+import React, { useState } from 'react';
+import { Salon, Staff, Booking, StaffTier } from '@/types';
+import {
+  addStaff,
+  markStaffLeft,
+  toggleStaffAvailability,
+} from '@/lib/storage';
+import {
+  formatINR,
+  getISTDateString,
+  formatISTTimeOnly,
+  maskIndianPhone,
+} from '@/lib/utils';
 import { motion } from 'framer-motion';
-import { Users, Star, Armchair, Briefcase } from 'lucide-react';
+import {
+  Users,
+  Star,
+  Armchair,
+  Briefcase,
+  UserPlus,
+  UserMinus,
+  FileText,
+  X,
+  Eye,
+  EyeOff,
+  Calendar,
+  Phone,
+  IndianRupee,
+  CheckCircle2,
+} from 'lucide-react';
 
 interface TeamTabProps {
   salon: Salon;
@@ -15,18 +39,88 @@ interface TeamTabProps {
   onRefresh?: () => void;
 }
 
+type TeamFilter = 'active' | 'left';
+type LogRangeFilter = 'today' | 'week' | 'all';
+
+const TIER_SURCHARGES: Record<StaffTier, number> = {
+  'Senior Expert': 500,
+  Intermediate: 200,
+  'New Joiner': 0,
+};
+
 export const TeamTab: React.FC<TeamTabProps> = ({
+  salon,
   staff,
   bookings,
   searchQuery = '',
   onRefresh,
 }) => {
+  const [teamFilter, setTeamFilter] = useState<TeamFilter>('active');
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [confirmLeaveId, setConfirmLeaveId] = useState<string | null>(null);
+  const [selectedStaffForLogs, setSelectedStaffForLogs] = useState<Staff | null>(null);
+  const [logRange, setLogRange] = useState<LogRangeFilter>('all');
+  const [revealedPhones, setRevealedPhones] = useState<Record<string, boolean>>({});
+
+  // Add New Staff Form State
+  const [newName, setNewName] = useState('');
+  const [newRole, setNewRole] = useState('Hair Stylist');
+  const [newTier, setNewTier] = useState<StaffTier>('Intermediate');
+  const [newChair, setNewChair] = useState<number>(1);
+  const [newJoinedDate, setNewJoinedDate] = useState<string>(getISTDateString());
+  const [newPhone, setNewPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const todayStr = getISTDateString();
+
+  const toggleRevealPhone = (bookingId: string) => {
+    setRevealedPhones((prev) => ({ ...prev, [bookingId]: !prev[bookingId] }));
+  };
+
   const handleToggleLeave = async (member: Staff) => {
-    await toggleStaffAvailability(member.id, !member.is_available);
+    await toggleStaffAvailability(member.id, member.is_available === false);
     onRefresh?.();
   };
+
+  const handleMarkLeft = async (staffId: string) => {
+    await markStaffLeft(staffId);
+    setConfirmLeaveId(null);
+    onRefresh?.();
+  };
+
+  const handleAddStaffSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || !newRole.trim()) return;
+    setSubmitting(true);
+    try {
+      await addStaff(salon.id, {
+        name: newName.trim(),
+        role: newRole.trim(),
+        tier: newTier,
+        tier_surcharge: TIER_SURCHARGES[newTier],
+        chair_number: newChair,
+        joined_date: newJoinedDate || todayStr,
+        phone: newPhone.replace(/\D/g, '').slice(-10) || undefined,
+      });
+      setNewName('');
+      setNewRole('Hair Stylist');
+      setNewTier('Intermediate');
+      setNewChair(1);
+      setNewPhone('');
+      setShowAddModal(false);
+      setTeamFilter('active');
+      onRefresh?.();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const activeTeam = staff.filter((m) => m.employment_status !== 'left');
+  const exTeam = staff.filter((m) => m.employment_status === 'left');
+
   const q = searchQuery.trim().toLowerCase();
-  const filtered = staff.filter(
+  const baseList = teamFilter === 'active' ? activeTeam : exTeam;
+  const filtered = baseList.filter(
     (m) =>
       !q ||
       m.name.toLowerCase().includes(q) ||
@@ -34,117 +128,555 @@ export const TeamTab: React.FC<TeamTabProps> = ({
       m.role.toLowerCase().includes(q)
   );
 
+  // Filter logs for the slide-over drawer
+  const getStaffLogs = (member: Staff) => {
+    const memberBookings = bookings
+      .filter((b) => b.staff_id === member.id && b.status !== 'cancelled')
+      .sort((a, b) => {
+        const dateCmp = b.booking_date.localeCompare(a.booking_date);
+        if (dateCmp !== 0) return dateCmp;
+        return (b.completed_at || b.arrived_at || b.booking_time).localeCompare(
+          a.completed_at || a.arrived_at || a.booking_time
+        );
+      });
+
+    if (logRange === 'today') {
+      return memberBookings.filter((b) => b.booking_date === todayStr);
+    }
+    if (logRange === 'week') {
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const weekAgoStr = getISTDateString(weekAgo);
+      return memberBookings.filter((b) => b.booking_date >= weekAgoStr);
+    }
+    return memberBookings;
+  };
+
+  const selectedLogs = selectedStaffForLogs ? getStaffLogs(selectedStaffForLogs) : [];
+  const selectedLogsRevenue = selectedLogs.reduce((sum, b) => sum + b.total_price, 0);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Users className="w-5 h-5 text-indigo-600" />
-          <span>Staff Expertise Tiers &amp; Live Workload</span>
-        </h2>
-        <p className="text-xs text-slate-600">
-          Transparent seniority pricing tiers with real-time station assignments
-        </p>
+      {/* Header & Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Users className="w-5 h-5 text-indigo-600" />
+            <span>Staff Lifecycle, Duty &amp; Service Logs</span>
+          </h2>
+          <p className="text-xs text-slate-600">
+            Manage on-duty availability, onboarding, exits &amp; drill-down service history
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Active vs Ex-Staff Filter Pills */}
+          <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setTeamFilter('active')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                teamFilter === 'active'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Active Team ({activeTeam.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTeamFilter('left')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                teamFilter === 'left'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Ex-Staff Archive ({exTeam.length})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="px-3.5 py-2 rounded-xl text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+            style={{ backgroundColor: salon.primary_color }}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>+ Add New Staff</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map((member, idx) => {
-          const activeCount = bookings.filter(
-            (b) => b.staff_id === member.id && (b.status === 'in_chair' || b.status === 'confirmed')
-          ).length;
-          const completedCount = bookings.filter(
-            (b) => b.staff_id === member.id && b.status === 'completed'
-          ).length;
+      {/* Staff Cards Grid */}
+      {filtered.length === 0 ? (
+        <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-500">
+          {teamFilter === 'active'
+            ? 'No active staff members match your search.'
+            : 'No ex-staff records archived yet.'}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((member, idx) => {
+            const activeCount = bookings.filter(
+              (b) =>
+                b.staff_id === member.id &&
+                (b.status === 'in_chair' || b.status === 'confirmed')
+            ).length;
+            const completedBookings = bookings.filter(
+              (b) => b.staff_id === member.id && b.status === 'completed'
+            );
+            const todayCompletedCount = completedBookings.filter(
+              (b) => b.booking_date === todayStr
+            ).length;
+            const totalRevenue = bookings
+              .filter((b) => b.staff_id === member.id && b.status !== 'cancelled')
+              .reduce((sum, b) => sum + b.total_price, 0);
 
-          const tierBadge =
-            member.tier === 'Senior Expert'
-              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-              : member.tier === 'Intermediate'
-              ? 'bg-amber-50 text-amber-700 border-amber-200'
-              : 'bg-slate-100 text-slate-700 border-slate-200';
+            const tierBadge =
+              member.tier === 'Senior Expert'
+                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                : member.tier === 'Intermediate'
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200';
 
-          return (
-            <motion.div
-              key={member.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.04 }}
-              className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4"
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-100 flex-shrink-0 border border-slate-200">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={member.avatar_url}
-                    alt={member.name}
-                    className="w-full h-full object-cover"
+            const isLeft = member.employment_status === 'left';
+            const isOnDuty = member.is_available !== false;
+
+            return (
+              <motion.div
+                key={member.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.04 }}
+                className={`p-5 rounded-2xl bg-white border shadow-sm space-y-4 ${
+                  isLeft ? 'border-slate-200 opacity-85' : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-100 flex-shrink-0 border border-slate-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={member.avatar_url}
+                      alt={member.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <h3 className="font-bold text-sm text-slate-900 truncate">{member.name}</h3>
+                      <span className="flex items-center gap-0.5 text-xs font-bold text-amber-600">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        {member.rating}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 truncate">{member.role}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${tierBadge}`}
+                      >
+                        {member.tier}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        {member.tier_surcharge > 0
+                          ? `+${formatINR(member.tier_surcharge)}`
+                          : 'Standard ₹0'}
+                      </span>
+
+                      {!isLeft ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLeave(member)}
+                          className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                            isOnDuty
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                          }`}
+                        >
+                          {isOnDuty ? 'In / On Duty' : 'Off Today'}
+                        </button>
+                      ) : (
+                        <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                          Ex-Staff
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Metadata row */}
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  {member.joined_date && (
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3" /> Joined {member.joined_date}
+                    </span>
+                  )}
+                  {member.phone && (
+                    <span className="inline-flex items-center gap-1 font-mono">
+                      <Phone className="w-3 h-3" /> {member.phone}
+                    </span>
+                  )}
+                </div>
+
+                {/* Totals Grid */}
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70">
+                    <span className="text-[10px] text-emerald-700 block font-semibold">
+                      Services Completed
+                    </span>
+                    <span className="font-bold text-emerald-900 flex items-center gap-1 mt-0.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {completedBookings.length} All-Time
+                    </span>
+                    <span className="text-[10px] text-emerald-700 block">
+                      {todayCompletedCount} Today
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/70">
+                    <span className="text-[10px] text-indigo-700 block font-semibold">
+                      Total Revenue
+                    </span>
+                    <span className="font-bold text-indigo-900 flex items-center gap-0.5 mt-0.5">
+                      <IndianRupee className="w-3 h-3" />
+                      {formatINR(totalRevenue).replace('₹', '')}
+                    </span>
+                    <span className="text-[10px] text-indigo-700 block">
+                      Chair #{member.chair_number || '-'} • {activeCount} Queue
+                    </span>
+                  </div>
+                </div>
+
+                {/* Card Actions: View Service Details + Mark as Left */}
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLogRange('all');
+                      setSelectedStaffForLogs(member);
+                    }}
+                    className="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>View Service Details</span>
+                  </button>
+
+                  {!isLeft && (
+                    confirmLeaveId === member.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleMarkLeft(member.id)}
+                          className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold"
+                        >
+                          Confirm Left
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmLeaveId(null)}
+                          className="px-2 py-2 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-semibold"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLeaveId(member.id)}
+                        title="Mark staff member as left / quit job"
+                        className="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <UserMinus className="w-3.5 h-3.5" />
+                        <span>Left</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add New Staff Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-indigo-600" />
+                <h3 className="font-bold text-base text-slate-900">Add New Staff Member</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddStaffSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g. Kabir Sharma"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Role *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value)}
+                    placeholder="Senior Stylist"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <h3 className="font-bold text-sm text-slate-900 truncate">{member.name}</h3>
-                    <span className="flex items-center gap-0.5 text-xs font-bold text-amber-600">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      {member.rating}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 truncate">{member.role}</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${tierBadge}`}>
-                      {member.tier}
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-600">
-                      {member.tier_surcharge > 0 ? `+${formatINR(member.tier_surcharge)}` : 'Standard ₹0'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleLeave(member)}
-                      className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
-                        member.is_available !== false
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                      }`}
-                    >
-                      {member.is_available !== false ? 'Available' : 'On Leave'}
-                    </button>
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Expertise Tier *
+                  </label>
+                  <select
+                    value={newTier}
+                    onChange={(e) => setNewTier(e.target.value as StaffTier)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="Senior Expert">Senior Expert (+₹500)</option>
+                    <option value="Intermediate">Intermediate (+₹200)</option>
+                    <option value="New Joiner">New Joiner (₹0)</option>
+                  </select>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1">
-                {member.specialties.map((sp) => (
-                  <span
-                    key={sp}
-                    className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium"
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Assigned Chair #
+                  </label>
+                  <select
+                    value={newChair}
+                    onChange={(e) => setNewChair(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    {sp}
+                    {Array.from({ length: salon.total_chairs }, (_, i) => i + 1).map((c) => (
+                      <option key={c} value={c}>
+                        Chair #{c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Joining Date
+                  </label>
+                  <input
+                    type="date"
+                    value={newJoinedDate}
+                    onChange={(e) => setNewJoinedDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Mobile Number (Optional)
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, ''))}
+                  placeholder="9876543210"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-xl text-white text-xs font-bold shadow-sm disabled:opacity-50"
+                  style={{ backgroundColor: salon.primary_color }}
+                >
+                  {submitting ? 'Adding...' : 'Add to Team'}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Slide-Over Drill-Down Service Logs Modal/Drawer */}
+      {selectedStaffForLogs && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
+          <motion.div
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            className="w-full max-w-3xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col"
+          >
+            {/* Drawer Header */}
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-base text-slate-900">
+                    {selectedStaffForLogs.name} — Service Logs
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                    {selectedStaffForLogs.tier}
                   </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {selectedStaffForLogs.role} • Chair #{selectedStaffForLogs.chair_number || '-'} •{' '}
+                  <span className="font-semibold text-slate-700">
+                    {selectedLogs.length} Services ({formatINR(selectedLogsRevenue)})
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStaffForLogs(null)}
+                className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-900"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Range Filter Pills */}
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                {(['today', 'week', 'all'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setLogRange(r)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold capitalize transition-colors ${
+                      logRange === r
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {r === 'today' ? 'Today' : r === 'week' ? 'This Week' : 'All Time'}
+                  </button>
                 ))}
               </div>
+              {salon.privacy_mask_phones && (
+                <span className="text-[11px] text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full font-semibold">
+                  Privacy Mode: Numbers Masked
+                </span>
+              )}
+            </div>
 
-              <div className="pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[10px] text-slate-500 block">Station</span>
-                  <span className="font-bold text-slate-900 flex items-center justify-center gap-1">
-                    <Armchair className="w-3 h-3 text-indigo-600" />
-                    #{member.chair_number || '-'}
-                  </span>
+            {/* Structured Table */}
+            <div className="flex-1 overflow-auto p-5">
+              {selectedLogs.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  No service logs found for this period.
                 </div>
-                <div className="p-2 rounded-xl bg-amber-50 border border-amber-200/70">
-                  <span className="text-[10px] text-amber-700 block">Queue</span>
-                  <span className="font-bold text-amber-900 flex items-center justify-center gap-1">
-                    <Briefcase className="w-3 h-3" />
-                    {activeCount} Active
-                  </span>
+              ) : (
+                <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                        <th className="py-2.5 px-3">Customer</th>
+                        <th className="py-2.5 px-3">Mobile</th>
+                        <th className="py-2.5 px-3">Service(s) &amp; Bill</th>
+                        <th className="py-2.5 px-3">Chair</th>
+                        <th className="py-2.5 px-3">Date</th>
+                        <th className="py-2.5 px-3">Arrived / Start</th>
+                        <th className="py-2.5 px-3">Completed</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {selectedLogs.map((b) => {
+                        const isMasked =
+                          Boolean(salon.privacy_mask_phones) && !revealedPhones[b.id];
+                        const arrivedLabel =
+                          formatISTTimeOnly(b.arrived_at || b.started_at) || b.booking_time;
+                        const completedLabel =
+                          formatISTTimeOnly(b.completed_at) ||
+                          (b.status === 'completed' ? 'Completed' : b.status.replace('_', ' '));
+
+                        return (
+                          <tr key={b.id} className="hover:bg-slate-50/80">
+                            <td className="py-2.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                              {b.customer_name}
+                              {b.is_walkin && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold">
+                                  Walk-In
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
+                              <span>{maskIndianPhone(b.customer_phone, isMasked)}</span>
+                              {salon.privacy_mask_phones && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRevealPhone(b.id)}
+                                  className="ml-1.5 inline-flex items-center gap-0.5 text-[10px] font-sans font-semibold text-indigo-600 hover:text-indigo-800"
+                                >
+                                  {revealedPhones[b.id] ? (
+                                    <EyeOff className="w-3 h-3" />
+                                  ) : (
+                                    <Eye className="w-3 h-3" />
+                                  )}
+                                </button>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700 min-w-[180px]">
+                              <div className="font-medium text-slate-900">
+                                {b.service_names.join(', ')}
+                              </div>
+                              <div className="text-[11px] font-bold text-emerald-700">
+                                {formatINR(b.total_price)} • {b.duration_minutes}m
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 font-semibold text-slate-700 whitespace-nowrap">
+                              #{b.chair_number}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                              {b.booking_date}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap font-mono text-[11px]">
+                              {arrivedLabel}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap font-mono text-[11px]">
+                              {completedLabel}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200/70">
-                  <span className="text-[10px] text-emerald-700 block">Done</span>
-                  <span className="font-bold text-emerald-900">{completedCount} Today</span>
-                </div>
-              </div>
-            </motion.div>
-          );
-        })}
-      </div>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };
