@@ -40,6 +40,8 @@ create table if not exists public.salons (
   subscription_expires_at date default (current_date + interval '90 days')::date,
   grace_buffer_days integer default 5,
   agency_whatsapp text default '919823045678',
+  owner_phone text,
+  owner_pin text default '1234',
   renewal_date date,
   meta_title text,
   meta_description text,

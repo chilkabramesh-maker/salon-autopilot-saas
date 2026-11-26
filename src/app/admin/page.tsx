@@ -21,11 +21,14 @@ import {
   getAutopilotLogs, 
   getAllLoyalty,
   createNewBooking,
-  updateSalonConfig
+  updateSalonConfig,
+  resetSalonOwnerPin
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
+import { normalizeSalon, safeArray } from '@/lib/normalize';
 import { formatINR, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LiveFloorTab } from '@/components/admin/LiveFloorTab';
 import { RetentionTab } from '@/components/admin/RetentionTab';
 import { SmartQRKitTab } from '@/components/admin/SmartQRKitTab';
@@ -63,7 +66,9 @@ type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock' | 'settings';
 function AdminDashboardContent() {
   const searchParams = useSearchParams();
   const salonSlug = searchParams.get('salon') || 'aura';
+  const saAccessParam = searchParams.get('sa_access') === '1';
 
+  const [isSupportMode, setIsSupportMode] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('floor');
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,13 +82,30 @@ function AdminDashboardContent() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [salon, setSalon] = useState<Salon>(SEED_SALONS[0]);
+  const [salon, setSalon] = useState<Salon>(() => normalizeSalon(SEED_SALONS[0]));
   const [staff, setStaff] = useState<Staff[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [inventory, setInventory] = useState<ProductInventory[]>([]);
   const [logs, setLogs] = useState<AutopilotLog[]>([]);
   const [loyalty, setLoyalty] = useState<LoyaltyRecord[]>([]);
+
+  useEffect(() => {
+    try {
+      const hasSaSession =
+        typeof window !== 'undefined' &&
+        window.sessionStorage?.getItem('salonos_super_admin_session') === '1';
+      if (saAccessParam || hasSaSession) {
+        setIsSupportMode(true);
+        setUnlocked(true);
+      }
+    } catch {
+      if (saAccessParam) {
+        setIsSupportMode(true);
+        setUnlocked(true);
+      }
+    }
+  }, [saAccessParam]);
 
   const loadAll = async () => {
     const pitchName = searchParams.get('name');
@@ -96,7 +118,7 @@ function AdminDashboardContent() {
           wa: searchParams.get('wa') || undefined,
         }
       : undefined;
-    const s = await getSalonData(salonSlug, fallbackParams);
+    const s = normalizeSalon(await getSalonData(salonSlug, fallbackParams));
     const [st, srv, bk, inv, lg, loy] = await Promise.all([
       getSalonStaff(s.id),
       getSalonServices(s.id),
@@ -106,15 +128,16 @@ function AdminDashboardContent() {
       getAllLoyalty(s.id),
     ]);
     setSalon(s);
-    setStaff(st);
-    setServices(srv);
-    if (srv.length > 0 && !walkInServiceId) {
-      setWalkInServiceId(srv[0].id);
+    setStaff(safeArray(st));
+    const safeSrv = safeArray<Service>(srv);
+    setServices(safeSrv);
+    if (safeSrv.length > 0 && !walkInServiceId) {
+      setWalkInServiceId(safeSrv[0].id);
     }
-    setBookings(bk);
-    setInventory(inv);
-    setLogs(lg);
-    setLoyalty(loy);
+    setBookings(safeArray(bk));
+    setInventory(safeArray(inv));
+    setLogs(safeArray(lg));
+    setLoyalty(safeArray(loy));
   };
 
   useEffect(() => {
@@ -233,7 +256,12 @@ function AdminDashboardContent() {
       <AdminPinGate
         salon={salon}
         onUnlock={() => setUnlocked(true)}
-        expectedPin="1234"
+        expectedPin={salon.owner_pin || '1234'}
+        registeredPhone={salon.owner_phone || salon.whatsapp_number}
+        onPinReset={async (newPin) => {
+          await resetSalonOwnerPin(salon.id, newPin);
+          await loadAll();
+        }}
         badgeText="Owner Autopilot OS"
       />
     );
@@ -248,8 +276,8 @@ function AdminDashboardContent() {
     `Hi! We want to renew/reactivate *${salon.name}* (${salon.city}) on WhiteLabel SalonOS.\n📌 Plan: ${billingCycle} (${formatINR(planAmount)})\n⏳ Status: ${subStatus.label}`
   );
 
-  // Auto-Lock /admin after 5-Day Grace Buffer expires
-  if (subStatus.status === 'expired') {
+  // Auto-Lock /admin after 5-Day Grace Buffer expires (unless Super-Admin Support Mode is active)
+  if (subStatus.status === 'expired' && !isSupportMode) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md bg-white rounded-3xl border border-rose-200 shadow-sm p-8 text-center space-y-5">
@@ -341,6 +369,19 @@ function AdminDashboardContent() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 lg:pb-12">
+      {/* Slim Super-Admin Support Mode Banner */}
+      {isSupportMode && (
+        <div className="bg-indigo-600 text-white px-4 py-1.5 text-xs font-semibold flex items-center justify-between print:hidden">
+          <span>Super-Admin Support Mode • Viewing {salon.name}</span>
+          <Link
+            href="/super-admin"
+            className="underline hover:text-indigo-100 font-bold"
+          >
+            Back to Super-Admin
+          </Link>
+        </div>
+      )}
+
       {/* Light Enterprise Top Header */}
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
@@ -866,14 +907,16 @@ function AdminDashboardContent() {
 
 export default function AdminPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 text-slate-700 flex items-center justify-center text-xs">
-          Loading AI Autopilot Dashboard...
-        </div>
-      }
-    >
-      <AdminDashboardContent />
-    </Suspense>
+    <ErrorBoundary title="Owner Admin Recovery">
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-50 text-slate-700 flex items-center justify-center text-xs">
+            Loading AI Autopilot Dashboard...
+          </div>
+        }
+      >
+        <AdminDashboardContent />
+      </Suspense>
+    </ErrorBoundary>
   );
 }

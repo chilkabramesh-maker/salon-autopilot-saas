@@ -10,10 +10,12 @@ import {
   SalonFeatureFlags,
   ProductInventory,
   AutopilotLog,
-  PlanBilling
+  PlanBilling,
+  SuperAdminConfig
 } from '@/types';
 import { mockStore } from './mockStore';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { normalizeSalon } from './normalize';
 
 export interface PitchQueryParams {
   name?: string;
@@ -34,7 +36,7 @@ export async function getSalonData(
         .select('*')
         .or(`slug.eq.${slugOrId},id.eq.${slugOrId}`)
         .maybeSingle();
-      if (!error && data) return data as Salon;
+      if (!error && data) return normalizeSalon(data as Salon);
     } catch {
       // fallback to local mockStore
     }
@@ -49,12 +51,42 @@ export async function getAllSalons(): Promise<Salon[]> {
         .from('salons')
         .select('*')
         .order('created_at', { ascending: false });
-      if (!error && data && data.length > 0) return data as Salon[];
+      if (!error && data && data.length > 0) {
+        return (data as Salon[]).map((s) => normalizeSalon(s));
+      }
     } catch {
       // fallback
     }
   }
   return mockStore.getSalons();
+}
+
+export async function getSuperAdminConfig(): Promise<SuperAdminConfig> {
+  return mockStore.getSuperAdminConfig();
+}
+
+export async function updateSuperAdminConfig(updates: Partial<SuperAdminConfig>): Promise<SuperAdminConfig> {
+  return mockStore.updateSuperAdminConfig(updates);
+}
+
+export async function getSuperAdminLogs(): Promise<AutopilotLog[]> {
+  return mockStore.getSuperAdminLogs();
+}
+
+export async function resetSalonOwnerPin(salonId: string, newPin?: string): Promise<Salon> {
+  const updated = mockStore.resetSalonOwnerPin(salonId, newPin);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('salons').update({ owner_pin: updated.owner_pin }).eq('id', salonId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export function exportFullBackupJson(): string {
+  return mockStore.exportFullBackupJson();
 }
 
 export async function createCustomSalon(input: {

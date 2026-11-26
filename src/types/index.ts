@@ -49,6 +49,8 @@ export interface Salon {
   subscription_expires_at?: string;
   grace_buffer_days?: number;
   agency_whatsapp?: string;
+  owner_phone?: string;
+  owner_pin?: string;
   renewal_date?: string;
   meta_title?: string;
   meta_description?: string;
@@ -165,8 +167,13 @@ export interface AutopilotLog {
   salon_id: string;
   timestamp: string;
   message: string;
-  type: 'completion' | 'stock' | 'loyalty' | 'coupon' | 'walkin' | 'fraud';
+  type: 'completion' | 'stock' | 'loyalty' | 'coupon' | 'walkin' | 'fraud' | 'security';
   chair_number?: number;
+}
+
+export interface SuperAdminConfig {
+  super_admin_phone: string;
+  super_admin_pin: string;
 }
 
 export interface TimeSlot {

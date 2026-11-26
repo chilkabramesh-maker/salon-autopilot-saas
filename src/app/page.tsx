@@ -1,6 +1,8 @@
 import React from 'react';
 import { SalonApp } from '@/components/SalonApp';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { mockStore } from '@/lib/mockStore';
+import { normalizeSalon } from '@/lib/normalize';
 
 interface PageProps {
   searchParams?: {
@@ -30,7 +32,7 @@ export default function Home({ searchParams }: PageProps) {
       }
     : undefined;
 
-  const salon = mockStore.getSalonBySlug(salonSlug, fallbackParams);
+  const salon = normalizeSalon(mockStore.getSalonBySlug(salonSlug, fallbackParams));
   const staff = mockStore.getStaff(salon.id);
   const services = mockStore.getServices(salon.id);
   const reels = mockStore.getReels(salon.id);
@@ -86,15 +88,17 @@ export default function Home({ searchParams }: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <SalonApp
-        initialSalon={salon}
-        initialStaff={staff}
-        initialServices={services}
-        initialReels={reels}
-        initialBookings={bookings}
-        initialChairNumber={chairNumber}
-        initialMode={mode}
-      />
+      <ErrorBoundary title="Salon Booking Recovery">
+        <SalonApp
+          initialSalon={salon}
+          initialStaff={staff}
+          initialServices={services}
+          initialReels={reels}
+          initialBookings={bookings}
+          initialChairNumber={chairNumber}
+          initialMode={mode}
+        />
+      </ErrorBoundary>
     </>
   );
 }

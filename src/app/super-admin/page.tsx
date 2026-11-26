@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { Salon, SalonFeatureFlags, PlanTier, PlanBilling, InstagramReel, Service, ProductInventory } from '@/types';
+import { Salon, SalonFeatureFlags, PlanTier, PlanBilling, InstagramReel, Service, ProductInventory, AutopilotLog, SuperAdminConfig } from '@/types';
 import { 
   getAllSalons, 
   createCustomSalon, 
@@ -12,12 +12,20 @@ import {
   getInstagramReels,
   updateSalonReels,
   getSalonServices,
-  getInventory
+  getInventory,
+  getSuperAdminConfig,
+  updateSuperAdminConfig,
+  getSuperAdminLogs,
+  resetSalonOwnerPin,
+  exportFullBackupJson
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
-import { buildWhatsAppUrl, formatINR, getSubscriptionStatus } from '@/lib/utils';
+import { isSupabaseConfigured } from '@/lib/supabaseClient';
+import { normalizeSalon } from '@/lib/normalize';
+import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
 import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { StockTab } from '@/components/admin/StockTab';
@@ -41,7 +49,11 @@ import {
   X,
   Copy,
   MessageCircle,
-  Check
+  Check,
+  Download,
+  KeyRound,
+  Activity,
+  Cloud
 } from 'lucide-react';
 
 const ACCENT_SWATCHES = [
@@ -59,7 +71,7 @@ const PLAN_TIERS: PlanTier[] = [
   'Pro Brand ₹8,999/qtr',
 ];
 
-type SuperTab = 'pitch' | 'salons' | 'seo';
+type SuperTab = 'pitch' | 'salons' | 'seo' | 'security';
 
 function SuperAdminContent() {
   const [unlocked, setUnlocked] = useState(false);
@@ -69,6 +81,12 @@ function SuperAdminContent() {
   const pitchInputRef = useRef<HTMLInputElement>(null);
 
   const [salons, setSalons] = useState<Salon[]>([]);
+  const [saConfig, setSaConfig] = useState<SuperAdminConfig>({
+    super_admin_phone: '9876543210',
+    super_admin_pin: '9999',
+  });
+  const [saLogs, setSaLogs] = useState<AutopilotLog[]>([]);
+  const [saProfileSaved, setSaProfileSaved] = useState(false);
   const [selectedSeoSalonId, setSelectedSeoSalonId] = useState<string>('');
   const [seoForm, setSeoForm] = useState({
     meta_title: '',
@@ -139,15 +157,31 @@ function SuperAdminContent() {
   };
 
   const loadSalons = async () => {
-    const list = await getAllSalons();
-    setSalons(list);
-    if (list.length > 0 && !selectedSeoSalonId) {
-      selectSalonForSeo(list[0]);
+    const [list, cfg, auditLogs] = await Promise.all([
+      getAllSalons(),
+      getSuperAdminConfig(),
+      getSuperAdminLogs(),
+    ]);
+    const normalized = list.map((s) => normalizeSalon(s));
+    setSalons(normalized);
+    setSaConfig(cfg);
+    setSaLogs(auditLogs);
+    if (normalized.length > 0 && !selectedSeoSalonId) {
+      selectSalonForSeo(normalized[0]);
     }
   };
 
   useEffect(() => {
+    getSuperAdminConfig().then(setSaConfig);
+  }, []);
+
+  useEffect(() => {
     if (unlocked) {
+      try {
+        sessionStorage.setItem('salonos_super_admin_session', '1');
+      } catch {
+        // ignore
+      }
       loadSalons();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,6 +226,8 @@ function SuperAdminContent() {
         setActiveTab('salons');
       } else if (e.key === '3') {
         setActiveTab('seo');
+      } else if (e.key === '4') {
+        setActiveTab('security');
       } else if (e.key === '?') {
         e.preventDefault();
         setShowShortcuts((prev) => !prev);
@@ -274,22 +310,51 @@ function SuperAdminContent() {
   if (!unlocked) {
     return (
       <AdminPinGate
-        salon={{ ...SEED_SALONS[0], primary_color: '#6366f1' }}
+        salon={normalizeSalon({ ...SEED_SALONS[0], primary_color: '#6366f1' })}
         onUnlock={() => setUnlocked(true)}
-        expectedPin="9999"
+        expectedPin={saConfig.super_admin_pin || '9999'}
+        registeredPhone={saConfig.super_admin_phone || '9876543210'}
+        onPinReset={async (newPin) => {
+          const updated = await updateSuperAdminConfig({ super_admin_pin: newPin });
+          setSaConfig(updated);
+        }}
         title="Master Super-Admin"
-        subtitle="Enter 4-digit HQ PIN (9999) to manage all client salons"
+        subtitle={`Enter 4-digit HQ PIN (${saConfig.super_admin_pin}) to manage all client salons`}
         badgeText="Master HQ"
+        isSuperAdmin
       />
     );
   }
 
   const activePreset = REGIONAL_PRESETS[pitchCity] || REGIONAL_PRESETS['Hyderabad'];
 
+  // Agency KPI Calculations
+  const activeSalonsCount = salons.filter((s) => getSubscriptionStatus(s).status !== 'expired').length;
+  const pausedSalonsCount = salons.length - activeSalonsCount;
+  const recurringRevenue = salons
+    .filter((s) => getSubscriptionStatus(s).status !== 'expired')
+    .reduce((sum, s) => sum + (s.plan_amount ?? 4999), 0);
+  const actionNeededCount = salons.filter((s) => {
+    const st = getSubscriptionStatus(s).status;
+    return st === 'expiring_soon' || st === 'grace_buffer';
+  }).length;
+
+  const handleDownloadBackup = () => {
+    const json = exportFullBackupJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `salonos-agency-backup-${getISTDateString()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const SUPER_TABS: { id: SuperTab; hint: string; label: string; icon: React.ReactNode }[] = [
     { id: 'pitch', hint: '1', label: 'Pitch Mode Generator', icon: <Rocket className="w-4 h-4" /> },
     { id: 'salons', hint: '2', label: `Client Salons (${salons.length})`, icon: <Sliders className="w-4 h-4" /> },
     { id: 'seo', hint: '3', label: 'SEO & Social Control', icon: <Search className="w-4 h-4" /> },
+    { id: 'security', hint: '4', label: 'Security & Backup', icon: <KeyRound className="w-4 h-4" /> },
   ];
 
   return (
@@ -354,7 +419,14 @@ function SuperAdminContent() {
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
             <button
-              onClick={() => setUnlocked(false)}
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem('salonos_super_admin_session');
+                } catch {
+                  // ignore
+                }
+                setUnlocked(false);
+              }}
               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               title="Lock Super-Admin"
             >
@@ -365,6 +437,58 @@ function SuperAdminContent() {
       </header>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* 4 Agency KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Active Salons
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className="text-2xl font-bold text-slate-900">{activeSalonsCount}</span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {pausedSalonsCount} Paused
+              </span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Recurring Revenue
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className="text-2xl font-bold text-emerald-700">{formatINR(recurringRevenue)}</span>
+              <span className="text-[11px] font-semibold text-emerald-600">Active Plans</span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Expiring / Buffer Alerts
+            </span>
+            <div className="flex items-baseline justify-between mt-1">
+              <span className={`text-2xl font-bold ${actionNeededCount > 0 ? 'text-amber-600' : 'text-slate-900'}`}>
+                {actionNeededCount}
+              </span>
+              <span className="text-[11px] font-medium text-slate-500">Action Needed</span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Cloud Sync Health
+            </span>
+            <div className="flex items-center justify-between mt-1.5">
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${
+                isSupabaseConfigured
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}>
+                <Cloud className="w-3.5 h-3.5" />
+                {isSupabaseConfigured ? 'Supabase Cloud Connected' : 'Local Fallback Active'}
+              </span>
+            </div>
+          </div>
+        </div>
         {/* Top Navigation Tabs (1-3) */}
         <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm w-fit overflow-x-auto max-w-full">
           {SUPER_TABS.map((t) => {
@@ -854,13 +978,15 @@ function SuperAdminContent() {
                         <ExternalLink className="w-3 h-3" />
                       </Link>
 
-                      <Link
-                        href={`/admin${buildCrossDeviceQuery(s)}`}
-                        className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1"
+                      <a
+                        href={`/admin${buildCrossDeviceQuery(s)}&sa_access=1`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1"
                       >
-                        <span>/admin</span>
+                        <span>Open Admin</span>
                         <ExternalLink className="w-3 h-3" />
-                      </Link>
+                      </a>
 
                       <button
                         type="button"
@@ -919,6 +1045,47 @@ function SuperAdminContent() {
                       }}
                       className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"
                     />
+
+                    <span className="font-bold text-slate-700 ml-auto">Owner Mobile:</span>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={s.owner_phone || ''}
+                      onChange={async (e) => {
+                        await updateSalonConfig(s.id, { owner_phone: e.target.value.replace(/\D/g, '') });
+                        await loadSalons();
+                      }}
+                      className="w-28 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"
+                    />
+
+                    <span className="font-bold text-slate-700">Owner PIN:</span>
+                    <span className="px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900">
+                      {s.owner_pin || '1234'}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await resetSalonOwnerPin(s.id);
+                        await loadSalons();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold"
+                    >
+                      Reset PIN
+                    </button>
+
+                    <a
+                      href={buildWhatsAppUrl(
+                        s.owner_phone || s.whatsapp_number,
+                        `🔐 *Your ${s.name} Admin Access*\n\n🔗 *Owner Dashboard:* ${liveOrigin}/admin?salon=${s.slug}\n🔑 *4-Digit PIN:* ${s.owner_pin || '1234'}\n📱 *Registered Mobile:* +91 ${s.owner_phone || s.whatsapp_number.slice(-10)}`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1"
+                    >
+                      <MessageCircle className="w-3 h-3 fill-white" />
+                      <span>Share Login &amp; PIN</span>
+                    </a>
                   </div>
 
                   {/* 6 Instant Feature Switches */}
@@ -1112,6 +1279,123 @@ function SuperAdminContent() {
             </div>
           </section>
         )}
+
+        {/* 4. SECURITY PROFILE, AGENCY BACKUP & AUDIT LOG */}
+        {activeTab === 'security' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 space-y-6">
+              {/* Super-Admin Security Profile */}
+              <section className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-indigo-600" />
+                  <span>Super-Admin Security Profile</span>
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Registered mobile number used for 100% free 6-digit WhatsApp OTP PIN recovery.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Super-Admin Mobile (10-digit)
+                    </label>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={saConfig.super_admin_phone}
+                      onChange={(e) =>
+                        setSaConfig({ ...saConfig, super_admin_phone: e.target.value.replace(/\D/g, '') })
+                      }
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Super-Admin PIN (4-digit)
+                    </label>
+                    <input
+                      type="tel"
+                      maxLength={4}
+                      value={saConfig.super_admin_pin}
+                      onChange={(e) =>
+                        setSaConfig({ ...saConfig, super_admin_pin: e.target.value.replace(/\D/g, '') })
+                      }
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono font-bold text-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3">
+                  {saProfileSaved && (
+                    <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Security Profile Saved!
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const updated = await updateSuperAdminConfig(saConfig);
+                      setSaConfig(updated);
+                      setSaProfileSaved(true);
+                      await loadSalons();
+                      setTimeout(() => setSaProfileSaved(false), 2500);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Security Profile</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* 1-Click Agency Backup */}
+              <section className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Download className="w-5 h-5 text-indigo-600" />
+                  <span>Full Agency Backup (.json)</span>
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Export all onboarded salons, subscriptions, service menus, inventory, and configurations in one timestamped JSON file.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Export Full Backup (.json)</span>
+                </button>
+              </section>
+            </div>
+
+            {/* Super-Admin Activity Audit Log */}
+            <section className="lg:col-span-6 bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-indigo-600" />
+                  <span>Super-Admin Activity Audit Log</span>
+                </h2>
+                <span className="text-[11px] font-semibold text-slate-500">IST Timestamps</span>
+              </div>
+
+              <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                {saLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-500">
+                      <span className="text-indigo-600">{log.type}</span>
+                      <span>{formatISTDateTime(log.timestamp)}</span>
+                    </div>
+                    <p className="font-medium text-slate-800">{log.message}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1119,14 +1403,16 @@ function SuperAdminContent() {
 
 export default function SuperAdminPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 text-slate-700 flex items-center justify-center text-xs">
-          Loading Master Super-Admin...
-        </div>
-      }
-    >
-      <SuperAdminContent />
-    </Suspense>
+    <ErrorBoundary title="Super-Admin Recovery">
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-50 text-slate-700 flex items-center justify-center text-xs">
+            Loading Master Super-Admin...
+          </div>
+        }
+      >
+        <SuperAdminContent />
+      </Suspense>
+    </ErrorBoundary>
   );
 }

@@ -10,7 +10,8 @@ import {
   SalonFeatureFlags,
   ProductInventory,
   AutopilotLog,
-  PlanBilling
+  PlanBilling,
+  SuperAdminConfig
 } from '@/types';
 import { 
   SEED_SALONS, 
@@ -24,6 +25,7 @@ import {
 } from './seedData';
 import { REGIONAL_PRESETS } from './regionalPresets';
 import { getISTDateString } from './utils';
+import { normalizeSalon, safeArray, normalizeIndianPhone10 } from './normalize';
 
 const STORAGE_KEY = 'salon_white_label_state_v3';
 
@@ -36,11 +38,13 @@ interface StoreState {
   reels: InstagramReel[];
   inventory: ProductInventory[];
   logs: AutopilotLog[];
+  superAdminConfig: SuperAdminConfig;
+  superAdminLogs: AutopilotLog[];
 }
 
 function getDefaultState(): StoreState {
   return {
-    salons: JSON.parse(JSON.stringify(SEED_SALONS)),
+    salons: (JSON.parse(JSON.stringify(SEED_SALONS)) as Salon[]).map((s) => normalizeSalon(s)),
     staff: JSON.parse(JSON.stringify(SEED_STAFF)),
     services: JSON.parse(JSON.stringify(SEED_SERVICES)),
     bookings: JSON.parse(JSON.stringify(SEED_BOOKINGS)),
@@ -48,6 +52,19 @@ function getDefaultState(): StoreState {
     reels: JSON.parse(JSON.stringify(SEED_REELS)),
     inventory: JSON.parse(JSON.stringify(SEED_INVENTORY)),
     logs: JSON.parse(JSON.stringify(SEED_AUTOPILOT_LOGS)),
+    superAdminConfig: {
+      super_admin_phone: '9876543210',
+      super_admin_pin: '9999',
+    },
+    superAdminLogs: [
+      {
+        id: 'salog-1',
+        salon_id: 'hq',
+        timestamp: new Date('2026-11-26T15:30:00+05:30').toISOString(),
+        message: 'Master Super-Admin HQ initialized with multi-tenant isolation',
+        type: 'security',
+      },
+    ],
   };
 }
 
@@ -66,13 +83,32 @@ class MockStore {
       const data = localStorage.getItem(STORAGE_KEY);
       if (data) {
         const parsed = JSON.parse(data);
-        if (parsed.salons && parsed.services && parsed.inventory) {
-          this.state = parsed;
+        const def = getDefaultState();
+        if (parsed && Array.isArray(parsed.salons) && parsed.salons.length > 0) {
+          this.state = {
+            salons: parsed.salons.map((s: Partial<Salon>) => normalizeSalon(s)),
+            staff: safeArray<Staff>(parsed.staff).length > 0 ? safeArray<Staff>(parsed.staff) : def.staff,
+            services: safeArray<Service>(parsed.services).length > 0 ? safeArray<Service>(parsed.services) : def.services,
+            bookings: safeArray<Booking>(parsed.bookings),
+            loyalty: safeArray<LoyaltyRecord>(parsed.loyalty),
+            reels: safeArray<InstagramReel>(parsed.reels).length > 0 ? safeArray<InstagramReel>(parsed.reels) : def.reels,
+            inventory: safeArray<ProductInventory>(parsed.inventory).length > 0 ? safeArray<ProductInventory>(parsed.inventory) : def.inventory,
+            logs: safeArray<AutopilotLog>(parsed.logs),
+            superAdminConfig: parsed.superAdminConfig?.super_admin_pin
+              ? {
+                  super_admin_phone: normalizeIndianPhone10(parsed.superAdminConfig.super_admin_phone),
+                  super_admin_pin: parsed.superAdminConfig.super_admin_pin,
+                }
+              : def.superAdminConfig,
+            superAdminLogs: safeArray<AutopilotLog>(parsed.superAdminLogs).length > 0
+              ? safeArray<AutopilotLog>(parsed.superAdminLogs)
+              : def.superAdminLogs,
+          };
           return;
         }
       }
     } catch {
-      // ignore
+      // ignore corrupted storage and fall back to defaults
     }
     this.saveToLocalStorage();
   }
@@ -107,8 +143,71 @@ class MockStore {
     }
   }
 
+  private addSuperAdminLog(message: string, type: AutopilotLog['type'] = 'security') {
+    const log: AutopilotLog = {
+      id: `salog-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      salon_id: 'hq',
+      timestamp: new Date().toISOString(),
+      message,
+      type,
+    };
+    this.state.superAdminLogs = [log, ...safeArray<AutopilotLog>(this.state.superAdminLogs)].slice(0, 60);
+  }
+
+  public getSuperAdminConfig(): SuperAdminConfig {
+    return this.state.superAdminConfig || { super_admin_phone: '9876543210', super_admin_pin: '9999' };
+  }
+
+  public updateSuperAdminConfig(updates: Partial<SuperAdminConfig>): SuperAdminConfig {
+    const current = this.getSuperAdminConfig();
+    this.state.superAdminConfig = {
+      super_admin_phone: updates.super_admin_phone
+        ? normalizeIndianPhone10(updates.super_admin_phone)
+        : current.super_admin_phone,
+      super_admin_pin:
+        updates.super_admin_pin && /^\d{4}$/.test(updates.super_admin_pin)
+          ? updates.super_admin_pin
+          : current.super_admin_pin,
+    };
+    this.addSuperAdminLog(
+      `Updated Super-Admin security profile (Phone: +91 ${this.state.superAdminConfig.super_admin_phone})`,
+      'security'
+    );
+    this.saveToLocalStorage();
+    return this.state.superAdminConfig;
+  }
+
+  public getSuperAdminLogs(): AutopilotLog[] {
+    return safeArray<AutopilotLog>(this.state.superAdminLogs);
+  }
+
+  public resetSalonOwnerPin(salonId: string, newPin?: string): Salon {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    const pin = newPin && /^\d{4}$/.test(newPin) ? newPin : String(Math.floor(1000 + Math.random() * 9000));
+    if (salon) {
+      salon.owner_pin = pin;
+      this.addLog(salon.id, `Owner PIN reset via OTP/Admin`, 'security');
+      this.addSuperAdminLog(`Reset Owner PIN for ${salon.name} (${salon.city})`, 'security');
+      this.saveToLocalStorage();
+      return normalizeSalon(salon);
+    }
+    return normalizeSalon(this.state.salons[0]);
+  }
+
+  public exportFullBackupJson(): string {
+    return JSON.stringify(
+      {
+        exported_at: new Date().toISOString(),
+        version: 'SalonOS-v3',
+        data: this.state,
+      },
+      null,
+      2
+    );
+  }
+
   public getSalons(): Salon[] {
-    return this.state.salons;
+    return this.state.salons.map((s) => normalizeSalon(s));
   }
 
   public getSalonBySlug(
@@ -121,12 +220,12 @@ class MockStore {
       wa?: string;
     }
   ): Salon {
-    if (!slug) return this.state.salons[0];
+    if (!slug) return normalizeSalon(this.state.salons[0]);
     const normalized = slug.toLowerCase().trim();
     const found = this.state.salons.find(
       (s) => s.slug === normalized || s.id === normalized || (normalized === 'demo' && s.slug === 'aura')
     );
-    if (found) return found;
+    if (found) return normalizeSalon(found);
 
     if (normalized === 'hyderabad-luxe') {
       return this.createCustomSalon({
@@ -170,10 +269,12 @@ class MockStore {
     const salon = this.state.salons.find((s) => s.id === salonId);
     if (salon) {
       salon.feature_flags = { ...salon.feature_flags, ...flags };
+      const changed = Object.entries(flags).map(([k, v]) => `${k.replace('enable_', '')}=${v ? 'ON' : 'OFF'}`).join(', ');
+      this.addSuperAdminLog(`Toggled feature for ${salon.name}: ${changed}`, 'completion');
       this.saveToLocalStorage();
-      return salon;
+      return normalizeSalon(salon);
     }
-    return this.state.salons[0];
+    return normalizeSalon(this.state.salons[0]);
   }
 
   public updateSalonConfig(salonId: string, updates: Partial<Salon>): Salon {
@@ -181,14 +282,14 @@ class MockStore {
     if (salon) {
       Object.assign(salon, updates);
       this.saveToLocalStorage();
-      return salon;
+      return normalizeSalon(salon);
     }
-    return this.state.salons[0];
+    return normalizeSalon(this.state.salons[0]);
   }
 
   public renewSalonSubscription(salonId: string, billingCycle?: PlanBilling): Salon {
     const salon = this.state.salons.find((s) => s.id === salonId);
-    if (!salon) return this.state.salons[0];
+    if (!salon) return normalizeSalon(this.state.salons[0]);
 
     const cycle = billingCycle || salon.plan_billing || 'Quarterly';
     const addDays = cycle === 'Monthly' ? 30 : cycle === 'Yearly' ? 365 : 90;
@@ -197,7 +298,6 @@ class MockStore {
       ? new Date(`${salon.subscription_expires_at}T00:00:00`).getTime()
       : todayMs;
 
-    // Extend from today if expired, or from current expiry if still active
     const baseMs = Math.max(todayMs, currentExpMs);
     const nextExpiry = getISTDateString(new Date(baseMs + addDays * 86400000));
 
@@ -211,8 +311,12 @@ class MockStore {
       `Subscription renewed (${cycle}) until ${nextExpiry} — Salon Active`,
       'completion'
     );
+    this.addSuperAdminLog(
+      `Renewed ${salon.name} (${cycle}) until ${nextExpiry}`,
+      'completion'
+    );
     this.saveToLocalStorage();
-    return salon;
+    return normalizeSalon(salon);
   }
 
   public updateSalonReels(salonId: string, reels: InstagramReel[]): InstagramReel[] {
@@ -345,9 +449,13 @@ class MockStore {
       `Launched white-label demo for ${input.name} (${preset.locality}) with ${newServices.length} regional services`,
       'completion'
     );
+    this.addSuperAdminLog(
+      `Created custom salon demo: ${input.name} (${preset.city}, ${input.total_chairs} chairs)`,
+      'completion'
+    );
 
     this.saveToLocalStorage();
-    return newSalon;
+    return normalizeSalon(newSalon);
   }
 
   public getStaff(salonId: string): Staff[] {
