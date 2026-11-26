@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Salon, Staff, Booking, StaffTier } from '@/types';
+import { Salon, Staff, Booking, StaffTier, StaffDutyStatus } from '@/types';
 import {
   addStaff,
   markStaffLeft,
-  toggleStaffAvailability,
+  updateStaffDuty,
+  updateSalonConfig,
 } from '@/lib/storage';
 import {
   formatINR,
   getISTDateString,
   formatISTTimeOnly,
   maskIndianPhone,
+  getStaffDutyStatus,
+  format24hTo12h,
 } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import {
@@ -72,13 +75,24 @@ export const TeamTab: React.FC<TeamTabProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const todayStr = getISTDateString();
+  const salonCutoff = salon.half_day_cutoff || '14:00';
+  const cutoffLabel = format24hTo12h(salonCutoff);
 
   const toggleRevealPhone = (bookingId: string) => {
     setRevealedPhones((prev) => ({ ...prev, [bookingId]: !prev[bookingId] }));
   };
 
-  const handleToggleLeave = async (member: Staff) => {
-    await toggleStaffAvailability(member.id, member.is_available === false);
+  const handleDutyChange = async (
+    member: Staff,
+    status: StaffDutyStatus,
+    note?: string
+  ) => {
+    await updateStaffDuty(member.id, status, note, salonCutoff);
+    onRefresh?.();
+  };
+
+  const handleCutoffChange = async (newCutoff: string) => {
+    await updateSalonConfig(salon.id, { half_day_cutoff: newCutoff });
     onRefresh?.();
   };
 
@@ -169,6 +183,21 @@ export const TeamTab: React.FC<TeamTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Half-Day Shift Split Time Setting */}
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs text-xs">
+            <span className="text-[11px] font-semibold text-slate-500">Half-Day Split:</span>
+            <input
+              type="time"
+              value={salonCutoff}
+              onChange={(e) => handleCutoffChange(e.target.value)}
+              className="bg-transparent font-bold text-slate-900 text-xs focus:outline-none"
+              title="Half-Day Shift Split Time (default 2:00 PM)"
+            />
+            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+              {cutoffLabel}
+            </span>
+          </div>
+
           {/* Active vs Ex-Staff Filter Pills */}
           <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-2xs">
             <button
@@ -240,7 +269,7 @@ export const TeamTab: React.FC<TeamTabProps> = ({
                 : 'bg-slate-100 text-slate-700 border-slate-200';
 
             const isLeft = member.employment_status === 'left';
-            const isOnDuty = member.is_available !== false;
+            const dutyStatus = getStaffDutyStatus(member);
 
             return (
               <motion.div
@@ -282,19 +311,7 @@ export const TeamTab: React.FC<TeamTabProps> = ({
                           : 'Standard ₹0'}
                       </span>
 
-                      {!isLeft ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleLeave(member)}
-                          className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
-                            isOnDuty
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                          }`}
-                        >
-                          {isOnDuty ? 'In / On Duty' : 'Off Today'}
-                        </button>
-                      ) : (
+                      {isLeft && (
                         <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                           Ex-Staff
                         </span>
@@ -302,6 +319,67 @@ export const TeamTab: React.FC<TeamTabProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* 4-Mode Segmented Duty Selector (Active Staff Only) */}
+                {!isLeft && (
+                  <div className="space-y-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleDutyChange(member, 'full_present')}
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                          dutyStatus === 'full_present'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-emerald-50'
+                        }`}
+                      >
+                        Full Day Present
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDutyChange(member, 'first_half_present')}
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                          dutyStatus === 'first_half_present'
+                            ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50'
+                        }`}
+                      >
+                        1st Half (Till {cutoffLabel})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDutyChange(member, 'second_half_present')}
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                          dutyStatus === 'second_half_present'
+                            ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50'
+                        }`}
+                      >
+                        2nd Half (From {cutoffLabel})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDutyChange(member, 'full_holiday')}
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                          dutyStatus === 'full_holiday'
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-rose-50'
+                        }`}
+                      >
+                        Full Day Holiday
+                      </button>
+                    </div>
+                    {dutyStatus === 'full_holiday' && (
+                      <input
+                        type="text"
+                        defaultValue={member.holiday_note || ''}
+                        onBlur={(e) => handleDutyChange(member, 'full_holiday', e.target.value)}
+                        placeholder="Quick note (e.g. Back Monday, Personal Leave)..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-400"
+                      />
+                    )}
+                  </div>
+                )}
 
                 {/* Metadata row */}
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">

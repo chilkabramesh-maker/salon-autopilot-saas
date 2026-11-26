@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { StaffDutyStatus } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -186,5 +187,107 @@ export function getSubscriptionStatus(salon: {
     graceBufferDays,
     expiresAt,
     label: 'Paused / Expired',
+  };
+}
+
+export function format24hTo12h(time24: string = '14:00'): string {
+  const [hStr, mStr] = (time24 || '14:00').split(':');
+  const h = Number(hStr);
+  const m = Number(mStr || 0);
+  if (Number.isNaN(h)) return '2:00 PM';
+  const period = h >= 12 ? 'PM' : 'AM';
+  const displayH = h % 12 === 0 ? 12 : h % 12;
+  return `${displayH}:${m.toString().padStart(2, '0')} ${period}`;
+}
+
+export function getStaffDutyStatus(member: {
+  duty_status?: StaffDutyStatus;
+  is_available?: boolean;
+}): StaffDutyStatus {
+  if (member.duty_status) return member.duty_status;
+  return member.is_available === false ? 'full_holiday' : 'full_present';
+}
+
+export function isStaffOnDutyAtTime(
+  member: {
+    duty_status?: StaffDutyStatus;
+    is_available?: boolean;
+    employment_status?: string;
+    half_day_cutoff?: string;
+  },
+  time24: string,
+  salonCutoff: string = '14:00'
+): boolean {
+  if (member.employment_status === 'left') return false;
+  const status = getStaffDutyStatus(member);
+  const cutoff = salonCutoff || member.half_day_cutoff || '14:00';
+  if (status === 'full_present') return true;
+  if (status === 'full_holiday') return false;
+  if (status === 'first_half_present') return time24 < cutoff;
+  if (status === 'second_half_present') return time24 >= cutoff;
+  return true;
+}
+
+export function getStaffDutyDisplay(
+  member: {
+    duty_status?: StaffDutyStatus;
+    is_available?: boolean;
+    employment_status?: string;
+    half_day_cutoff?: string;
+    holiday_note?: string;
+  },
+  currentTime24: string = getISTTimeString(),
+  salonCutoff: string = '14:00'
+): {
+  status: StaffDutyStatus;
+  availableNow: boolean;
+  cutoff: string;
+  cutoffLabel: string;
+  publicBadge: string;
+  walkInDisabledReason?: string;
+} {
+  const status = getStaffDutyStatus(member);
+  const cutoff = salonCutoff || member.half_day_cutoff || '14:00';
+  const cutoffLabel = format24hTo12h(cutoff);
+  const availableNow = isStaffOnDutyAtTime(member, currentTime24, cutoff);
+
+  if (status === 'full_holiday') {
+    return {
+      status,
+      availableNow: false,
+      cutoff,
+      cutoffLabel,
+      publicBadge: member.holiday_note
+        ? `Not Available (${member.holiday_note})`
+        : 'Not Available (On Holiday)',
+      walkInDisabledReason: 'Full Day Holiday',
+    };
+  }
+  if (status === 'first_half_present') {
+    return {
+      status,
+      availableNow,
+      cutoff,
+      cutoffLabel,
+      publicBadge: `1st Half Only • Available till ${cutoffLabel}`,
+      walkInDisabledReason: availableNow ? undefined : 'On Holiday (2nd Half)',
+    };
+  }
+  if (status === 'second_half_present') {
+    return {
+      status,
+      availableNow,
+      cutoff,
+      cutoffLabel,
+      publicBadge: `2nd Half Only • Available from ${cutoffLabel}`,
+      walkInDisabledReason: availableNow ? undefined : `Available from ${cutoffLabel}`,
+    };
+  }
+  return {
+    status: 'full_present',
+    availableNow: true,
+    cutoff,
+    cutoffLabel,
+    publicBadge: 'Available Today',
   };
 }

@@ -35,8 +35,10 @@ import { SmartQRKitTab } from '@/components/admin/SmartQRKitTab';
 import { TeamTab } from '@/components/admin/TeamTab';
 import { StockTab } from '@/components/admin/StockTab';
 import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
+import { ProductSuppliersPanel } from '@/components/admin/ProductSuppliersPanel';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
+import { ThemeSwitcher } from '@/components/ThemeProvider';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -427,6 +429,7 @@ function AdminDashboardContent() {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
+            <ThemeSwitcher compact />
             <button
               onClick={handleTogglePrivacyMask}
               title="Staff Privacy Mode: Mask customer phone numbers on floor & logs"
@@ -832,6 +835,13 @@ function AdminDashboardContent() {
                 <ServiceManagerPanel
                   salon={salon}
                   services={services}
+                  inventory={inventory}
+                  onRefresh={loadAll}
+                />
+
+                {/* Product Suppliers & Reorder Contacts */}
+                <ProductSuppliersPanel
+                  salon={salon}
                   inventory={inventory}
                   onRefresh={loadAll}
                 />

@@ -352,7 +352,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 20,
     low_stock_threshold: 3,
     unit_cost_inr: 650,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-1', 'srv-2'],
   },
   {
@@ -365,7 +366,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 15,
     low_stock_threshold: 3,
     unit_cost_inr: 420,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-4', 'srv-5', 'srv-6', 'srv-11'],
   },
   {
@@ -378,7 +380,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 15,
     low_stock_threshold: 3,
     unit_cost_inr: 350,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-7', 'srv-9'],
   },
   {
@@ -391,7 +394,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 10,
     low_stock_threshold: 3,
     unit_cost_inr: 890,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-8'],
   },
   {
@@ -404,7 +408,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 25,
     low_stock_threshold: 4,
     unit_cost_inr: 480,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-3'],
   },
   {
@@ -417,7 +422,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 10,
     low_stock_threshold: 2,
     unit_cost_inr: 1200,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-10'],
   },
   {
@@ -430,7 +436,8 @@ export const SEED_INVENTORY: ProductInventory[] = [
     max_units: 16,
     low_stock_threshold: 3,
     unit_cost_inr: 320,
-    supplier_whatsapp: '919823099887',
+    supplier_name: '',
+    supplier_whatsapp: '',
     linked_service_ids: ['srv-12', 'srv-13'],
   },
 ];

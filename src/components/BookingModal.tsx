@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Salon, Staff, Service, Booking, TimeSlot } from '@/types';
-import { formatINR, getISTDateString, getOrCreateDeviceId, buildWhatsAppUrl } from '@/lib/utils';
+import { formatINR, getISTDateString, getISTTimeString, getOrCreateDeviceId, buildWhatsAppUrl, getStaffDutyDisplay, isStaffOnDutyAtTime } from '@/lib/utils';
 import { createNewBooking, getTimeSlots } from '@/lib/storage';
 import { BookingPass } from './BookingPass';
 import confetti from 'canvas-confetti';
@@ -403,6 +403,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <div className="space-y-2.5 max-h-[45vh] overflow-y-auto pr-1">
                     {staff.map((member) => {
                       const isSelected = selectedStaff?.id === member.id;
+                      const duty = getStaffDutyDisplay(
+                        member,
+                        getISTTimeString(),
+                        salon.half_day_cutoff || '14:00'
+                      );
+                      const isHoliday = duty.status === 'full_holiday';
 
                       const tierBadgeColor = 
                         member.tier === 'Senior Expert'
@@ -411,14 +417,28 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           ? 'bg-blue-100 text-blue-900 border-blue-200'
                           : 'bg-stone-100 text-stone-800 border-stone-200';
 
+                      const dutyBadgeColor =
+                        duty.status === 'full_holiday'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : duty.status === 'full_present'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200';
+
                       return (
                         <div
                           key={member.id}
-                          onClick={() => setSelectedStaff(member)}
-                          className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                            isSelected
-                              ? 'border-stone-900 bg-stone-50 ring-1 ring-stone-900/10'
-                              : 'border-stone-200 hover:border-stone-300 bg-white'
+                          onClick={() => {
+                            if (isHoliday) return;
+                            setSelectedStaff(member);
+                            setSelectedSlot(null);
+                          }}
+                          aria-disabled={isHoliday}
+                          className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${
+                            isHoliday
+                              ? 'border-rose-200 bg-rose-50/40 opacity-65 cursor-not-allowed'
+                              : isSelected
+                              ? 'border-stone-900 bg-stone-50 ring-1 ring-stone-900/10 cursor-pointer'
+                              : 'border-stone-200 hover:border-stone-300 bg-white cursor-pointer'
                           }`}
                         >
                           <div className="flex items-center gap-3">
@@ -431,10 +451,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               />
                             </div>
                             <div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <h4 className="text-sm font-bold text-stone-900">{member.name}</h4>
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tierBadgeColor}`}>
                                   {member.tier}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${dutyBadgeColor}`}>
+                                  {duty.publicBadge}
                                 </span>
                               </div>
                               <p className="text-[11px] text-stone-500">
@@ -551,16 +574,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-[40vh] overflow-y-auto pr-1">
                         {timeSlots.map((slot) => {
                           const isSelected = selectedSlot?.time === slot.time;
-                          const isFull = slot.isFull;
+                          const cutoff = salon.half_day_cutoff || '14:00';
+                          const onDutyStaffCount = staff.filter((m) =>
+                            isStaffOnDutyAtTime(m, slot.time, cutoff)
+                          ).length;
+                          const staffUnavailableForSlot = selectedStaff
+                            ? !isStaffOnDutyAtTime(selectedStaff, slot.time, cutoff)
+                            : staff.length > 0 && onDutyStaffCount === 0;
+                          const effectiveChairs =
+                            !selectedStaff && staff.length > 0
+                              ? Math.min(slot.availableChairs, onDutyStaffCount)
+                              : slot.availableChairs;
+                          const isUnavailable = slot.isFull || staffUnavailableForSlot || effectiveChairs <= 0;
 
                           return (
                             <button
                               key={slot.time}
                               type="button"
-                              disabled={isFull}
+                              disabled={isUnavailable}
                               onClick={() => setSelectedSlot(slot)}
                               className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center justify-center relative ${
-                                isFull
+                                isUnavailable
                                   ? 'bg-rose-50/60 border-rose-200 text-rose-400 cursor-not-allowed opacity-70'
                                   : isSelected
                                   ? 'bg-stone-900 text-white border-stone-900 shadow-md ring-2 ring-stone-900/20'
@@ -571,7 +605,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                 {slot.displayTime}
                               </span>
 
-                              {isFull ? (
+                              {staffUnavailableForSlot ? (
+                                <span className="text-[10px] font-bold text-amber-700 mt-0.5">
+                                  Off Shift
+                                </span>
+                              ) : isUnavailable ? (
                                 <span className="text-[10px] font-black text-rose-600 mt-0.5">
                                   FULL
                                 </span>
@@ -579,7 +617,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                 <span className={`text-[9px] mt-0.5 font-medium ${
                                   isSelected ? 'text-stone-300' : 'text-emerald-700'
                                 }`}>
-                                  {slot.availableChairs} chair{slot.availableChairs > 1 ? 's' : ''} left
+                                  {effectiveChairs} chair{effectiveChairs > 1 ? 's' : ''} left
                                 </span>
                               )}
                             </button>

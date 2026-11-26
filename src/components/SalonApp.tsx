@@ -128,9 +128,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   }, [salon]);
 
   const visibleServices = services.filter((s) => !s.is_hidden);
-  const availableStaff = staff.filter(
-    (m) => m.is_available !== false && m.employment_status !== 'left'
-  );
+  const availableStaff = staff.filter((m) => m.employment_status !== 'left');
 
   const handleToggleService = (service: Service) => {
     if (selectedServiceIds.includes(service.id)) {

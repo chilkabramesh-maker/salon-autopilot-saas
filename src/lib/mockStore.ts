@@ -11,7 +11,8 @@ import {
   ProductInventory,
   AutopilotLog,
   PlanBilling,
-  SuperAdminConfig
+  SuperAdminConfig,
+  StaffDutyStatus
 } from '@/types';
 import { 
   SEED_SALONS, 
@@ -593,6 +594,28 @@ class MockStore {
     return prod;
   }
 
+  public applySupplierToAllProducts(
+    salonId: string,
+    supplierName: string,
+    supplierWhatsapp: string
+  ): ProductInventory[] {
+    const updated: ProductInventory[] = [];
+    this.state.inventory.forEach((p) => {
+      if (p.salon_id === salonId) {
+        p.supplier_name = supplierName;
+        p.supplier_whatsapp = supplierWhatsapp;
+        updated.push(p);
+      }
+    });
+    this.addLog(
+      salonId,
+      `Applied supplier ${supplierName || 'contact'} to all ${updated.length} products`,
+      'stock'
+    );
+    this.saveToLocalStorage();
+    return updated;
+  }
+
   /**
    * Safe Unlink Integrity:
    * Deleting a product automatically unlinks it from any service (`linked_product_id = undefined`)
@@ -623,9 +646,37 @@ class MockStore {
     const member = this.state.staff.find((s) => s.id === staffId);
     if (!member) return null;
     member.is_available = isAvailable;
+    member.duty_status = isAvailable ? 'full_present' : 'full_holiday';
     this.addLog(
       member.salon_id,
-      `${member.name} marked as ${isAvailable ? 'In / On Duty' : 'Off Today / On Leave'}`,
+      `${member.name} marked as ${isAvailable ? 'Full Day Present' : 'Full Day Holiday'}`,
+      'completion'
+    );
+    this.saveToLocalStorage();
+    return member;
+  }
+
+  public updateStaffDuty(
+    staffId: string,
+    duty_status: StaffDutyStatus,
+    holiday_note?: string,
+    half_day_cutoff?: string
+  ): Staff | null {
+    const member = this.state.staff.find((s) => s.id === staffId);
+    if (!member) return null;
+    member.duty_status = duty_status;
+    member.is_available = duty_status !== 'full_holiday';
+    if (holiday_note !== undefined) member.holiday_note = holiday_note;
+    if (half_day_cutoff) member.half_day_cutoff = half_day_cutoff;
+    const labels: Record<StaffDutyStatus, string> = {
+      full_present: 'Full Day Present',
+      first_half_present: '1st Half Only',
+      second_half_present: '2nd Half Only',
+      full_holiday: 'Full Day Holiday',
+    };
+    this.addLog(
+      member.salon_id,
+      `${member.name} duty updated to ${labels[duty_status]}`,
       'completion'
     );
     this.saveToLocalStorage();

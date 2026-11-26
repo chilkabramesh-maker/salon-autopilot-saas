@@ -1,5 +1,11 @@
 export type StaffTier = 'New Joiner' | 'Intermediate' | 'Senior Expert';
 
+export type StaffDutyStatus =
+  | 'full_present'
+  | 'first_half_present'
+  | 'second_half_present'
+  | 'full_holiday';
+
 export type PlanTier =
   | 'Starter ₹2,499/qtr'
   | 'Growth ₹4,999/qtr'
@@ -38,6 +44,7 @@ export interface Salon {
   min_loyalty_bill_inr?: number;
   opening_time: string;
   closing_time: string;
+  half_day_cutoff?: string;
   weekly_off_day?: string;
   bookings_paused?: boolean;
   pause_reason?: string;
@@ -73,6 +80,9 @@ export interface Staff {
   chair_number?: number;
   tier_surcharge: number;
   is_available: boolean;
+  duty_status?: StaffDutyStatus;
+  half_day_cutoff?: string;
+  holiday_note?: string;
   employment_status?: 'active' | 'left';
   joined_date?: string;
   phone?: string;
@@ -164,6 +174,7 @@ export interface ProductInventory {
   max_units: number;
   low_stock_threshold: number;
   unit_cost_inr: number;
+  supplier_name?: string;
   supplier_whatsapp: string;
   linked_service_ids: string[];
   is_hidden?: boolean;

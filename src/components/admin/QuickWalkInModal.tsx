@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Salon, Service, Staff, Booking } from '@/types';
 import { createNewBooking } from '@/lib/storage';
-import { formatINR, getISTDateString, getISTTimeString } from '@/lib/utils';
+import { formatINR, getISTDateString, getISTTimeString, getStaffDutyDisplay } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { UserCheck, X, Search, Check, Plus, Scissors, Armchair } from 'lucide-react';
@@ -43,8 +43,15 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
   const [selectedChair, setSelectedChair] = useState<number>(1);
   const [submitting, setSubmitting] = useState(false);
 
-  const activeOnDutyStaff = staff.filter(
-    (m) => m.employment_status !== 'left' && m.is_available !== false
+  const currentIstTime = getISTTimeString();
+  const salonCutoff = salon.half_day_cutoff || '14:00';
+  const activeNonHolidayStaff = staff.filter((m) => {
+    if (m.employment_status === 'left') return false;
+    const duty = getStaffDutyDisplay(m, currentIstTime, salonCutoff);
+    return duty.status !== 'full_holiday';
+  });
+  const activeOnDutyStaff = activeNonHolidayStaff.filter(
+    (m) => getStaffDutyDisplay(m, currentIstTime, salonCutoff).availableNow
   );
 
   // Compute next available chair
@@ -320,11 +327,17 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">Any On-Duty Stylist</option>
-                {activeOnDutyStaff.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.tier})
-                  </option>
-                ))}
+                {activeNonHolidayStaff.map((m) => {
+                  const duty = getStaffDutyDisplay(m, currentIstTime, salonCutoff);
+                  return (
+                    <option key={m.id} value={m.id} disabled={!duty.availableNow}>
+                      {m.name} ({m.tier})
+                      {!duty.availableNow && duty.walkInDisabledReason
+                        ? ` — ${duty.walkInDisabledReason}`
+                        : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 

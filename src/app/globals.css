@@ -50,3 +50,47 @@ body {
 .animate-pulse-subtle {
   animation: pulse-subtle 3s ease-in-out infinite;
 }
+
+/* Dark Mode Enterprise & Public Contrast Overrides */
+html.dark body {
+  color: #f1f5f9;
+  background-color: #020617;
+}
+html.dark .bg-white {
+  background-color: #0f172a !important;
+}
+html.dark .bg-slate-50,
+html.dark .bg-stone-50 {
+  background-color: #020617 !important;
+}
+html.dark .bg-slate-100,
+html.dark .bg-stone-100 {
+  background-color: #1e293b !important;
+}
+html.dark .border-slate-200,
+html.dark .border-stone-200,
+html.dark .border-slate-100,
+html.dark .border-stone-100 {
+  border-color: #1e293b !important;
+}
+html.dark .text-slate-900,
+html.dark .text-stone-900,
+html.dark .text-slate-800,
+html.dark .text-stone-800 {
+  color: #f8fafc !important;
+}
+html.dark .text-slate-700,
+html.dark .text-stone-700 {
+  color: #e2e8f0 !important;
+}
+html.dark .text-slate-600,
+html.dark .text-stone-600,
+html.dark .text-slate-500,
+html.dark .text-stone-500 {
+  color: #94a3b8 !important;
+}
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #f8fafc;
+}

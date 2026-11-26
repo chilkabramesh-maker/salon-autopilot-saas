@@ -4,6 +4,7 @@ import React from 'react';
 import { Salon } from '@/types';
 import { buildWhatsAppUrl } from '@/lib/utils';
 import { SalonMonogram } from './LogoUploader';
+import { ThemeSwitcher } from './ThemeProvider';
 import { Phone, MessageCircle, MapPin, Sparkles, ShieldCheck } from 'lucide-react';
 
 interface WhiteLabelHeaderProps {
@@ -46,7 +47,8 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeSwitcher compact />
           {salon.feature_flags.enable_loyalty && (
             <button
               onClick={onLoyaltyClick}

@@ -11,7 +11,8 @@ import {
   ProductInventory,
   AutopilotLog,
   PlanBilling,
-  SuperAdminConfig
+  SuperAdminConfig,
+  StaffDutyStatus
 } from '@/types';
 import { mockStore } from './mockStore';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
@@ -508,7 +509,54 @@ export async function toggleStaffAvailability(staffId: string, isAvailable: bool
   const updated = mockStore.toggleStaffAvailability(staffId, isAvailable);
   if (isSupabaseConfigured && supabase && updated) {
     try {
-      await supabase.from('staff').update({ is_available: isAvailable }).eq('id', staffId);
+      await supabase
+        .from('staff')
+        .update({ is_available: isAvailable, duty_status: updated.duty_status })
+        .eq('id', staffId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function updateStaffDuty(
+  staffId: string,
+  duty_status: StaffDutyStatus,
+  holiday_note?: string,
+  half_day_cutoff?: string
+): Promise<Staff | null> {
+  const updated = mockStore.updateStaffDuty(staffId, duty_status, holiday_note, half_day_cutoff);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('staff')
+        .update({
+          duty_status,
+          is_available: updated.is_available,
+          holiday_note: updated.holiday_note,
+          half_day_cutoff: updated.half_day_cutoff,
+        })
+        .eq('id', staffId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function applySupplierToAllProducts(
+  salonId: string,
+  supplierName: string,
+  supplierWhatsapp: string
+): Promise<ProductInventory[]> {
+  const updated = mockStore.applySupplierToAllProducts(salonId, supplierName, supplierWhatsapp);
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase
+        .from('inventory')
+        .update({ supplier_name: supplierName, supplier_whatsapp: supplierWhatsapp })
+        .eq('salon_id', salonId);
     } catch {
       // fallback
     }

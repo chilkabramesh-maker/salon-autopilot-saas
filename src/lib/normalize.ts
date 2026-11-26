@@ -74,6 +74,7 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
       typeof r.min_loyalty_bill_inr === 'number' ? r.min_loyalty_bill_inr : 300,
     opening_time: r.opening_time || '10:00',
     closing_time: r.closing_time || '21:00',
+    half_day_cutoff: r.half_day_cutoff || '14:00',
     weekly_off_day: r.weekly_off_day || 'None',
     bookings_paused: Boolean(r.bookings_paused),
     pause_reason: r.pause_reason || '',

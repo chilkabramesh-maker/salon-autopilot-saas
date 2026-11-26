@@ -29,6 +29,7 @@ import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSu
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
+import { ThemeSwitcher } from '@/components/ThemeProvider';
 import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { StockTab } from '@/components/admin/StockTab';
 import { motion } from 'framer-motion';
@@ -385,6 +386,7 @@ function SuperAdminContent() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeSwitcher />
             {/* Shortcuts [?] Pill */}
             <div className="relative hidden lg:block">
               <button

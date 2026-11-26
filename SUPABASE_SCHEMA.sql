@@ -47,6 +47,7 @@ create table if not exists public.salons (
   meta_description text,
   google_review_url text,
   privacy_mask_phones boolean default false,
+  half_day_cutoff text default '14:00',
   agency_attribution text default 'Autopilot System by Bravik Labs',
   feature_flags jsonb default '{
     "enable_chairs": true,
@@ -91,6 +92,9 @@ create table if not exists public.staff (
   chair_number integer,
   tier_surcharge integer default 0,
   is_available boolean default true,
+  duty_status text default 'full_present' check (duty_status in ('full_present', 'first_half_present', 'second_half_present', 'full_holiday')),
+  half_day_cutoff text default '14:00',
+  holiday_note text,
   employment_status text default 'active' check (employment_status in ('active', 'left')),
   joined_date date default current_date,
   phone text,
@@ -109,7 +113,8 @@ create table if not exists public.inventory (
   max_units integer not null default 20,
   low_stock_threshold integer not null default 3,
   unit_cost_inr integer default 0,
-  supplier_whatsapp text,
+  supplier_name text default '',
+  supplier_whatsapp text default '',
   linked_service_ids text[] default '{}',
   is_hidden boolean default false,
   created_at timestamptz default now()

@@ -28,7 +28,16 @@ export const StockTab: React.FC<StockTabProps> = ({
   const [prodCategory, setProdCategory] = useState('Hair Care');
   const [openingStock, setOpeningStock] = useState(12);
   const [threshold, setThreshold] = useState(3);
-  const [supplierWa, setSupplierWa] = useState('9823099887');
+  const [prodSupplierName, setProdSupplierName] = useState('');
+  const [supplierWa, setSupplierWa] = useState('');
+
+  // Inline Supplier Prompt Modal when Reorder on WhatsApp is clicked with no supplier_whatsapp
+  const [supplierModalItem, setSupplierModalItem] = useState<ProductInventory | null>(null);
+  const [modalSupName, setModalSupName] = useState('');
+  const [modalSupPhone, setModalSupPhone] = useState('');
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+  const [editSupName, setEditSupName] = useState('');
+  const [editSupPhone, setEditSupPhone] = useState('');
 
   const handleRestock = async (id: string) => {
     await restockProduct(id, 5);
@@ -38,7 +47,7 @@ export const StockTab: React.FC<StockTabProps> = ({
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prodName.trim()) return;
-    const cleanWa = supplierWa.replace(/\D/g, '').slice(-10) || '9823099887';
+    const cleanWa = supplierWa.replace(/\D/g, '').slice(-10);
     await addProduct(salon.id, {
       name: prodName.trim(),
       brand: prodBrand.trim() || 'Salon Pro',
@@ -47,11 +56,60 @@ export const StockTab: React.FC<StockTabProps> = ({
       max_units: Math.max(20, openingStock),
       low_stock_threshold: threshold,
       unit_cost_inr: 450,
-      supplier_whatsapp: `91${cleanWa}`,
+      supplier_name: prodSupplierName.trim(),
+      supplier_whatsapp: cleanWa.length === 10 ? `91${cleanWa}` : '',
       linked_service_ids: [],
     });
     setProdName('');
+    setProdSupplierName('');
+    setSupplierWa('');
     setShowAdd(false);
+    onRefresh();
+  };
+
+  const buildReorderMessage = (item: ProductInventory, supplierName?: string) =>
+    [
+      `Hello${supplierName ? ` ${supplierName}` : ''}! Urgent restock order from *${salon.name}* (${salon.city}):`,
+      `📦 *Product:* ${item.name} (${item.brand})`,
+      `📉 *Current Stock:* ${item.stock_units} units left`,
+      `🛒 *Order Quantity:* 10 units`,
+      `Please confirm delivery timeline & invoice.`,
+    ].join('\n');
+
+  const handleReorderClick = (item: ProductInventory) => {
+    const clean10 = (item.supplier_whatsapp || '').replace(/\D/g, '').slice(-10);
+    if (clean10.length === 10) {
+      const url = buildWhatsAppUrl(clean10, buildReorderMessage(item, item.supplier_name));
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+      setModalSupName(item.supplier_name || '');
+      setModalSupPhone('');
+      setSupplierModalItem(item);
+    }
+  };
+
+  const handleSaveModalSupplierAndLaunch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supplierModalItem) return;
+    const clean10 = modalSupPhone.replace(/\D/g, '').slice(-10);
+    if (clean10.length !== 10) return;
+    await updateProduct(supplierModalItem.id, {
+      supplier_name: modalSupName.trim(),
+      supplier_whatsapp: `91${clean10}`,
+    });
+    const url = buildWhatsAppUrl(clean10, buildReorderMessage(supplierModalItem, modalSupName.trim()));
+    setSupplierModalItem(null);
+    onRefresh();
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleSaveInlineSupplier = async (itemId: string) => {
+    const clean10 = editSupPhone.replace(/\D/g, '').slice(-10);
+    await updateProduct(itemId, {
+      supplier_name: editSupName.trim(),
+      supplier_whatsapp: clean10.length === 10 ? `91${clean10}` : '',
+    });
+    setEditingSupplierId(null);
     onRefresh();
   };
 
@@ -269,17 +327,73 @@ export const StockTab: React.FC<StockTabProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center gap-2">
+              <div className="pt-2 border-t border-slate-100">
+                {editingSupplierId === item.id ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={editSupName}
+                      onChange={(e) => setEditSupName(e.target.value)}
+                      placeholder="Supplier Name"
+                      className="flex-1 min-w-[110px] px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-900"
+                    />
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={editSupPhone}
+                      onChange={(e) => setEditSupPhone(e.target.value.replace(/\D/g, ''))}
+                      placeholder="10-digit WhatsApp"
+                      className="w-32 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveInlineSupplier(item.id)}
+                      className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingSupplierId(null)}
+                      className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="truncate">
+                      Supplier:{' '}
+                      <strong className="text-slate-700">
+                        {item.supplier_name || 'Not set'}
+                      </strong>
+                      {item.supplier_whatsapp ? ` (+${item.supplier_whatsapp})` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSupplierId(item.id);
+                        setEditSupName(item.supplier_name || '');
+                        setEditSupPhone((item.supplier_whatsapp || '').replace(/\D/g, '').slice(-10));
+                      }}
+                      className="text-indigo-600 hover:text-indigo-800 font-semibold flex-shrink-0 ml-2"
+                    >
+                      Edit Supplier
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-1 flex items-center gap-2">
                 {isLow && (
-                  <a
-                    href={waReorderHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => handleReorderClick(item)}
                     className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <MessageCircle className="w-3.5 h-3.5 fill-white" />
                     <span>Reorder on WhatsApp</span>
-                  </a>
+                  </button>
                 )}
 
                 <button
@@ -296,6 +410,77 @@ export const StockTab: React.FC<StockTabProps> = ({
           );
         })}
       </div>
+
+      {/* Inline Supplier Prompt Modal when Reorder on WhatsApp has no saved number */}
+      {supplierModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Add Product Supplier WhatsApp</h3>
+                <p className="text-[11px] text-slate-500">
+                  Save distributor contact for <strong>{supplierModalItem.name}</strong> to send reorder on WhatsApp
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSupplierModalItem(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveModalSupplierAndLaunch} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Supplier / Distributor Name
+                </label>
+                <input
+                  type="text"
+                  value={modalSupName}
+                  onChange={(e) => setModalSupName(e.target.value)}
+                  placeholder="e.g. L'Oréal Solapur Distributor"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  10-Digit Supplier WhatsApp Number *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  required
+                  autoFocus
+                  value={modalSupPhone}
+                  onChange={(e) => setModalSupPhone(e.target.value.replace(/\D/g, ''))}
+                  placeholder="9876543210"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono text-slate-900"
+                />
+              </div>
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSupplierModalItem(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={modalSupPhone.replace(/\D/g, '').length !== 10}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                  <span>Save &amp; Send on WhatsApp</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
