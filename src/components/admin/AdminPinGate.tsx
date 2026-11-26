@@ -18,6 +18,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import Link from 'next/link';
+import { SalonMonogram } from '@/components/LogoUploader';
 
 interface AdminPinGateProps {
   salon: Salon;
@@ -233,26 +234,38 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
         className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between gap-2 mb-6">
           <Link
-            href={`/?salon=${salon.slug}`}
-            className="text-xs font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg px-1.5 py-1"
+            href={isSuperAdmin ? '/' : `/?salon=${salon.slug}`}
+            className="text-xs font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg px-1.5 py-1 truncate"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Public Site</span>
+            <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">
+              {isSuperAdmin ? 'Public Site' : `Back to ${salon.name} Public Website`}
+            </span>
           </Link>
-          <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider">
+          <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider flex-shrink-0">
             {badgeText}
           </span>
         </div>
 
         <div className="text-center mb-6">
-          <div
-            className="w-12 h-12 rounded-xl mx-auto mb-3 flex items-center justify-center text-white shadow-sm"
-            style={{ backgroundColor: salon.primary_color }}
-          >
-            {forgotStep === 0 ? <Lock className="w-5 h-5" /> : <KeyRound className="w-5 h-5" />}
-          </div>
+          {!isSuperAdmin ? (
+            <div className="flex justify-center mb-3">
+              <SalonMonogram
+                salon={salon}
+                sizeClass="w-12 h-12"
+                logoHeightClass="h-12 w-auto max-w-[180px]"
+              />
+            </div>
+          ) : (
+            <div
+              className="w-12 h-12 rounded-xl mx-auto mb-3 flex items-center justify-center text-white shadow-sm"
+              style={{ backgroundColor: salon.primary_color }}
+            >
+              {forgotStep === 0 ? <Lock className="w-5 h-5" /> : <KeyRound className="w-5 h-5" />}
+            </div>
+          )}
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
             {title || salon.name}
           </h1>

@@ -986,15 +986,51 @@ function SuperAdminContent() {
                         <ExternalLink className="w-3 h-3" />
                       </Link>
 
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(`${liveOrigin}/?salon=${s.slug}`);
+                            setCopiedVaultId(`site-${s.id}`);
+                            setTimeout(() => setCopiedVaultId(null), 2000);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1"
+                        title="Copy Public Site URL"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedVaultId === `site-${s.id}` ? 'Copied!' : 'Copy Site'}</span>
+                      </button>
+
                       <a
                         href={`/admin${buildCrossDeviceQuery(s)}&sa_access=1`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1"
                       >
-                        <span>Open Admin</span>
+                        <span>Open Admin (SA)</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(`${liveOrigin}/admin?salon=${s.slug}`);
+                            setCopiedVaultId(`owner-${s.id}`);
+                            setTimeout(() => setCopiedVaultId(null), 2000);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center gap-1"
+                        title="Copy Owner Login Link (/admin?salon=...)"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedVaultId === `owner-${s.id}` ? 'Copied!' : 'Owner Link'}</span>
+                      </button>
 
                       <button
                         type="button"

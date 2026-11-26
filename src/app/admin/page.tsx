@@ -90,19 +90,11 @@ function AdminDashboardContent() {
   const [loyalty, setLoyalty] = useState<LoyaltyRecord[]>([]);
 
   useEffect(() => {
-    try {
-      const hasSaSession =
-        typeof window !== 'undefined' &&
-        window.sessionStorage?.getItem('salonos_super_admin_session') === '1';
-      if (saAccessParam || hasSaSession) {
-        setIsSupportMode(true);
-        setUnlocked(true);
-      }
-    } catch {
-      if (saAccessParam) {
-        setIsSupportMode(true);
-        setUnlocked(true);
-      }
+    if (saAccessParam) {
+      setIsSupportMode(true);
+      setUnlocked(true);
+    } else {
+      setIsSupportMode(false);
     }
   }, [saAccessParam]);
 

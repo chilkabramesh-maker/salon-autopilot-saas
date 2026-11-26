@@ -80,18 +80,16 @@ function SwitcherInner() {
               <span className="sm:hidden">Owner</span>
             </Link>
 
-            <Link
-              href={`/super-admin?salon=${salonSlug}`}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-all ${
-                isSuperAdmin
-                  ? 'bg-purple-500 text-white shadow-sm'
-                  : 'text-stone-300 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Crown className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Super-Admin</span>
-              <span className="sm:hidden">HQ</span>
-            </Link>
+            {isSuperAdmin && (
+              <Link
+                href={`/super-admin?salon=${salonSlug}`}
+                className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-all bg-purple-500 text-white shadow-sm"
+              >
+                <Crown className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Super-Admin</span>
+                <span className="sm:hidden">HQ</span>
+              </Link>
+            )}
 
             <button
               onClick={() => setCollapsed(true)}
