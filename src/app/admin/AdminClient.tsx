@@ -28,7 +28,7 @@ import {
 import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import { SEED_SALONS } from '@/lib/seedData';
 import { normalizeSalon, safeArray } from '@/lib/normalize';
-import { formatINR, formatCurrency, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
+import { formatINR, formatCurrency, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus, buildCrossDeviceQuery } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LiveFloorTab } from '@/components/admin/LiveFloorTab';
@@ -612,7 +612,7 @@ function AdminDashboardContent() {
             </div>
 
             <Link
-              href={`/?salon=${salon.slug}`}
+              href={`/${buildCrossDeviceQuery(salon)}`}
               className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <span className="hidden sm:inline">Public Site</span>

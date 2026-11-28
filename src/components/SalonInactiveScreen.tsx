@@ -1,13 +1,31 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AlertCircle, MessageCircle, ShieldOff } from 'lucide-react';
+import { mockStore } from '@/lib/mockStore';
+import { buildCrossDeviceQuery } from '@/lib/utils';
 
 interface SalonInactiveScreenProps {
   slug?: string;
 }
 
 export const SalonInactiveScreen: React.FC<SalonInactiveScreenProps> = ({ slug }) => {
+  useEffect(() => {
+    if (typeof window !== 'undefined' && slug) {
+      const norm = slug.toLowerCase();
+      const local = mockStore.getSalons().find(
+        (s) => s.slug.toLowerCase() === norm || s.id.toLowerCase() === norm
+      );
+      if (local) {
+        mockStore.clearDeletedTombstone(norm);
+        const query = buildCrossDeviceQuery(local);
+        const isOwnerAdmin = window.location.pathname.startsWith('/admin');
+        const target = isOwnerAdmin ? `/admin${query}&sa_access=1` : `/${query}`;
+        window.location.replace(target);
+      }
+    }
+  }, [slug]);
+
   const waHref = `https://wa.me/919823045678?text=${encodeURIComponent(
     `Hi Bravik Labs Support, I need assistance regarding salon portal${slug ? ` (${slug})` : ''}.`
   )}`;

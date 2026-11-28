@@ -1690,7 +1690,7 @@ function SuperAdminContent() {
                             </label>
 
                             <Link
-                              href={`/?salon=${branch.slug}`}
+                              href={`/${buildCrossDeviceQuery(branch)}`}
                               className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold flex items-center gap-1"
                             >
                               <span>Public Site</span>
@@ -1711,7 +1711,7 @@ function SuperAdminContent() {
                               type="button"
                               onClick={async () => {
                                 try {
-                                  await navigator.clipboard.writeText(`${liveOrigin}/admin?salon=${branch.slug}`);
+                                  await navigator.clipboard.writeText(`${liveOrigin}/admin${buildCrossDeviceQuery(branch)}`);
                                   setCopiedVaultId(`owner-${branch.id}`);
                                   setTimeout(() => setCopiedVaultId(null), 2000);
                                 } catch {

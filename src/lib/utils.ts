@@ -6,6 +6,27 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function buildCrossDeviceQuery(s: {
+  slug: string;
+  name: string;
+  city: string;
+  total_chairs: number;
+  primary_color: string;
+  logo_url?: string;
+}): string {
+  const params = new URLSearchParams({
+    salon: s.slug,
+    name: s.name,
+    city: s.city,
+    chairs: String(s.total_chairs),
+    color: s.primary_color,
+  });
+  if (s.logo_url && s.logo_url.length < 2000) {
+    params.set('logo', s.logo_url);
+  }
+  return `?${params.toString()}`;
+}
+
 export function formatINR(amount: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
