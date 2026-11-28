@@ -78,6 +78,9 @@ export interface Salon {
   privacy_mask_phones?: boolean;
   agency_attribution?: string;
   feature_flags: SalonFeatureFlags;
+  services_json?: Service[];
+  inventory_json?: ProductInventory[];
+  staff_json?: Staff[];
 }
 
 export interface Staff {

@@ -274,5 +274,8 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     privacy_mask_phones: Boolean(r.privacy_mask_phones),
     agency_attribution: r.agency_attribution || 'Autopilot System by Bravik Labs',
     feature_flags: flags,
+    services_json: Array.isArray(r.services_json) ? r.services_json : undefined,
+    inventory_json: Array.isArray(r.inventory_json) ? r.inventory_json : undefined,
+    staff_json: Array.isArray(r.staff_json) ? r.staff_json : undefined,
   };
 }

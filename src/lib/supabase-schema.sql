@@ -146,3 +146,6 @@ alter table public.salons add column if not exists calling_code text default '91
 alter table public.salons add column if not exists timezone text default 'Asia/Kolkata';
 alter table public.salons add column if not exists tax_label text default 'Includes GST';
 alter table public.salons add column if not exists min_loyalty_bill_inr integer default 300;
+alter table public.salons add column if not exists services_json jsonb;
+alter table public.salons add column if not exists inventory_json jsonb;
+alter table public.salons add column if not exists staff_json jsonb;

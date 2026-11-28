@@ -23,8 +23,10 @@ import {
   addBranchToBrand,
   updateBrandSubscription,
   deleteSalonBrand,
-  deleteSalonBranch
+  deleteSalonBranch,
+  syncBranchFull
 } from '@/lib/storage';
+import { mockStore } from '@/lib/mockStore';
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
@@ -152,6 +154,7 @@ function SuperAdminContent() {
   const [customServices, setCustomServices] = useState<Service[]>([]);
   const [customInventory, setCustomInventory] = useState<ProductInventory[]>([]);
   const [branchSyncMsg, setBranchSyncMsg] = useState('');
+  const [isSyncingBranch, setIsSyncingBranch] = useState(false);
 
   // Parent Brand -> Multi-Branch Tree State
   const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({});
@@ -180,6 +183,48 @@ function SuperAdminContent() {
     ]);
     setCustomServices(srv);
     setCustomInventory(inv);
+  };
+
+  const handleSaveAndSyncCustomizer = async (branch: Salon) => {
+    setIsSyncingBranch(true);
+    setBranchSyncMsg('Saving to Cloud...');
+    try {
+      const currentServices = customServices.length > 0 ? customServices : mockStore.getServices(branch.id);
+      const currentInventory = customInventory.length > 0 ? customInventory : mockStore.getInventory(branch.id);
+      const currentStaff = mockStore.getStaff(branch.id);
+
+      const syncRes = await syncBranchFull({
+        salonId: branch.id,
+        services: currentServices,
+        inventory: currentInventory,
+        staff: currentStaff,
+        updates: {
+          normal_chairs_count: branch.normal_chairs_count,
+          vip_chairs_count: branch.vip_chairs_count,
+          vip_chair_label: branch.vip_chair_label,
+          vip_chair_surcharge: branch.vip_chair_surcharge,
+          total_chairs: (branch.normal_chairs_count || 5) + (branch.vip_chairs_count || 0),
+          logo_url: branch.logo_url,
+          logo_blend_white: branch.logo_blend_white,
+          services_json: currentServices,
+          inventory_json: currentInventory,
+          staff_json: currentStaff,
+        },
+      });
+
+      if (syncRes.ok) {
+        setBranchSyncMsg('Saved & Synced Across All Devices ✓');
+      } else {
+        setBranchSyncMsg(syncRes.message || 'Saved to Local Vault (Cloud sync failed)');
+      }
+      await loadSalons();
+      await loadCustomizationForSalon(branch.id);
+    } catch (err) {
+      setBranchSyncMsg(`Sync Error: ${(err as Error)?.message || 'Failed to sync'}`);
+    } finally {
+      setIsSyncingBranch(false);
+      setTimeout(() => setBranchSyncMsg(''), 6000);
+    }
   };
 
   const buildCrossDeviceQuery = (s: Salon) => {
@@ -1679,6 +1724,18 @@ function SuperAdminContent() {
                               <span>{copiedVaultId === `owner-${branch.id}` ? 'Copied!' : 'Manager Link'}</span>
                             </button>
 
+                            {customizingSalonId === branch.id && (
+                              <button
+                                type="button"
+                                onClick={() => handleSaveAndSyncCustomizer(branch)}
+                                disabled={isSyncingBranch}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold shadow-sm flex items-center gap-1.5 transition-all"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{isSyncingBranch ? 'Saving...' : 'Save & Sync Changes'}</span>
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => {
@@ -1689,7 +1746,11 @@ function SuperAdminContent() {
                                   loadCustomizationForSalon(branch.id);
                                 }
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-semibold"
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                customizingSalonId === branch.id
+                                  ? 'bg-slate-800 text-white border-slate-900 hover:bg-slate-700'
+                                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200'
+                              }`}
                             >
                               {customizingSalonId === branch.id ? 'Close Customizer' : 'Customize Menu & Stock'}
                             </button>
@@ -1757,17 +1818,63 @@ function SuperAdminContent() {
                     const targetBranch = branches.find((b) => b.id === customizingSalonId)!;
                     return (
                       <div className="pt-4 border-t border-slate-200 space-y-5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-indigo-700">
-                            Customizing {targetBranch.branch_label || targetBranch.name}
-                          </span>
-                          {branchSyncMsg && (
-                            <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              {branchSyncMsg}
-                            </span>
-                          )}
+                        {/* Customizer Top Header Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-100/90 border border-slate-200">
+                          <div className="space-y-0.5">
+                            <div className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+                              <span>Customizing {targetBranch.branch_label || targetBranch.name}</span>
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-mono font-bold">
+                                {targetBranch.city}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500">
+                              Directly update Brand Logo, Chairs, Live Menu, and Stock for this branch.
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {branchSyncMsg && (
+                              <span
+                                className={`text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border shadow-sm ${
+                                  branchSyncMsg.includes('✓') || branchSyncMsg.includes('Saved')
+                                    ? 'text-emerald-800 bg-emerald-50 border-emerald-300'
+                                    : branchSyncMsg.includes('Saving')
+                                    ? 'text-amber-800 bg-amber-50 border-amber-300'
+                                    : 'text-rose-800 bg-rose-50 border-rose-300'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    branchSyncMsg.includes('✓') || branchSyncMsg.includes('Saved')
+                                      ? 'bg-emerald-500'
+                                      : branchSyncMsg.includes('Saving')
+                                      ? 'bg-amber-500 animate-pulse'
+                                      : 'bg-rose-500'
+                                  }`}
+                                />
+                                {branchSyncMsg}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAndSyncCustomizer(targetBranch)}
+                              disabled={isSyncingBranch}
+                              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isSyncingBranch ? 'Saving to Cloud...' : 'Save & Sync Changes'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCustomizingSalonId(null)}
+                              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300 transition-colors"
+                            >
+                              Close
+                            </button>
+                          </div>
                         </div>
+
+                        {/* 1. Salon Brand Logo */}
                         <LogoUploader
                           logoUrl={targetBranch.logo_url}
                           salonName={targetBranch.name}
@@ -1789,6 +1896,98 @@ function SuperAdminContent() {
                           }}
                         />
 
+                        {/* 2. Branch Chair Configuration (Normal + VIP Chairs) */}
+                        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                              <span>Branch Chairs &amp; Floor Setup</span>
+                            </div>
+                            <span className="text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
+                              Total: {(targetBranch.normal_chairs_count ?? 5) + (targetBranch.vip_chairs_count ?? 0)} Chairs
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Normal Styling Chairs
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={30}
+                                value={targetBranch.normal_chairs_count ?? targetBranch.total_chairs ?? 5}
+                                onChange={async (e) => {
+                                  const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                                  const vc = targetBranch.vip_chairs_count ?? 0;
+                                  await updateSalonConfig(targetBranch.id, {
+                                    normal_chairs_count: val,
+                                    total_chairs: val + vc,
+                                  });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-amber-800 mb-1">
+                                VIP Chairs / Suites
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={10}
+                                value={targetBranch.vip_chairs_count ?? 0}
+                                onChange={async (e) => {
+                                  const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                  const nc = targetBranch.normal_chairs_count ?? 5;
+                                  await updateSalonConfig(targetBranch.id, {
+                                    vip_chairs_count: val,
+                                    total_chairs: nc + val,
+                                  });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                VIP Chair Label
+                              </label>
+                              <input
+                                type="text"
+                                value={targetBranch.vip_chair_label || 'VIP Chair'}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, { vip_chair_label: e.target.value });
+                                  await loadSalons();
+                                }}
+                                placeholder="VIP Chair"
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                VIP Surcharge (₹)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={targetBranch.vip_chair_surcharge ?? 200}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, {
+                                    vip_chair_surcharge: parseInt(e.target.value, 10) || 0,
+                                  });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 3. Service Menu Manager */}
                         <ServiceManagerPanel
                           salon={targetBranch}
                           services={customServices}
@@ -1796,11 +1995,49 @@ function SuperAdminContent() {
                           onRefresh={() => loadCustomizationForSalon(targetBranch.id)}
                         />
 
+                        {/* 4. Inventory / Retail Stock Manager */}
                         <StockTab
                           salon={targetBranch}
                           inventory={customInventory}
                           onRefresh={() => loadCustomizationForSalon(targetBranch.id)}
                         />
+
+                        {/* 5. Sticky Bottom Action Bar */}
+                        <div className="sticky bottom-3 z-30 p-3 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-white">
+                          <div className="flex items-center gap-2 text-xs">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                            <div>
+                              <span className="font-bold">Sync Branch Updates:</span>{' '}
+                              <span className="text-slate-300">
+                                Logo, {(targetBranch.normal_chairs_count ?? 5) + (targetBranch.vip_chairs_count ?? 0)} Chairs, {customServices.length} Services, {customInventory.length} Stock items
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+                            {branchSyncMsg && (
+                              <span
+                                className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
+                                  branchSyncMsg.includes('✓') || branchSyncMsg.includes('Saved')
+                                    ? 'text-emerald-300 bg-emerald-950/80 border border-emerald-600'
+                                    : branchSyncMsg.includes('Saving')
+                                    ? 'text-amber-300 bg-amber-950/80 border border-amber-600 animate-pulse'
+                                    : 'text-rose-300 bg-rose-950/80 border border-rose-600'
+                                }`}
+                              >
+                                {branchSyncMsg}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAndSyncCustomizer(targetBranch)}
+                              disabled={isSyncingBranch}
+                              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>{isSyncingBranch ? 'Saving to Cloud...' : 'Save & Sync Changes'}</span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     );
                   })()}

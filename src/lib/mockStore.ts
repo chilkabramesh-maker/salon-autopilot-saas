@@ -403,8 +403,35 @@ class MockStore {
     } else {
       this.state.salons.unshift(norm);
     }
+    if (norm.services_json && Array.isArray(norm.services_json) && norm.services_json.length > 0) {
+      this.setServices(norm.id, norm.services_json);
+    }
+    if (norm.inventory_json && Array.isArray(norm.inventory_json) && norm.inventory_json.length > 0) {
+      this.setInventory(norm.id, norm.inventory_json);
+    }
+    if (norm.staff_json && Array.isArray(norm.staff_json) && norm.staff_json.length > 0) {
+      this.setStaff(norm.id, norm.staff_json);
+    }
     this.saveToLocalStorage();
     return norm;
+  }
+
+  public setServices(salonId: string, services: Service[]): void {
+    const others = this.state.services.filter((s) => s.salon_id !== salonId);
+    this.state.services = [...others, ...services.map((srv) => ({ ...srv, salon_id: salonId }))];
+    this.saveToLocalStorage();
+  }
+
+  public setInventory(salonId: string, inventory: ProductInventory[]): void {
+    const others = this.state.inventory.filter((i) => i.salon_id !== salonId);
+    this.state.inventory = [...others, ...inventory.map((inv) => ({ ...inv, salon_id: salonId }))];
+    this.saveToLocalStorage();
+  }
+
+  public setStaff(salonId: string, staff: Staff[]): void {
+    const others = this.state.staff.filter((st) => st.salon_id !== salonId);
+    this.state.staff = [...others, ...staff.map((st) => ({ ...st, salon_id: salonId }))];
+    this.saveToLocalStorage();
   }
 
   public deleteBrandOrSalon(brandIdOrSalonId: string): {
@@ -733,7 +760,11 @@ class MockStore {
       existing.address = preset.address;
       existing.whatsapp_number = fullWa;
       existing.phone = `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`;
-      existing.total_chairs = input.total_chairs;
+      existing.normal_chairs_count = normalChairs;
+      existing.vip_chairs_count = vipChairs;
+      existing.total_chairs = normalChairs + vipChairs;
+      existing.vip_chair_label = input.vip_chair_label || 'VIP Chair';
+      existing.vip_chair_surcharge = input.vip_chair_surcharge ?? 200;
       existing.primary_color = input.primary_color;
       if (input.logo_url !== undefined && input.logo_url !== '') {
         existing.logo_url = input.logo_url;
@@ -798,6 +829,12 @@ class MockStore {
 
     this.state.salons.unshift(newSalon);
 
+    // Purge any stale child data for this slug or salonId before re-populating
+    this.state.services = this.state.services.filter((s) => s.salon_id !== salonId && !s.id.startsWith(`srv-${slug}-`));
+    this.state.staff = this.state.staff.filter((s) => s.salon_id !== salonId && !s.id.startsWith(`staff-${slug}-`));
+    this.state.inventory = this.state.inventory.filter((i) => i.salon_id !== salonId && !i.id.startsWith(`inv-${slug}-`));
+    this.state.bookings = this.state.bookings.filter((b) => b.salon_id !== salonId);
+
     // Populate regional TS/AP services for this salon
     const newServices: Service[] = preset.services.map((srv, idx) => ({
       ...srv,
@@ -805,6 +842,7 @@ class MockStore {
       salon_id: salonId,
     }));
     this.state.services.push(...newServices);
+    newSalon.services_json = newServices;
 
     // Clone staff for this salon
     const newStaff: Staff[] = SEED_STAFF.slice(0, Math.max(3, input.total_chairs)).map((st, idx) => ({
@@ -814,6 +852,7 @@ class MockStore {
       chair_number: idx + 1,
     }));
     this.state.staff.push(...newStaff);
+    newSalon.staff_json = newStaff;
 
     // Clone inventory for this salon
     const newInv: ProductInventory[] = SEED_INVENTORY.map((inv, idx) => ({
@@ -822,6 +861,7 @@ class MockStore {
       salon_id: salonId,
     }));
     this.state.inventory.push(...newInv);
+    newSalon.inventory_json = newInv;
 
     // Clone reels
     const newReels: InstagramReel[] = SEED_REELS.map((r, idx) => ({

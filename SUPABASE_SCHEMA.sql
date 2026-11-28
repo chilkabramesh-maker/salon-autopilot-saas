@@ -65,6 +65,9 @@ create table if not exists public.salons (
   privacy_mask_phones boolean default false,
   half_day_cutoff text default '14:00',
   agency_attribution text default 'Autopilot System by Bravik Labs',
+  services_json jsonb,
+  inventory_json jsonb,
+  staff_json jsonb,
   feature_flags jsonb default '{
     "enable_chairs": true,
     "enable_staff_tiers": true,
@@ -218,3 +221,29 @@ create policy "Tenant access inventory" on public.inventory for all using (true)
 create policy "Tenant access customers" on public.customers for all using (true);
 create policy "Tenant access appointments" on public.appointments for all using (true);
 create policy "Tenant access coupons" on public.coupons for all using (true);
+
+-- ============================================================================
+-- Safe Migration Queries for Existing Remote Databases (Run in Supabase SQL Editor)
+-- ============================================================================
+alter table public.salons add column if not exists logo_url text;
+alter table public.salons add column if not exists logo_blend_white boolean default true;
+alter table public.salons add column if not exists brand_id text;
+alter table public.salons add column if not exists parent_slug text;
+alter table public.salons add column if not exists branch_number integer default 1;
+alter table public.salons add column if not exists branch_label text;
+alter table public.salons add column if not exists branch_pin text default '1234';
+alter table public.salons add column if not exists owner_master_pin text default '9999';
+alter table public.salons add column if not exists normal_chairs_count integer default 5;
+alter table public.salons add column if not exists vip_chairs_count integer default 1;
+alter table public.salons add column if not exists vip_chair_label text default 'VIP Chair';
+alter table public.salons add column if not exists vip_chair_surcharge integer default 200;
+alter table public.salons add column if not exists services_json jsonb;
+alter table public.salons add column if not exists inventory_json jsonb;
+alter table public.salons add column if not exists staff_json jsonb;
+alter table public.salons add column if not exists country_code text default 'IN';
+alter table public.salons add column if not exists currency_code text default 'INR';
+alter table public.salons add column if not exists currency_symbol text default '₹';
+alter table public.salons add column if not exists calling_code text default '91';
+alter table public.salons add column if not exists timezone text default 'Asia/Kolkata';
+alter table public.salons add column if not exists tax_label text default 'Includes GST';
+alter table public.salons add column if not exists min_loyalty_bill_inr integer default 300;
