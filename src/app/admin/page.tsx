@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { mockStore } from '@/lib/mockStore';
+import { getSalonDataStrict } from '@/lib/storage';
 import { normalizeSalon } from '@/lib/normalize';
 import AdminClient from './AdminClient';
 
@@ -30,7 +30,14 @@ export async function generateMetadata({ searchParams }: AdminPageProps): Promis
   const fallbackParams = searchParams?.name
     ? { name: searchParams.name, city: searchParams.city }
     : undefined;
-  const resolved = normalizeSalon(mockStore.getSalonBySlug(salonSlug, fallbackParams));
+  const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
+  if (strictRes.inactive || !strictRes.salon) {
+    return {
+      title: 'Salon Portal Inactive | Bravik Labs',
+      description: 'This salon portal is inactive or has been removed.',
+    };
+  }
+  const resolved = normalizeSalon(strictRes.salon);
   const displayName = searchParams?.name || resolved.name;
 
   const title = `${displayName} — Owner Command Portal | Bravik Labs`;

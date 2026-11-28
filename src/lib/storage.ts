@@ -38,12 +38,42 @@ export async function getSalonData(
         .select('*')
         .or(`slug.eq.${slugOrId},id.eq.${slugOrId}`)
         .maybeSingle();
-      if (!error && data) return normalizeSalon(data as Salon);
+      if (!error && data) {
+        return mockStore.upsertLocalSalon(data as Salon);
+      }
     } catch {
       // fallback to local mockStore
     }
   }
   return mockStore.getSalonBySlug(slugOrId, fallbackParams);
+}
+
+export async function getSalonDataStrict(
+  slugOrId?: string,
+  fallbackParams?: PitchQueryParams
+): Promise<{ salon: Salon | null; inactive: boolean }> {
+  const norm = slugOrId?.toLowerCase();
+  if (norm && mockStore.getDeletedSlugs().includes(norm)) {
+    return { salon: null, inactive: true };
+  }
+  if (isSupabaseConfigured && supabase && slugOrId) {
+    try {
+      const { data, error } = await supabase
+        .from('salons')
+        .select('*')
+        .or(`slug.eq.${slugOrId},id.eq.${slugOrId}`)
+        .maybeSingle();
+      if (!error && data) {
+        return { salon: mockStore.upsertLocalSalon(data as Salon), inactive: false };
+      }
+    } catch {
+      // fallback to local mockStore
+    }
+  }
+  if (slugOrId && mockStore.isSalonDeletedOrMissing(slugOrId, Boolean(fallbackParams?.name))) {
+    return { salon: null, inactive: true };
+  }
+  return { salon: mockStore.getSalonBySlug(slugOrId, fallbackParams), inactive: false };
 }
 
 export interface CloudSyncStatus {
@@ -60,19 +90,22 @@ export function getCloudSyncStatus(): CloudSyncStatus {
 }
 
 export async function getAllSalons(): Promise<Salon[]> {
-  const localSalons = mockStore.getSalons();
+  const deletedSlugs = mockStore.getDeletedSlugs();
+  const localSalons = mockStore.getSalons().filter((s) => !deletedSlugs.includes(s.slug.toLowerCase()));
   if (isSupabaseConfigured && supabase) {
     try {
       const { data, error } = await supabase
         .from('salons')
         .select('*')
         .order('created_at', { ascending: false });
-      if (!error && data && data.length > 0) {
+      if (!error && data) {
         const mergedMap = new Map<string, Salon>();
         localSalons.forEach((s) => mergedMap.set(s.slug, normalizeSalon(s)));
         (data as Salon[]).forEach((s) => {
           const norm = normalizeSalon(s);
-          mergedMap.set(norm.slug, norm);
+          if (!deletedSlugs.includes(norm.slug.toLowerCase())) {
+            mergedMap.set(norm.slug, norm);
+          }
         });
         return Array.from(mergedMap.values());
       }
@@ -171,12 +204,61 @@ export async function updateSalonConfig(salonId: string, updates: Partial<Salon>
   const updated = mockStore.updateSalonConfig(salonId, updates);
   if (isSupabaseConfigured && supabase) {
     try {
-      await supabase.from('salons').update(updates).eq('id', salonId);
+      const { error } = await supabase.from('salons').upsert([updated], { onConflict: 'slug' });
+      lastCloudSyncStatus = error
+        ? { ok: false, message: `Cloud sync failed (${error.message}) — Saved locally` }
+        : { ok: true, message: 'Saved to Cloud & Vault' };
+    } catch {
+      lastCloudSyncStatus = { ok: false, message: 'Cloud unreachable — Saved to Local Vault' };
+    }
+  }
+  return updated;
+}
+
+export async function deleteSalonBrand(brandIdOrSalonId: string): Promise<{
+  deletedIds: string[];
+  deletedSlugs: string[];
+  brandName: string;
+}> {
+  const res = mockStore.deleteBrandOrSalon(brandIdOrSalonId);
+  if (res.deletedIds.length > 0 && isSupabaseConfigured && supabase) {
+    try {
+      await Promise.all([
+        supabase.from('appointments').delete().in('salon_id', res.deletedIds),
+        supabase.from('services').delete().in('salon_id', res.deletedIds),
+        supabase.from('staff').delete().in('salon_id', res.deletedIds),
+        supabase.from('inventory').delete().in('salon_id', res.deletedIds),
+        supabase.from('customers').delete().in('salon_id', res.deletedIds),
+      ]);
+      await supabase.from('salons').delete().in('id', res.deletedIds);
     } catch {
       // fallback
     }
   }
-  return updated;
+  return res;
+}
+
+export async function deleteSalonBranch(branchId: string): Promise<{
+  deletedId: string;
+  deletedSlug: string;
+  branchLabel: string;
+}> {
+  const res = mockStore.deleteBranch(branchId);
+  if (res.deletedId && isSupabaseConfigured && supabase) {
+    try {
+      await Promise.all([
+        supabase.from('appointments').delete().eq('salon_id', res.deletedId),
+        supabase.from('services').delete().eq('salon_id', res.deletedId),
+        supabase.from('staff').delete().eq('salon_id', res.deletedId),
+        supabase.from('inventory').delete().eq('salon_id', res.deletedId),
+        supabase.from('customers').delete().eq('salon_id', res.deletedId),
+      ]);
+      await supabase.from('salons').delete().eq('id', res.deletedId);
+    } catch {
+      // fallback
+    }
+  }
+  return res;
 }
 
 export async function renewSalonSubscription(salonId: string, billingCycle?: PlanBilling): Promise<Salon> {

@@ -33,8 +33,8 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const maxHeight = 220;
-        const maxWidth = 480;
+        const maxHeight = 240;
+        const maxWidth = 240;
         let width = img.width;
         let height = img.height;
 
@@ -56,8 +56,11 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const outputMime = file.type === 'image/png' ? 'image/png' : 'image/webp';
-        resolve(canvas.toDataURL(outputMime, 0.9));
+        let dataUrl = canvas.toDataURL('image/webp', 0.85);
+        if (dataUrl.length > 48000) {
+          dataUrl = canvas.toDataURL('image/webp', 0.7);
+        }
+        resolve(dataUrl);
       };
       img.onerror = reject;
       img.src = String(e.target?.result || '');

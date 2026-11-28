@@ -1,8 +1,10 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { SalonApp } from '@/components/SalonApp';
+import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { mockStore } from '@/lib/mockStore';
+import { getSalonDataStrict } from '@/lib/storage';
 import { normalizeSalon } from '@/lib/normalize';
 
 interface PageProps {
@@ -39,7 +41,14 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
         city: searchParams.city,
       }
     : undefined;
-  const resolved = normalizeSalon(mockStore.getSalonBySlug(salonSlug, fallbackParams));
+  const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
+  if (strictRes.inactive || !strictRes.salon) {
+    return {
+      title: 'Salon Portal Inactive | Bravik Labs',
+      description: 'This salon portal is inactive or has been removed.',
+    };
+  }
+  const resolved = normalizeSalon(strictRes.salon);
   const displayName = searchParams?.name || resolved.name;
   const displayCity = searchParams?.city || resolved.city;
 
@@ -56,7 +65,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   };
 }
 
-export default function Home({ searchParams }: PageProps) {
+export default async function Home({ searchParams }: PageProps) {
   const salonSlug = searchParams?.salon?.toLowerCase() || 'aura';
   const chairNumber = searchParams?.chair ? parseInt(searchParams.chair as string, 10) : undefined;
   const mode = (searchParams as Record<string, string | undefined>)?.mode?.toLowerCase();
@@ -71,7 +80,12 @@ export default function Home({ searchParams }: PageProps) {
       }
     : undefined;
 
-  const salon = normalizeSalon(mockStore.getSalonBySlug(salonSlug, fallbackParams));
+  const { salon: strictSalon, inactive } = await getSalonDataStrict(salonSlug, fallbackParams);
+  if (inactive || !strictSalon) {
+    return <SalonInactiveScreen slug={salonSlug} />;
+  }
+
+  const salon = normalizeSalon(strictSalon);
   const staff = mockStore.getStaff(salon.id);
   const services = mockStore.getServices(salon.id);
   const reels = mockStore.getReels(salon.id);

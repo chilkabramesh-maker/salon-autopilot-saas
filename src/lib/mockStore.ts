@@ -42,6 +42,7 @@ interface StoreState {
   logs: AutopilotLog[];
   superAdminConfig: SuperAdminConfig;
   superAdminLogs: AutopilotLog[];
+  deleted_salon_slugs: string[];
 }
 
 function getDefaultState(): StoreState {
@@ -67,6 +68,7 @@ function getDefaultState(): StoreState {
         type: 'security',
       },
     ],
+    deleted_salon_slugs: [],
   };
 }
 
@@ -86,13 +88,20 @@ class MockStore {
       if (data) {
         const parsed = JSON.parse(data);
         const def = getDefaultState();
-        if (parsed && Array.isArray(parsed.salons) && parsed.salons.length > 0) {
-          // Merge seed salons + localStorage salons by unique slug (localStorage wins)
+        if (parsed && Array.isArray(parsed.salons)) {
+          const deletedSlugs = safeArray<string>(parsed.deleted_salon_slugs);
+          // Merge seed salons + localStorage salons by unique slug (excluding permanently deleted slugs)
           const mergedMap = new Map<string, Salon>();
-          def.salons.forEach((s) => mergedMap.set(s.slug, normalizeSalon(s)));
+          def.salons.forEach((s) => {
+            if (!deletedSlugs.includes(s.slug)) {
+              mergedMap.set(s.slug, normalizeSalon(s));
+            }
+          });
           parsed.salons.forEach((s: Partial<Salon>) => {
             const norm = normalizeSalon(s);
-            mergedMap.set(norm.slug, norm);
+            if (!deletedSlugs.includes(norm.slug)) {
+              mergedMap.set(norm.slug, norm);
+            }
           });
 
           this.state = {
@@ -113,6 +122,7 @@ class MockStore {
             superAdminLogs: safeArray<AutopilotLog>(parsed.superAdminLogs).length > 0
               ? safeArray<AutopilotLog>(parsed.superAdminLogs)
               : def.superAdminLogs,
+            deleted_salon_slugs: deletedSlugs,
           };
           return;
         }
@@ -301,6 +311,100 @@ class MockStore {
     }
 
     return this.state.salons[0];
+  }
+
+  public getDeletedSlugs(): string[] {
+    return this.state.deleted_salon_slugs || [];
+  }
+
+  public isSalonDeletedOrMissing(slugOrId?: string, hasFallbackParams = false): boolean {
+    if (!slugOrId) return false;
+    const norm = slugOrId.toLowerCase();
+    if ((this.state.deleted_salon_slugs || []).includes(norm)) return true;
+    const found = this.state.salons.find(
+      (s) => s.slug.toLowerCase() === norm || s.id.toLowerCase() === norm
+    );
+    if (found) return false;
+    if (norm === 'hyderabad-luxe' || norm === 'vizag-studio' || hasFallbackParams) return false;
+    return true;
+  }
+
+  public upsertLocalSalon(salon: Salon): Salon {
+    const norm = normalizeSalon(salon);
+    const idx = this.state.salons.findIndex((s) => s.id === norm.id || s.slug === norm.slug);
+    if (idx >= 0) {
+      this.state.salons[idx] = norm;
+    } else {
+      this.state.salons.unshift(norm);
+    }
+    this.saveToLocalStorage();
+    return norm;
+  }
+
+  public deleteBrandOrSalon(brandIdOrSalonId: string): {
+    deletedIds: string[];
+    deletedSlugs: string[];
+    brandName: string;
+  } {
+    const targetBranches = this.state.salons.filter(
+      (s) => (s.brand_id || s.id) === brandIdOrSalonId || s.id === brandIdOrSalonId
+    );
+    const deletedIds = targetBranches.map((s) => s.id);
+    const deletedSlugs = targetBranches.map((s) => s.slug.toLowerCase());
+    const brandName = targetBranches[0]?.name || 'Salon';
+
+    if (deletedIds.length === 0) {
+      return { deletedIds: [], deletedSlugs: [], brandName };
+    }
+
+    this.state.salons = this.state.salons.filter((s) => !deletedIds.includes(s.id));
+    this.state.staff = this.state.staff.filter((s) => !deletedIds.includes(s.salon_id));
+    this.state.services = this.state.services.filter((s) => !deletedIds.includes(s.salon_id));
+    this.state.bookings = this.state.bookings.filter((b) => !deletedIds.includes(b.salon_id));
+    this.state.loyalty = this.state.loyalty.filter((l) => !deletedIds.includes(l.salon_id));
+    this.state.inventory = this.state.inventory.filter((i) => !deletedIds.includes(i.salon_id));
+    this.state.reels = this.state.reels.filter((r) => !deletedIds.includes(r.salon_id));
+    this.state.logs = this.state.logs.filter((lg) => !deletedIds.includes(lg.salon_id));
+
+    const prevDeleted = new Set(this.state.deleted_salon_slugs || []);
+    deletedSlugs.forEach((sl) => prevDeleted.add(sl));
+    this.state.deleted_salon_slugs = Array.from(prevDeleted);
+
+    this.addSuperAdminLog(
+      `Permanently deleted ${brandName} (${deletedIds.length} branch${deletedIds.length === 1 ? '' : 'es'})`,
+      'security'
+    );
+    this.saveToLocalStorage();
+    return { deletedIds, deletedSlugs, brandName };
+  }
+
+  public deleteBranch(branchId: string): {
+    deletedId: string;
+    deletedSlug: string;
+    branchLabel: string;
+  } {
+    const branch = this.state.salons.find((s) => s.id === branchId);
+    if (!branch) return { deletedId: '', deletedSlug: '', branchLabel: '' };
+    const deletedId = branch.id;
+    const deletedSlug = branch.slug.toLowerCase();
+    const branchLabel = branch.branch_label || branch.name;
+
+    this.state.salons = this.state.salons.filter((s) => s.id !== deletedId);
+    this.state.staff = this.state.staff.filter((s) => s.salon_id !== deletedId);
+    this.state.services = this.state.services.filter((s) => s.salon_id !== deletedId);
+    this.state.bookings = this.state.bookings.filter((b) => b.salon_id !== deletedId);
+    this.state.loyalty = this.state.loyalty.filter((l) => l.salon_id !== deletedId);
+    this.state.inventory = this.state.inventory.filter((i) => i.salon_id !== deletedId);
+    this.state.reels = this.state.reels.filter((r) => r.salon_id !== deletedId);
+    this.state.logs = this.state.logs.filter((lg) => lg.salon_id !== deletedId);
+
+    const prevDeleted = new Set(this.state.deleted_salon_slugs || []);
+    prevDeleted.add(deletedSlug);
+    this.state.deleted_salon_slugs = Array.from(prevDeleted);
+
+    this.addSuperAdminLog(`Deleted branch ${branchLabel}`, 'security');
+    this.saveToLocalStorage();
+    return { deletedId, deletedSlug, branchLabel };
   }
 
   public updateSalonFeatureFlags(salonId: string, flags: Partial<SalonFeatureFlags>): Salon {
@@ -558,7 +662,7 @@ class MockStore {
       whatsapp_number: fullWa,
       primary_color: input.primary_color || preset.defaultColor,
       secondary_color: '#d97706',
-      logo_url: input.logo_url !== undefined ? input.logo_url : SEED_SALONS[0].logo_url,
+      logo_url: input.logo_url || '',
       hero_banner_url: SEED_SALONS[0].hero_banner_url,
       google_rating: 4.9,
       google_reviews_count: 320,

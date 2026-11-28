@@ -13,7 +13,7 @@ import {
   AutopilotLog 
 } from '@/types';
 import { 
-  getSalonData, 
+  getSalonDataStrict, 
   getSalonStaff, 
   getSalonServices,
   getSalonBookings, 
@@ -21,10 +21,10 @@ import {
   getAutopilotLogs, 
   getAllLoyalty,
   getBranchesForBrand,
-  createNewBooking,
   updateSalonConfig,
   resetSalonOwnerPin
 } from '@/lib/storage';
+import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import { SEED_SALONS } from '@/lib/seedData';
 import { normalizeSalon, safeArray } from '@/lib/normalize';
 import { formatINR, formatCurrency, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
@@ -89,6 +89,8 @@ function AdminDashboardContent() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [salon, setSalon] = useState<Salon>(() => normalizeSalon(SEED_SALONS[0]));
+  const [isLoadingSalon, setIsLoadingSalon] = useState(true);
+  const [salonInactive, setSalonInactive] = useState(false);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -117,7 +119,14 @@ function AdminDashboardContent() {
           wa: searchParams.get('wa') || undefined,
         }
       : undefined;
-    const s = normalizeSalon(await getSalonData(salonSlug, fallbackParams));
+    const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
+    if (strictRes.inactive || !strictRes.salon) {
+      setSalonInactive(true);
+      setIsLoadingSalon(false);
+      return;
+    }
+    setSalonInactive(false);
+    const s = normalizeSalon(strictRes.salon);
     const branches = await getBranchesForBrand(s.brand_id || s.id);
     setBrandBranches(branches);
     const activeScope = overrideScope !== undefined ? overrideScope : (branchScope || s.id);
@@ -143,6 +152,7 @@ function AdminDashboardContent() {
       setInventory(results.flatMap((r) => safeArray<ProductInventory>(r[3])));
       setLogs(results.flatMap((r) => safeArray<AutopilotLog>(r[4])));
       setLoyalty(safeArray(loy));
+      setIsLoadingSalon(false);
       return;
     }
 
@@ -163,6 +173,7 @@ function AdminDashboardContent() {
     setInventory(safeArray(inv));
     setLogs(safeArray(lg));
     setLoyalty(safeArray(loy));
+    setIsLoadingSalon(false);
   };
 
   useEffect(() => {
@@ -256,6 +267,27 @@ function AdminDashboardContent() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [unlocked, showQuickWalkIn, showShortcuts]);
+
+  if (isLoadingSalon) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 space-y-4 animate-pulse">
+          <div className="h-12 w-32 mx-auto rounded-xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-6 w-48 mx-auto rounded-lg bg-slate-200 dark:bg-slate-800" />
+          <div className="grid grid-cols-4 gap-3 pt-2">
+            <div className="h-14 rounded-xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-14 rounded-xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-14 rounded-xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-14 rounded-xl bg-slate-200 dark:bg-slate-800" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (salonInactive) {
+    return <SalonInactiveScreen slug={salonSlug} />;
+  }
 
   if (!unlocked) {
     return (

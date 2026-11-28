@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { Salon, Staff, Service, Booking, InstagramReel, SalonFeatureFlags } from '@/types';
 import { 
-  getSalonData, 
+  getSalonData,
+  getSalonDataStrict, 
   getAllSalons, 
   getSalonStaff, 
   getSalonServices, 
@@ -11,6 +12,7 @@ import {
   getInstagramReels, 
   updateFeatureFlags 
 } from '@/lib/storage';
+import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import { WhiteLabelHeader } from '@/components/WhiteLabelHeader';
 import { HeroSection } from '@/components/HeroSection';
 import { ServiceMenu } from '@/components/ServiceMenu';
@@ -57,6 +59,9 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   initialMode,
 }) => {
   const [salon, setSalon] = useState<Salon>(initialSalon);
+  const [isHydratingSalon, setIsHydratingSalon] = useState(false);
+  const [salonInactive, setSalonInactive] = useState(false);
+  const [inactiveSlug, setInactiveSlug] = useState('');
   const [allSalons, setAllSalons] = useState<Salon[]>([initialSalon]);
   const [staff, setStaff] = useState<Staff[]>(initialStaff);
   const [services, setServices] = useState<Service[]>(initialServices);
@@ -76,6 +81,9 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const activeSlug = params.get('salon') || initialSalon.slug;
+    if (activeSlug.toLowerCase() !== initialSalon.slug.toLowerCase()) {
+      setIsHydratingSalon(true);
+    }
     const pitchName = params.get('name');
     const pitchCity = params.get('city');
     const fallbackParams = pitchName || pitchCity
@@ -89,9 +97,16 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       : undefined;
 
     Promise.all([
-      getSalonData(activeSlug, fallbackParams),
+      getSalonDataStrict(activeSlug, fallbackParams),
       getAllSalons(),
-    ]).then(async ([current, list]) => {
+    ]).then(async ([strictRes, list]) => {
+      if (strictRes.inactive || !strictRes.salon) {
+        setInactiveSlug(activeSlug);
+        setSalonInactive(true);
+        setIsHydratingSalon(false);
+        return;
+      }
+      const current = strictRes.salon;
       setSalon(current);
       if (list && list.length > 0) setAllSalons(list);
       const [st, srv, bk, rl] = await Promise.all([
@@ -104,6 +119,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       setServices(srv);
       setBookings(bk);
       setReels(rl);
+      setIsHydratingSalon(false);
     });
   }, [initialSalon.slug]);
 
@@ -196,6 +212,22 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     .sort((a, b) => (a.branch_number || 1) - (b.branch_number || 1));
 
   const subStatus = mounted ? getSubscriptionStatus(salon) : null;
+
+  if (salonInactive) {
+    return <SalonInactiveScreen slug={inactiveSlug} />;
+  }
+
+  if (isHydratingSalon) {
+    return (
+      <div className="min-h-screen bg-stone-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md space-y-4 animate-pulse">
+          <div className="h-12 w-48 mx-auto rounded-xl bg-stone-200 dark:bg-slate-800" />
+          <div className="h-40 w-full rounded-2xl bg-stone-200 dark:bg-slate-800" />
+          <div className="h-24 w-full rounded-2xl bg-stone-200 dark:bg-slate-800" />
+        </div>
+      </div>
+    );
+  }
 
   // Auto-Pause Public Website after 5-Day Grace Buffer expires
   if (subStatus?.status === 'expired') {
