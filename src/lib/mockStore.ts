@@ -290,6 +290,7 @@ class MockStore {
       chairs?: number;
       color?: string;
       wa?: string;
+      logo?: string;
     }
   ): Salon {
     if (!slug) return normalizeSalon(this.state.salons[0]);
@@ -297,7 +298,13 @@ class MockStore {
     const found = this.state.salons.find(
       (s) => s.slug === normalized || s.id === normalized || (normalized === 'demo' && s.slug === 'aura')
     );
-    if (found) return normalizeSalon(found);
+    if (found) {
+      if (fallbackParams?.logo && (!found.logo_url || found.logo_url === '')) {
+        found.logo_url = fallbackParams.logo;
+        this.saveToLocalStorage();
+      }
+      return normalizeSalon(found);
+    }
 
     if (normalized === 'hyderabad-luxe') {
       return this.createCustomSalon({
@@ -306,7 +313,7 @@ class MockStore {
         whatsapp_number: fallbackParams?.wa || '9876543210',
         total_chairs: fallbackParams?.chairs || 6,
         primary_color: fallbackParams?.color || '#9333ea',
-        logo_url: fallbackParams?.name ? undefined : '',
+        logo_url: fallbackParams?.logo || (fallbackParams?.name ? undefined : ''),
         forcedSlug: 'hyderabad-luxe',
       });
     }
@@ -318,7 +325,7 @@ class MockStore {
         whatsapp_number: fallbackParams?.wa || '9876543210',
         total_chairs: fallbackParams?.chairs || 5,
         primary_color: fallbackParams?.color || '#0284c7',
-        logo_url: fallbackParams?.name ? undefined : '',
+        logo_url: fallbackParams?.logo || (fallbackParams?.name ? undefined : ''),
         forcedSlug: 'vizag-studio',
       });
     }
@@ -330,6 +337,7 @@ class MockStore {
         whatsapp_number: fallbackParams.wa || '9876543210',
         total_chairs: fallbackParams.chairs || 5,
         primary_color: fallbackParams.color || '#9333ea',
+        logo_url: fallbackParams.logo || '',
         forcedSlug: normalized,
       });
     }
@@ -405,7 +413,10 @@ class MockStore {
     brandName: string;
   } {
     const targetBranches = this.state.salons.filter(
-      (s) => (s.brand_id || s.id) === brandIdOrSalonId || s.id === brandIdOrSalonId
+      (s) =>
+        (s.brand_id || s.id) === brandIdOrSalonId ||
+        s.id === brandIdOrSalonId ||
+        s.slug.toLowerCase() === brandIdOrSalonId.toLowerCase()
     );
     const deletedIds = targetBranches.map((s) => s.id);
     const deletedSlugs = targetBranches.map((s) => s.slug.toLowerCase());
@@ -478,7 +489,13 @@ class MockStore {
   }
 
   public updateSalonConfig(salonId: string, updates: Partial<Salon>): Salon {
-    const salon = this.state.salons.find((s) => s.id === salonId);
+    const salon = this.state.salons.find(
+      (s) =>
+        s.id === salonId ||
+        s.slug === salonId ||
+        s.id.toLowerCase() === salonId.toLowerCase() ||
+        s.slug.toLowerCase() === salonId.toLowerCase()
+    );
     if (salon) {
       Object.assign(salon, updates);
       this.saveToLocalStorage();
@@ -718,6 +735,9 @@ class MockStore {
       existing.phone = `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`;
       existing.total_chairs = input.total_chairs;
       existing.primary_color = input.primary_color;
+      if (input.logo_url !== undefined && input.logo_url !== '') {
+        existing.logo_url = input.logo_url;
+      }
       this.saveToLocalStorage();
       return existing;
     }

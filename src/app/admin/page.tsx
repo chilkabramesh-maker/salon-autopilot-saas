@@ -10,6 +10,10 @@ interface AdminPageProps {
     salon?: string;
     name?: string;
     city?: string;
+    logo?: string;
+    chairs?: string;
+    color?: string;
+    wa?: string;
   };
 }
 
@@ -29,7 +33,7 @@ export async function generateMetadata({ searchParams }: AdminPageProps): Promis
 
   const salonSlug = searchParams?.salon?.toLowerCase() || 'aura';
   const fallbackParams = searchParams?.name
-    ? { name: searchParams.name, city: searchParams.city }
+    ? { name: searchParams.name, city: searchParams.city, logo: searchParams.logo }
     : undefined;
   const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
   if (strictRes.inactive || !strictRes.salon) {
@@ -55,7 +59,7 @@ export async function generateMetadata({ searchParams }: AdminPageProps): Promis
 export default async function AdminPage({ searchParams }: AdminPageProps) {
   const salonSlug = searchParams?.salon?.toLowerCase() || 'aura';
   const fallbackParams = searchParams?.name
-    ? { name: searchParams.name, city: searchParams.city }
+    ? { name: searchParams.name, city: searchParams.city, logo: searchParams.logo }
     : undefined;
   const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
   if (strictRes.inactive || !strictRes.salon) {

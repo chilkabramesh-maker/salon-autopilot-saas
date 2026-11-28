@@ -25,6 +25,7 @@ export interface PitchQueryParams {
   chairs?: number;
   color?: string;
   wa?: string;
+  logo?: string;
 }
 
 export async function getSalonData(
@@ -168,6 +169,69 @@ export function importFullBackupJson(jsonText: string): { ok: boolean; count: nu
   return mockStore.importFullBackupJson(jsonText);
 }
 
+const CORE_SUPABASE_SALON_COLUMNS: (keyof Salon)[] = [
+  'id',
+  'slug',
+  'name',
+  'tagline',
+  'city',
+  'address',
+  'phone',
+  'whatsapp_number',
+  'primary_color',
+  'secondary_color',
+  'logo_url',
+  'hero_banner_url',
+  'google_rating',
+  'google_reviews_count',
+  'total_chairs',
+  'loyalty_target_visits',
+  'loyalty_reward_text',
+  'opening_time',
+  'closing_time',
+  'slot_interval_minutes',
+  'feature_flags',
+];
+
+export function toSupabaseSalonPayload(salon: Partial<Salon>, coreOnly = false): Record<string, unknown> {
+  const norm = normalizeSalon(salon as Salon);
+  if (coreOnly) {
+    const payload: Record<string, unknown> = {};
+    for (const key of CORE_SUPABASE_SALON_COLUMNS) {
+      if ((norm as unknown as Record<string, unknown>)[key] !== undefined) {
+        payload[key] = (norm as unknown as Record<string, unknown>)[key];
+      }
+    }
+    return payload;
+  }
+  return { ...norm };
+}
+
+async function syncSalonToSupabase(salon: Salon): Promise<CloudSyncStatus> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, message: 'Saved to Local Vault (Supabase keys not configured)' };
+  }
+  try {
+    const fullPayload = toSupabaseSalonPayload(salon, false);
+    const { error: fullError } = await supabase.from('salons').upsert([fullPayload], { onConflict: 'slug' });
+    if (!fullError) {
+      return { ok: true, message: 'Saved to Cloud & Vault' };
+    }
+    // Schema mismatch fallback (e.g. older Supabase table missing newer columns)
+    const corePayload = toSupabaseSalonPayload(salon, true);
+    const { error: coreError } = await supabase.from('salons').upsert([corePayload], { onConflict: 'slug' });
+    if (!coreError) {
+      return { ok: true, message: 'Saved to Cloud & Vault (Core fields synced)' };
+    }
+    return { ok: false, message: `Cloud sync failed (${coreError.message}) — Saved locally` };
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Cloud unreachable (${(err as Error)?.message || 'Network'}) — Saved to Local Vault`,
+    };
+  }
+}
+
 export async function createCustomSalon(input: {
   name: string;
   city: string;
@@ -197,8 +261,8 @@ export async function createCustomSalon(input: {
   if (created.brand_id) mockStore.clearDeletedTombstone(created.brand_id);
 
   if (isSupabaseConfigured && supabase) {
+    lastCloudSyncStatus = await syncSalonToSupabase(created);
     try {
-      const { error } = await supabase.from('salons').upsert([created], { onConflict: 'slug' });
       const services = mockStore.getServices(created.id);
       const staff = mockStore.getStaff(created.id);
       const inv = mockStore.getInventory(created.id);
@@ -207,14 +271,8 @@ export async function createCustomSalon(input: {
         supabase.from('staff').upsert(staff, { onConflict: 'id' }),
         supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
       ]);
-      lastCloudSyncStatus = error
-        ? { ok: false, message: `Local Vault Saved (Cloud error: ${error.message})` }
-        : { ok: true, message: 'Saved to Cloud & Vault' };
-    } catch (err) {
-      lastCloudSyncStatus = {
-        ok: false,
-        message: `Local Vault Saved (Cloud error: ${(err as Error)?.message || 'Network'})`,
-      };
+    } catch {
+      // Services/Staff fallback gracefully
     }
   } else {
     lastCloudSyncStatus = { ok: false, message: 'Saved to Local Vault (Supabase keys not configured)' };
@@ -225,16 +283,7 @@ export async function createCustomSalon(input: {
 
 export async function updateSalonConfig(salonId: string, updates: Partial<Salon>): Promise<Salon> {
   const updated = mockStore.updateSalonConfig(salonId, updates);
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { error } = await supabase.from('salons').upsert([updated], { onConflict: 'slug' });
-      lastCloudSyncStatus = error
-        ? { ok: false, message: `Cloud sync failed (${error.message}) — Saved locally` }
-        : { ok: true, message: 'Saved to Cloud & Vault' };
-    } catch {
-      lastCloudSyncStatus = { ok: false, message: 'Cloud unreachable — Saved to Local Vault' };
-    }
-  }
+  lastCloudSyncStatus = await syncSalonToSupabase(updated);
   return updated;
 }
 

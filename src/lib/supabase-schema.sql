@@ -125,3 +125,24 @@ create policy "Public read services" on public.services for select using (true);
 create policy "Public read & insert bookings" on public.bookings for all using (true);
 create policy "Public read & insert loyalty" on public.loyalty_records for all using (true);
 create policy "Public read instagram_reels" on public.instagram_reels for select using (true);
+
+-- Migration: Add newer columns to existing salons table safely
+alter table public.salons add column if not exists logo_url text;
+alter table public.salons add column if not exists logo_blend_white boolean default true;
+alter table public.salons add column if not exists brand_id text;
+alter table public.salons add column if not exists parent_slug text;
+alter table public.salons add column if not exists branch_number integer default 1;
+alter table public.salons add column if not exists branch_label text;
+alter table public.salons add column if not exists branch_pin text default '1234';
+alter table public.salons add column if not exists owner_master_pin text default '9999';
+alter table public.salons add column if not exists normal_chairs_count integer default 5;
+alter table public.salons add column if not exists vip_chairs_count integer default 1;
+alter table public.salons add column if not exists vip_chair_label text default 'VIP Chair';
+alter table public.salons add column if not exists vip_chair_surcharge integer default 200;
+alter table public.salons add column if not exists country_code text default 'IN';
+alter table public.salons add column if not exists currency_code text default 'INR';
+alter table public.salons add column if not exists currency_symbol text default '₹';
+alter table public.salons add column if not exists calling_code text default '91';
+alter table public.salons add column if not exists timezone text default 'Asia/Kolkata';
+alter table public.salons add column if not exists tax_label text default 'Includes GST';
+alter table public.salons add column if not exists min_loyalty_bill_inr integer default 300;

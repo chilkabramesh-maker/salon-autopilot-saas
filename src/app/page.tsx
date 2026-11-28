@@ -17,6 +17,7 @@ interface PageProps {
     chairs?: string;
     color?: string;
     wa?: string;
+    logo?: string;
   };
 }
 
@@ -39,6 +40,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     ? {
         name: searchParams.name,
         city: searchParams.city,
+        logo: searchParams.logo,
       }
     : undefined;
   const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
@@ -77,6 +79,7 @@ export default async function Home({ searchParams }: PageProps) {
         chairs: searchParams.chairs ? parseInt(searchParams.chairs, 10) : undefined,
         color: searchParams.color,
         wa: searchParams.wa,
+        logo: searchParams.logo,
       }
     : undefined;
 

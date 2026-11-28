@@ -22,7 +22,8 @@ import {
   getAllLoyalty,
   getBranchesForBrand,
   updateSalonConfig,
-  resetSalonOwnerPin
+  resetSalonOwnerPin,
+  getCloudSyncStatus
 } from '@/lib/storage';
 import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import { SEED_SALONS } from '@/lib/seedData';
@@ -97,6 +98,7 @@ function AdminDashboardContent() {
   const [inventory, setInventory] = useState<ProductInventory[]>([]);
   const [logs, setLogs] = useState<AutopilotLog[]>([]);
   const [loyalty, setLoyalty] = useState<LoyaltyRecord[]>([]);
+  const [cloudSyncMsg, setCloudSyncMsg] = useState('');
 
   useEffect(() => {
     if (saAccessParam) {
@@ -117,6 +119,7 @@ function AdminDashboardContent() {
           chairs: searchParams.get('chairs') ? parseInt(searchParams.get('chairs')!, 10) : undefined,
           color: searchParams.get('color') || undefined,
           wa: searchParams.get('wa') || undefined,
+          logo: searchParams.get('logo') || undefined,
         }
       : undefined;
     const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
@@ -396,6 +399,9 @@ function AdminDashboardContent() {
 
   const handleUpdateSalonSettings = async (updates: Partial<Salon>) => {
     await updateSalonConfig(salon.id, updates);
+    const sync = getCloudSyncStatus();
+    setCloudSyncMsg(sync.message);
+    setTimeout(() => setCloudSyncMsg(''), 4000);
     await loadAll();
   };
 
@@ -930,7 +936,13 @@ function AdminDashboardContent() {
                   </div>
 
                   {/* Salon Logo Uploader */}
-                  <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                  <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+                    {cloudSyncMsg && (
+                      <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between">
+                        <span>{cloudSyncMsg}</span>
+                        <span className="text-[10px] uppercase font-mono tracking-wider bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded">SYNC</span>
+                      </div>
+                    )}
                     <LogoUploader
                       logoUrl={salon.logo_url}
                       salonName={salon.name}

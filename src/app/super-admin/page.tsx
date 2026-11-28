@@ -151,6 +151,7 @@ function SuperAdminContent() {
   const [customizingSalonId, setCustomizingSalonId] = useState<string | null>(null);
   const [customServices, setCustomServices] = useState<Service[]>([]);
   const [customInventory, setCustomInventory] = useState<ProductInventory[]>([]);
+  const [branchSyncMsg, setBranchSyncMsg] = useState('');
 
   // Parent Brand -> Multi-Branch Tree State
   const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({});
@@ -189,6 +190,9 @@ function SuperAdminContent() {
       chairs: String(s.total_chairs),
       color: s.primary_color,
     });
+    if (s.logo_url && s.logo_url.length < 2000) {
+      params.set('logo', s.logo_url);
+    }
     return `?${params.toString()}`;
   };
 
@@ -1550,15 +1554,19 @@ function SuperAdminContent() {
                       const crownIcon = String.fromCodePoint(0x1F451);
                       const lockIcon = String.fromCodePoint(0x1F510);
                       const checkIcon = String.fromCodePoint(0x2705);
+                      const logoParam =
+                        s.logo_url && s.logo_url.length < 2000
+                          ? `&logo=${encodeURIComponent(s.logo_url)}`
+                          : '';
                       const shareAccessMsg = [
                         `*BRAVIK LABS — SALON AUTOPILOT*`,
                         `Official System Access for *${s.name}*`,
                         ``,
                         `${globeIcon} *Customer Booking Website:*`,
-                        `${liveOrigin}/?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
+                        `${liveOrigin}/?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}${logoParam}`,
                         ``,
                         `${crownIcon} *Owner Admin Command Portal:*`,
-                        `${liveOrigin}/admin?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
+                        `${liveOrigin}/admin?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}${logoParam}`,
                         ``,
                         `${lockIcon} *Security Credentials:*`,
                         `• Owner Master PIN: *${s.owner_master_pin || '9999'}*`,
@@ -1749,8 +1757,16 @@ function SuperAdminContent() {
                     const targetBranch = branches.find((b) => b.id === customizingSalonId)!;
                     return (
                       <div className="pt-4 border-t border-slate-200 space-y-5">
-                        <div className="text-xs font-bold text-indigo-700">
-                          Customizing {targetBranch.branch_label || targetBranch.name}
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-indigo-700">
+                            Customizing {targetBranch.branch_label || targetBranch.name}
+                          </span>
+                          {branchSyncMsg && (
+                            <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                              {branchSyncMsg}
+                            </span>
+                          )}
                         </div>
                         <LogoUploader
                           logoUrl={targetBranch.logo_url}
@@ -1759,10 +1775,16 @@ function SuperAdminContent() {
                           blendWhite={targetBranch.logo_blend_white !== false}
                           onToggleBlendWhite={async (val) => {
                             await updateSalonConfig(targetBranch.id, { logo_blend_white: val });
+                            const st = getCloudSyncStatus();
+                            setBranchSyncMsg(st.message);
+                            setTimeout(() => setBranchSyncMsg(''), 4000);
                             await loadSalons();
                           }}
                           onChange={async (newLogo) => {
                             await updateSalonConfig(targetBranch.id, { logo_url: newLogo });
+                            const st = getCloudSyncStatus();
+                            setBranchSyncMsg(st.message);
+                            setTimeout(() => setBranchSyncMsg(''), 4000);
                             await loadSalons();
                           }}
                         />
