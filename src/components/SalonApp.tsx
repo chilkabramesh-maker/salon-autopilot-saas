@@ -111,9 +111,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     if (typeof document !== 'undefined') {
       document.documentElement.style.setProperty('--primary-color', salon.primary_color);
       document.documentElement.style.setProperty('--secondary-color', salon.secondary_color);
-      if (salon.meta_title) {
-        document.title = salon.meta_title;
-      }
+      document.title = `${salon.name} | Online Booking & VIP Rewards`;
       // Dynamic browser favicon
       if (salon.logo_url) {
         let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");

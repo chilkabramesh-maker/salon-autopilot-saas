@@ -4,9 +4,21 @@ import { DemoRoleSwitcher } from '@/components/DemoRoleSwitcher';
 import { ThemeProvider } from '@/components/ThemeProvider';
 
 export const metadata: Metadata = {
-  title: 'Aura Unisex Salon & Spa | Luxury Hair, Skin & Wellness Experience',
-  description: 'Book haircuts, bridal styling, O3+ facials, Moroccan hair spa, and massage therapies at Aura Unisex Salon & Spa in Solapur, Maharashtra.',
-  keywords: 'salon in solapur, hair spa, haircuts, bridal makeup solapur, salon booking',
+  title: 'Bravik Labs | Salon Autopilot Operating System',
+  description:
+    'All-in-one white-label salon booking website, live chair floor radar, and automated WhatsApp loyalty system powered by Bravik Labs.',
+  keywords: 'Bravik Labs, Salon Autopilot, salon booking software, salon CRM, WhatsApp loyalty',
+  openGraph: {
+    title: 'Bravik Labs | Salon Autopilot Operating System',
+    description:
+      'All-in-one white-label salon booking website, live chair floor radar, and automated WhatsApp loyalty system powered by Bravik Labs.',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Bravik Labs | Salon Autopilot Operating System',
+    description:
+      'All-in-one white-label salon booking website, live chair floor radar, and automated WhatsApp loyalty system powered by Bravik Labs.',
+  },
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

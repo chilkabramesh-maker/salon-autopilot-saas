@@ -134,6 +134,9 @@ function SuperAdminContent() {
   const [liveOrigin, setLiveOrigin] = useState('https://salon-autopilot-saas.vercel.app');
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Bravik Labs — Super-Admin Master HQ | Salon Autopilot OS';
+    }
     if (typeof window !== 'undefined') {
       setLiveOrigin(window.location.origin);
     }
@@ -530,10 +533,10 @@ function SuperAdminContent() {
             </div>
             <div>
               <h1 className="font-bold text-sm sm:text-base text-slate-900">
-                WhiteLabel SalonOS • Master HQ
+                Bravik Labs • Super-Admin Master HQ
               </h1>
               <p className="text-[11px] text-slate-500">
-                Multi-Tenant Pitch Engine, Plans &amp; Feature Control
+                Salon Autopilot Multi-Tenant Control &amp; Pitch Engine
               </p>
             </div>
           </div>
@@ -1469,7 +1472,29 @@ function SuperAdminContent() {
                     <a
                       href={buildWhatsAppUrl(
                         s.owner_phone || s.whatsapp_number,
-                        `🔐 *Your ${s.name} Owner Master Access*\n\n🔗 *Owner Dashboard:* ${liveOrigin}/admin?salon=${s.slug}\n👑 *Owner Master PIN:* ${s.owner_master_pin || '9999'}\n🔑 *Branch 1 PIN:* ${s.branch_pin || s.owner_pin || '1234'}`,
+                        [
+                          `*BRAVIK LABS — SALON AUTOPILOT*`,
+                          `Official System Access for *${s.name}*`,
+                          ``,
+                          `\u{1F310} *Customer Booking Website:*`,
+                          `${liveOrigin}/?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
+                          ``,
+                          `\u{1F451} *Owner Admin Command Portal:*`,
+                          `${liveOrigin}/admin?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
+                          ``,
+                          `\u{1F510} *Security Credentials:*`,
+                          `• Owner Master PIN: *${s.owner_master_pin || '9999'}*`,
+                          ...(branches.length > 1
+                            ? branches.map(
+                                (b, idx) =>
+                                  `• Branch ${b.branch_number || idx + 1} (${b.city}) PIN: *${b.branch_pin || b.owner_pin || '1234'}*`
+                              )
+                            : [`• Branch 1 PIN: *${s.branch_pin || s.owner_pin || '1234'}*`]),
+                          ``,
+                          `\u{2705} _Install on iPhone or Android: Open your Owner Portal link and tap "Add to Home Screen" for full-screen mobile app access._`,
+                          ``,
+                          `— *Bravik Labs Support Team* (braviklabs.com)`,
+                        ].join('\n'),
                         s.calling_code || '91'
                       )}
                       target="_blank"

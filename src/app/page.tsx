@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { SalonApp } from '@/components/SalonApp';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { mockStore } from '@/lib/mockStore';
@@ -14,6 +15,44 @@ interface PageProps {
     chairs?: string;
     color?: string;
     wa?: string;
+  };
+}
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const hasExplicitSalon = Boolean(searchParams?.name || searchParams?.salon);
+  if (!hasExplicitSalon) {
+    const title = 'Bravik Labs | Salon Autopilot Operating System';
+    const description =
+      'All-in-one white-label salon booking website, live chair floor radar, and automated WhatsApp loyalty system powered by Bravik Labs.';
+    return {
+      title,
+      description,
+      openGraph: { title, description },
+      twitter: { card: 'summary', title, description },
+    };
+  }
+
+  const salonSlug = searchParams?.salon?.toLowerCase() || 'aura';
+  const fallbackParams = searchParams?.name
+    ? {
+        name: searchParams.name,
+        city: searchParams.city,
+      }
+    : undefined;
+  const resolved = normalizeSalon(mockStore.getSalonBySlug(salonSlug, fallbackParams));
+  const displayName = searchParams?.name || resolved.name;
+  const displayCity = searchParams?.city || resolved.city;
+
+  const title = `${displayName} | Online Booking & VIP Rewards`;
+  const description = `Book salon & spa appointments online in 10 seconds at ${displayName}${
+    displayCity ? ` in ${displayCity}` : ''
+  }. Powered by Bravik Labs.`;
+
+  return {
+    title,
+    description,
+    openGraph: { title, description },
+    twitter: { card: 'summary', title, description },
   };
 }
 
