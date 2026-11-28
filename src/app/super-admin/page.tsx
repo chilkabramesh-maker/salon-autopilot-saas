@@ -132,6 +132,7 @@ function SuperAdminContent() {
   const [pitchPlanTier, setPitchPlanTier] = useState<PlanTier>('Gold');
   const [pitchBilling, setPitchBilling] = useState<PlanBilling>('Quarterly');
   const [pitchAmount, setPitchAmount] = useState<number>(PLAN_CATALOG.Gold.prices.Quarterly);
+  const [isLaunchingDemo, setIsLaunchingDemo] = useState(false);
   const [launchedSalon, setLaunchedSalon] = useState<Salon | null>(null);
   const [copiedDemoLink, setCopiedDemoLink] = useState(false);
   const [copiedVaultId, setCopiedVaultId] = useState<string | null>(null);
@@ -311,73 +312,90 @@ function SuperAdminContent() {
 
   const handleLaunchDemo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pitchName.trim()) return;
-    const cp = GLOBAL_COUNTRY_PRESETS[pitchCountry];
-    const created = await createCustomSalon({
-      name: pitchName.trim(),
-      city: pitchCity,
-      whatsapp_number: pitchWa,
-      total_chairs: pitchNormalChairs + pitchVipChairs,
-      normal_chairs_count: pitchNormalChairs,
-      vip_chairs_count: pitchVipChairs,
-      vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
-      vip_chair_surcharge: pitchVipSurcharge,
-      country_code: cp.country_code,
-      currency_code: cp.currency_code,
-      currency_symbol: cp.currency_symbol,
-      calling_code: cp.calling_code,
-      timezone: cp.timezone,
-      tax_label: cp.tax_label,
-      min_loyalty_bill_inr: cp.min_loyalty_spend,
-      primary_color: pitchColor,
-      logo_url: pitchLogoUrl,
-      plan_tier: pitchPlanTier,
-      plan_billing: pitchBilling,
-      plan_amount: pitchAmount,
-      feature_flags: PLAN_CATALOG[pitchPlanTier].features,
-    });
-    setLaunchedSalon(created);
-    await loadSalons();
-    selectSalonForSeo(created);
+    if (!pitchName.trim() || isLaunchingDemo) return;
+    setIsLaunchingDemo(true);
     try {
-      confetti({ particleCount: 90, spread: 70, origin: { y: 0.5 } });
-    } catch {
-      // ignore
+      const cp = GLOBAL_COUNTRY_PRESETS[pitchCountry];
+      const created = await createCustomSalon({
+        name: pitchName.trim(),
+        city: pitchCity,
+        whatsapp_number: pitchWa,
+        total_chairs: pitchNormalChairs + pitchVipChairs,
+        normal_chairs_count: pitchNormalChairs,
+        vip_chairs_count: pitchVipChairs,
+        vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
+        vip_chair_surcharge: pitchVipSurcharge,
+        country_code: cp.country_code,
+        currency_code: cp.currency_code,
+        currency_symbol: cp.currency_symbol,
+        calling_code: cp.calling_code,
+        timezone: cp.timezone,
+        tax_label: cp.tax_label,
+        min_loyalty_bill_inr: cp.min_loyalty_spend,
+        primary_color: pitchColor,
+        logo_url: pitchLogoUrl,
+        plan_tier: pitchPlanTier,
+        plan_billing: pitchBilling,
+        plan_amount: pitchAmount,
+        feature_flags: PLAN_CATALOG[pitchPlanTier].features,
+      });
+      setLaunchedSalon(created);
+      await loadSalons();
+      selectSalonForSeo(created);
+      try {
+        confetti({ particleCount: 90, spread: 70, origin: { y: 0.5 } });
+      } catch {
+        // ignore
+      }
+    } catch (err: unknown) {
+      console.error('Failed to create custom salon demo:', err);
+      alert(`Error launching salon demo: ${(err as Error)?.message || 'Please check storage and try again'}`);
+    } finally {
+      setIsLaunchingDemo(false);
     }
   };
 
   const handleQuickGlobalDemo = async (country: CountryPresetKey, demoName: string, city: string) => {
-    const cp = GLOBAL_COUNTRY_PRESETS[country];
-    setPitchCountry(country);
-    setPitchName(demoName);
-    setPitchCity(city);
-    setPitchWa(cp.sample_phone);
-    const created = await createCustomSalon({
-      name: demoName,
-      city,
-      whatsapp_number: cp.sample_phone,
-      total_chairs: pitchNormalChairs + pitchVipChairs,
-      normal_chairs_count: pitchNormalChairs,
-      vip_chairs_count: pitchVipChairs,
-      vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
-      vip_chair_surcharge: pitchVipSurcharge,
-      country_code: cp.country_code,
-      currency_code: cp.currency_code,
-      currency_symbol: cp.currency_symbol,
-      calling_code: cp.calling_code,
-      timezone: cp.timezone,
-      tax_label: cp.tax_label,
-      min_loyalty_bill_inr: cp.min_loyalty_spend,
-      primary_color: pitchColor,
-      logo_url: pitchLogoUrl,
-      plan_tier: pitchPlanTier,
-      plan_billing: pitchBilling,
-      plan_amount: pitchAmount,
-      feature_flags: PLAN_CATALOG[pitchPlanTier].features,
-    });
-    setLaunchedSalon(created);
-    await loadSalons();
-    selectSalonForSeo(created);
+    if (isLaunchingDemo) return;
+    setIsLaunchingDemo(true);
+    try {
+      const cp = GLOBAL_COUNTRY_PRESETS[country];
+      setPitchCountry(country);
+      setPitchName(demoName);
+      setPitchCity(city);
+      setPitchWa(cp.sample_phone);
+      const created = await createCustomSalon({
+        name: demoName,
+        city,
+        whatsapp_number: cp.sample_phone,
+        total_chairs: pitchNormalChairs + pitchVipChairs,
+        normal_chairs_count: pitchNormalChairs,
+        vip_chairs_count: pitchVipChairs,
+        vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
+        vip_chair_surcharge: pitchVipSurcharge,
+        country_code: cp.country_code,
+        currency_code: cp.currency_code,
+        currency_symbol: cp.currency_symbol,
+        calling_code: cp.calling_code,
+        timezone: cp.timezone,
+        tax_label: cp.tax_label,
+        min_loyalty_bill_inr: cp.min_loyalty_spend,
+        primary_color: pitchColor,
+        logo_url: pitchLogoUrl,
+        plan_tier: pitchPlanTier,
+        plan_billing: pitchBilling,
+        plan_amount: pitchAmount,
+        feature_flags: PLAN_CATALOG[pitchPlanTier].features,
+      });
+      setLaunchedSalon(created);
+      await loadSalons();
+      selectSalonForSeo(created);
+    } catch (err: unknown) {
+      console.error('Failed to launch quick global demo:', err);
+      alert(`Error launching global demo: ${(err as Error)?.message || 'Please check storage and try again'}`);
+    } finally {
+      setIsLaunchingDemo(false);
+    }
   };
 
   const handleToggleFlag = async (
@@ -429,23 +447,28 @@ function SuperAdminContent() {
   const handleConfirmAddBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addBranchTarget) return;
-    const res = await addBranchToBrand(addBranchTarget.id, {
-      branch_label: branchLabelInput.trim(),
-      city: branchCityInput.trim() || addBranchTarget.city,
-      address: branchAddressInput.trim(),
-      total_chairs: branchChairsInput,
-      branch_pin: branchPinInput,
-    });
-    if (res.upgradeRequired) {
+    try {
+      const res = await addBranchToBrand(addBranchTarget.id, {
+        branch_label: branchLabelInput.trim(),
+        city: branchCityInput.trim() || addBranchTarget.city,
+        address: branchAddressInput.trim(),
+        total_chairs: branchChairsInput,
+        branch_pin: branchPinInput,
+      });
+      if (res.upgradeRequired) {
+        const brandId = addBranchTarget.brand_id || addBranchTarget.id;
+        setAddBranchTarget(null);
+        setUpgradePrompt({ brandId, ...res.upgradeRequired });
+        return;
+      }
       const brandId = addBranchTarget.brand_id || addBranchTarget.id;
+      setExpandedBrands((prev) => ({ ...prev, [brandId]: true }));
       setAddBranchTarget(null);
-      setUpgradePrompt({ brandId, ...res.upgradeRequired });
-      return;
+      await loadSalons();
+    } catch (err: unknown) {
+      console.error('Failed to add branch:', err);
+      alert(`Error adding branch: ${(err as Error)?.message || 'Please try again'}`);
     }
-    const brandId = addBranchTarget.brand_id || addBranchTarget.id;
-    setExpandedBrands((prev) => ({ ...prev, [brandId]: true }));
-    setAddBranchTarget(null);
-    await loadSalons();
   };
 
   const handleSaveSeo = async () => {
@@ -997,13 +1020,23 @@ function SuperAdminContent() {
                 />
 
                 <motion.button
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.98 }}
+                  whileHover={{ scale: isLaunchingDemo ? 1 : 1.01 }}
+                  whileTap={{ scale: isLaunchingDemo ? 1 : 0.98 }}
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                  disabled={isLaunchingDemo}
+                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <Rocket className="w-4 h-4" />
-                  <span>Launch Custom Salon Demo</span>
+                  {isLaunchingDemo ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Launching Demo &amp; Cloud Sync...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Rocket className="w-4 h-4" />
+                      <span>Launch Custom Salon Demo</span>
+                    </>
+                  )}
                 </motion.button>
 
                 {launchedSalon && (
@@ -1025,6 +1058,20 @@ function SuperAdminContent() {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('salons');
+                            setExpandedBrands((prev) => ({
+                              ...prev,
+                              [launchedSalon.brand_id || launchedSalon.id]: true,
+                            }));
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+                        >
+                          <Sliders className="w-3.5 h-3.5" />
+                          <span>View in Client Salons</span>
+                        </button>
                         <Link
                           href={`/${buildCrossDeviceQuery(launchedSalon)}`}
                           className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"

@@ -89,17 +89,26 @@ class MockStore {
         const parsed = JSON.parse(data);
         const def = getDefaultState();
         if (parsed && Array.isArray(parsed.salons)) {
-          const deletedSlugs = safeArray<string>(parsed.deleted_salon_slugs);
+          const rawDeletedSlugs = safeArray<string>(parsed.deleted_salon_slugs).map((s) => s.toLowerCase());
+          
+          // Auto-heal: Any salon currently saved in parsed.salons must NEVER be blocked by deleted_salon_slugs
+          const parsedSlugs = new Set<string>();
+          parsed.salons.forEach((s: Partial<Salon>) => {
+            if (s.slug) parsedSlugs.add(s.slug.toLowerCase());
+            if (s.id) parsedSlugs.add(s.id.toLowerCase());
+          });
+          const activeDeletedSlugs = rawDeletedSlugs.filter((sl) => !parsedSlugs.has(sl));
+
           // Merge seed salons + localStorage salons by unique slug (excluding permanently deleted slugs)
           const mergedMap = new Map<string, Salon>();
           def.salons.forEach((s) => {
-            if (!deletedSlugs.includes(s.slug)) {
+            if (!activeDeletedSlugs.includes(s.slug.toLowerCase())) {
               mergedMap.set(s.slug, normalizeSalon(s));
             }
           });
           parsed.salons.forEach((s: Partial<Salon>) => {
             const norm = normalizeSalon(s);
-            if (!deletedSlugs.includes(norm.slug)) {
+            if (!activeDeletedSlugs.includes(norm.slug.toLowerCase())) {
               mergedMap.set(norm.slug, norm);
             }
           });
@@ -122,7 +131,7 @@ class MockStore {
             superAdminLogs: safeArray<AutopilotLog>(parsed.superAdminLogs).length > 0
               ? safeArray<AutopilotLog>(parsed.superAdminLogs)
               : def.superAdminLogs,
-            deleted_salon_slugs: deletedSlugs,
+            deleted_salon_slugs: activeDeletedSlugs,
           };
           return;
         }
@@ -137,8 +146,23 @@ class MockStore {
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-      } catch {
-        // ignore
+      } catch (err) {
+        console.warn('localStorage quota tight, pruning non-essential logs & records...', err);
+        try {
+          // 1. Prune logs to last 30 entries
+          this.state.logs = (this.state.logs || []).slice(0, 30);
+          this.state.superAdminLogs = (this.state.superAdminLogs || []).slice(0, 30);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        } catch {
+          try {
+            // 2. Prune old bookings and loyalty records to last 50
+            this.state.bookings = (this.state.bookings || []).slice(0, 50);
+            this.state.loyalty = (this.state.loyalty || []).slice(0, 50);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+          } catch (criticalErr) {
+            console.error('Critical: localStorage quota exceeded even after pruning:', criticalErr);
+          }
+        }
       }
     }
   }
@@ -317,20 +341,54 @@ class MockStore {
     return this.state.deleted_salon_slugs || [];
   }
 
+  public clearDeletedTombstone(slugOrId?: string): void {
+    if (!slugOrId) return;
+    const norm = slugOrId.toLowerCase();
+    this.state.deleted_salon_slugs = (this.state.deleted_salon_slugs || []).filter(
+      (s) => s.toLowerCase() !== norm
+    );
+    // Also remove matching slugs for any salon with this id or brand_id
+    const matching = (this.state.salons || []).filter(
+      (s) =>
+        s.slug.toLowerCase() === norm ||
+        s.id.toLowerCase() === norm ||
+        (s.brand_id && s.brand_id.toLowerCase() === norm)
+    );
+    matching.forEach((s) => {
+      this.state.deleted_salon_slugs = this.state.deleted_salon_slugs.filter(
+        (del) => del.toLowerCase() !== s.slug.toLowerCase() && del.toLowerCase() !== s.id.toLowerCase()
+      );
+    });
+  }
+
   public isSalonDeletedOrMissing(slugOrId?: string, hasFallbackParams = false): boolean {
     if (!slugOrId) return false;
     const norm = slugOrId.toLowerCase();
-    if ((this.state.deleted_salon_slugs || []).includes(norm)) return true;
+
+    // 1. If salon actually exists in state, it is alive!
     const found = this.state.salons.find(
       (s) => s.slug.toLowerCase() === norm || s.id.toLowerCase() === norm
     );
-    if (found) return false;
+    if (found) {
+      if ((this.state.deleted_salon_slugs || []).includes(norm)) {
+        this.clearDeletedTombstone(norm);
+      }
+      return false;
+    }
+
+    // 2. If it is tombstoned, it is deleted
+    if ((this.state.deleted_salon_slugs || []).includes(norm)) return true;
+
+    // 3. Demo presets or explicitly passed query parameters
     if (norm === 'hyderabad-luxe' || norm === 'vizag-studio' || hasFallbackParams) return false;
     return true;
   }
 
   public upsertLocalSalon(salon: Salon): Salon {
     const norm = normalizeSalon(salon);
+    this.clearDeletedTombstone(norm.slug);
+    this.clearDeletedTombstone(norm.id);
+    if (norm.brand_id) this.clearDeletedTombstone(norm.brand_id);
     const idx = this.state.salons.findIndex((s) => s.id === norm.id || s.slug === norm.slug);
     if (idx >= 0) {
       this.state.salons[idx] = norm;
@@ -527,6 +585,8 @@ class MockStore {
     const parentSlug = parent.parent_slug || parent.slug;
     const slug = `${parentSlug}-b${nextNum}`;
     const branchId = `${brandId}-b${nextNum}-${Date.now().toString().slice(-3)}`;
+    this.clearDeletedTombstone(slug);
+    this.clearDeletedTombstone(branchId);
     const cleanPhone = (branchInput.whatsapp_number || parent.whatsapp_number).replace(/\D/g, '').slice(-10) || '9876543210';
     const normParent = normalizeSalon(parent);
 
@@ -629,17 +689,28 @@ class MockStore {
         .replace(/(^-|-$)/g, '') ||
       `salon-${Date.now()}`;
 
+    // Clear any tombstone so recreated salons persist across reloads
+    this.clearDeletedTombstone(slug);
+    if (input.name) {
+      const nameSlug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      this.clearDeletedTombstone(nameSlug);
+    }
+
     const preset = REGIONAL_PRESETS[input.city] || REGIONAL_PRESETS['Hyderabad'];
     const callingCode = input.calling_code || '91';
     const cleanPhone = input.whatsapp_number.replace(/\D/g, '').slice(-10) || '9876543210';
     const fullWa = `${callingCode}${cleanPhone}`;
     const salonId = `salon-${slug}-${Date.now().toString().slice(-4)}`;
+    this.clearDeletedTombstone(salonId);
     const normalChairs = input.normal_chairs_count ?? input.total_chairs ?? 5;
     const vipChairs = input.vip_chairs_count ?? 1;
 
     // Check if slug already exists; update or create
     const existing = this.state.salons.find((s) => s.slug === slug);
     if (existing) {
+      this.clearDeletedTombstone(existing.slug);
+      this.clearDeletedTombstone(existing.id);
+      if (existing.brand_id) this.clearDeletedTombstone(existing.brand_id);
       existing.name = input.name;
       existing.city = preset.city;
       existing.address = preset.address;

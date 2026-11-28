@@ -16,7 +16,8 @@ interface LogoUploaderProps {
 
 /**
  * Optimizes raster image files via HTML5 Canvas preserving natural aspect ratio
- * (maxHeight: 220px, maxWidth: 480px) so mobile load speed stays instant.
+ * (maxHeight: 200px, maxWidth: 200px) ensuring lightweight storage (under ~25-30 KB)
+ * to eliminate localStorage QuotaExceededError and keep mobile load times instant.
  */
 async function optimizeImageToDataUrl(file: File): Promise<string> {
   if (file.type === 'image/svg+xml') {
@@ -33,8 +34,8 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const maxHeight = 240;
-        const maxWidth = 240;
+        const maxHeight = 200;
+        const maxWidth = 200;
         let width = img.width;
         let height = img.height;
 
@@ -56,9 +57,19 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        let dataUrl = canvas.toDataURL('image/webp', 0.85);
-        if (dataUrl.length > 48000) {
-          dataUrl = canvas.toDataURL('image/webp', 0.7);
+        let dataUrl = canvas.toDataURL('image/webp', 0.82);
+        if (dataUrl.length > 32000) {
+          dataUrl = canvas.toDataURL('image/webp', 0.65);
+        }
+        if (dataUrl.length > 32000) {
+          const scaleCanvas = document.createElement('canvas');
+          scaleCanvas.width = Math.round(width * 0.75);
+          scaleCanvas.height = Math.round(height * 0.75);
+          const sCtx = scaleCanvas.getContext('2d');
+          if (sCtx) {
+            sCtx.drawImage(canvas, 0, 0, scaleCanvas.width, scaleCanvas.height);
+            dataUrl = scaleCanvas.toDataURL('image/webp', 0.65);
+          }
         }
         resolve(dataUrl);
       };

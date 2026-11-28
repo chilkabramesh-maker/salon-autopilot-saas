@@ -53,9 +53,19 @@ export async function getSalonDataStrict(
   fallbackParams?: PitchQueryParams
 ): Promise<{ salon: Salon | null; inactive: boolean }> {
   const norm = slugOrId?.toLowerCase();
-  if (norm && mockStore.getDeletedSlugs().includes(norm)) {
-    return { salon: null, inactive: true };
+
+  // 1. Check local mockStore: if active salon exists with this slug or id, it is alive!
+  if (norm) {
+    const localSalon = mockStore.getSalons().find(
+      (s) => s.slug.toLowerCase() === norm || s.id.toLowerCase() === norm
+    );
+    if (localSalon) {
+      mockStore.clearDeletedTombstone(norm);
+      return { salon: localSalon, inactive: false };
+    }
   }
+
+  // 2. Check Supabase (if configured)
   if (isSupabaseConfigured && supabase && slugOrId) {
     try {
       const { data, error } = await supabase
@@ -64,15 +74,19 @@ export async function getSalonDataStrict(
         .or(`slug.eq.${slugOrId},id.eq.${slugOrId}`)
         .maybeSingle();
       if (!error && data) {
+        mockStore.clearDeletedTombstone(slugOrId);
         return { salon: mockStore.upsertLocalSalon(data as Salon), inactive: false };
       }
     } catch {
-      // fallback to local mockStore
+      // fallback to local mockStore check
     }
   }
+
+  // 3. If tombstone exists or salon missing without fallback params, it's inactive
   if (slugOrId && mockStore.isSalonDeletedOrMissing(slugOrId, Boolean(fallbackParams?.name))) {
     return { salon: null, inactive: true };
   }
+
   return { salon: mockStore.getSalonBySlug(slugOrId, fallbackParams), inactive: false };
 }
 
@@ -90,8 +104,14 @@ export function getCloudSyncStatus(): CloudSyncStatus {
 }
 
 export async function getAllSalons(): Promise<Salon[]> {
-  const deletedSlugs = mockStore.getDeletedSlugs();
-  const localSalons = mockStore.getSalons().filter((s) => !deletedSlugs.includes(s.slug.toLowerCase()));
+  const localSalons = mockStore.getSalons();
+  // Any salon physically in localSalons is alive; clear any conflicting tombstone
+  localSalons.forEach((s) => {
+    mockStore.clearDeletedTombstone(s.slug);
+    mockStore.clearDeletedTombstone(s.id);
+  });
+  const deletedSlugs = mockStore.getDeletedSlugs().map((s) => s.toLowerCase());
+
   if (isSupabaseConfigured && supabase) {
     try {
       const { data, error } = await supabase
@@ -172,6 +192,9 @@ export async function createCustomSalon(input: {
   min_loyalty_bill_inr?: number;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
+  mockStore.clearDeletedTombstone(created.slug);
+  mockStore.clearDeletedTombstone(created.id);
+  if (created.brand_id) mockStore.clearDeletedTombstone(created.brand_id);
 
   if (isSupabaseConfigured && supabase) {
     try {
