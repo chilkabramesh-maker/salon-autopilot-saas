@@ -47,8 +47,10 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <ThemeSwitcher compact />
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <div className="hidden md:inline-flex">
+            <ThemeSwitcher compact />
+          </div>
           {salon.feature_flags.enable_loyalty && (
             <button
               onClick={onLoyaltyClick}
@@ -63,7 +65,7 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
             href={buildWhatsAppUrl(salon.whatsapp_number, `Hi ${salon.name}, I would like to enquire about appointment availability.`, salon.calling_code || '91')}
             target="_blank"
             rel="noopener noreferrer"
-            className="p-2 sm:px-3 sm:py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors flex items-center gap-1.5 text-xs font-medium"
+            className="p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors flex items-center gap-1.5 text-xs font-medium"
             title="Chat on WhatsApp"
           >
             <MessageCircle className="w-4 h-4 fill-emerald-600 text-emerald-600" />
@@ -72,15 +74,15 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
 
           <a
             href={`tel:${salon.phone}`}
-            className="p-2 rounded-full text-stone-600 hover:bg-stone-100 border border-stone-200 transition-colors"
+            className="p-1.5 sm:p-2 rounded-full text-stone-600 hover:bg-stone-100 border border-stone-200 transition-colors"
             title="Call Salon"
           >
-            <Phone className="w-4 h-4" />
+            <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </a>
 
           <button
             onClick={onBookClick}
-            className="px-3.5 py-1.5 rounded-full text-white text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 transition-transform active:scale-95"
+            className="px-3 py-1.5 sm:px-3.5 rounded-full text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm hover:opacity-95 transition-transform active:scale-95"
             style={{ backgroundColor: salon.primary_color }}
           >
             Book Now
