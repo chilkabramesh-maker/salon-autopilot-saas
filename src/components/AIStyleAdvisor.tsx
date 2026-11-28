@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Salon, Service } from '@/types';
-import { formatINR } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Clock, Wand2, PlusCircle, CheckCircle2 } from 'lucide-react';
 
@@ -227,7 +227,7 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
                       className="flex items-center justify-between text-sm font-bold text-white bg-white/5 px-3 py-2 rounded-xl border border-white/10"
                     >
                       <span className="truncate pr-2">{srv.name}</span>
-                      <span className="text-amber-300 flex-shrink-0">{formatINR(srv.price)}</span>
+                      <span className="text-amber-300 flex-shrink-0">{formatCurrency(srv.price, salon)}</span>
                     </div>
                   ))}
                 </div>
@@ -242,7 +242,7 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
               <div>
                 <span className="text-[10px] text-stone-400 uppercase block">Combo Total</span>
                 <span className="text-xl font-black text-white">
-                  {formatINR(recommendation.totalPrice)}
+                  {formatCurrency(recommendation.totalPrice, salon)}
                 </span>
               </div>
 

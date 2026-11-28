@@ -60,7 +60,7 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
           )}
 
           <a
-            href={buildWhatsAppUrl(salon.whatsapp_number, `Hi ${salon.name}, I would like to enquire about appointment availability.`)}
+            href={buildWhatsAppUrl(salon.whatsapp_number, `Hi ${salon.name}, I would like to enquire about appointment availability.`, salon.calling_code || '91')}
             target="_blank"
             rel="noopener noreferrer"
             className="p-2 sm:px-3 sm:py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors flex items-center gap-1.5 text-xs font-medium"

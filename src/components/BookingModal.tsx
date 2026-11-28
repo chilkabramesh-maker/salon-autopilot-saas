@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Salon, Staff, Service, Booking, TimeSlot } from '@/types';
-import { formatINR, getISTDateString, getISTTimeString, getOrCreateDeviceId, buildWhatsAppUrl, getStaffDutyDisplay, isStaffOnDutyAtTime } from '@/lib/utils';
+import { formatINR, formatCurrency, getISTDateString, getISTTimeString, getOrCreateDeviceId, buildWhatsAppUrl, getStaffDutyDisplay, isStaffOnDutyAtTime, handleImageFallback } from '@/lib/utils';
 import { createNewBooking, getTimeSlots } from '@/lib/storage';
 import { BookingPass } from './BookingPass';
 import confetti from 'canvas-confetti';
@@ -43,6 +43,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedServices, setSelectedServices] = useState<Service[]>([]);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null); // null means "Any Available"
+  const [chairTier, setChairTier] = useState<'normal' | 'vip'>('normal');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([]);
@@ -120,8 +121,26 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Pricing calculations
   const servicesSubtotal = selectedServices.reduce((sum, s) => sum + s.price, 0);
   const staffSurcharge = selectedStaff?.tier_surcharge || 0;
-  const totalPrice = servicesSubtotal + staffSurcharge;
+  const vipChairsCount = salon.vip_chairs_count ?? 0;
+  const vipChairLabel = salon.vip_chair_label || 'VIP Chair';
+  const vipChairSurcharge = chairTier === 'vip' && vipChairsCount > 0 ? (salon.vip_chair_surcharge ?? 200) : 0;
+  const totalPrice = servicesSubtotal + staffSurcharge + vipChairSurcharge;
   const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration_minutes, 0);
+
+  // Auto-highlight VIP Chair for Bridal or Keratin packages when VIP chairs exist
+  useEffect(() => {
+    if (vipChairsCount > 0) {
+      const hasLuxuryPkg = selectedServices.some(
+        (s) =>
+          s.category === 'Bridal & Grooming' ||
+          s.name.toLowerCase().includes('keratin') ||
+          s.name.toLowerCase().includes('bridal')
+      );
+      if (hasLuxuryPkg) {
+        setChairTier('vip');
+      }
+    }
+  }, [selectedServices, vipChairsCount]);
 
   const toggleService = (srv: Service) => {
     if (selectedServices.some((s) => s.id === srv.id)) {
@@ -150,6 +169,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setPhoneError('');
 
     try {
+      const normalCount = salon.normal_chairs_count ?? salon.total_chairs ?? 5;
       const newBooking = await createNewBooking({
         salon_id: salon.id,
         customer_name: customerName.trim(),
@@ -162,6 +182,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         booking_date: selectedDate,
         booking_time: selectedSlot.time,
         duration_minutes: totalDuration,
+        chair_number: chairTier === 'vip' && vipChairsCount > 0 ? normalCount + 1 : undefined,
+        chair_tier: chairTier,
+        chair_label: chairTier === 'vip' && vipChairsCount > 0 ? `${vipChairLabel} #1` : undefined,
         total_price: totalPrice,
         status: 'confirmed',
         device_id: getOrCreateDeviceId(),
@@ -349,7 +372,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                           <div className="text-right">
                             <span className="font-bold text-stone-900 text-sm">
-                              {formatINR(srv.price)}
+                              {formatCurrency(srv.price, salon)}
                             </span>
                           </div>
                         </div>
@@ -368,6 +391,45 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       <strong>Transparent Staff Tiers:</strong> You can choose Any Available stylist at standard pricing, or select a certified specialist with upfront tier rates.
                     </span>
                   </div>
+
+                  {/* Chair Preference (Normal vs VIP) when vip_chairs_count > 0 */}
+                  {vipChairsCount > 0 && (
+                    <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 block">
+                        Chair Preference
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setChairTier('normal')}
+                          className={`p-2.5 rounded-xl border text-left transition-all ${
+                            chairTier === 'normal'
+                              ? 'bg-stone-900 text-white border-stone-900'
+                              : 'bg-white text-stone-800 border-stone-200'
+                          }`}
+                        >
+                          <span className="text-xs font-bold block">Normal Styling Chair</span>
+                          <span className="text-[10px] opacity-80">Standard Rate</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChairTier('vip')}
+                          className={`p-2.5 rounded-xl border text-left transition-all ${
+                            chairTier === 'vip'
+                              ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                              : 'bg-white text-stone-800 border-amber-300'
+                          }`}
+                        >
+                          <span className="text-xs font-bold block">👑 {vipChairLabel}</span>
+                          <span className="text-[10px] opacity-90">
+                            {(salon.vip_chair_surcharge ?? 200) > 0
+                              ? `+${formatCurrency(salon.vip_chair_surcharge ?? 200, salon)}`
+                              : 'Complimentary'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* "Any Available" Option */}
                   <div
@@ -447,6 +509,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               <img
                                 src={member.avatar_url}
                                 alt={member.name}
+                                onError={handleImageFallback}
                                 className="w-full h-full object-cover"
                               />
                             </div>
@@ -472,7 +535,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           <div className="text-right flex-shrink-0">
                             {member.tier_surcharge > 0 ? (
                               <span className="text-xs font-bold text-stone-900 block">
-                                +{formatINR(member.tier_surcharge)}
+                                +{formatCurrency(member.tier_surcharge, salon)}
                               </span>
                             ) : (
                               <span className="text-xs font-bold text-emerald-700 block">
@@ -657,7 +720,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-sm">
                       <span className="font-bold text-stone-700">Total Payable:</span>
                       <span className="font-black text-stone-900 text-base">
-                        {formatINR(totalPrice)}
+                        {formatCurrency(totalPrice, salon)}
                       </span>
                     </div>
                   </div>
@@ -683,7 +746,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </label>
                       <div className="relative flex items-center">
                         <span className="absolute left-3 text-stone-400 text-xs font-semibold">
-                          🇮🇳 +91
+                          +{salon.calling_code || '91'}
                         </span>
                         <input
                           type="tel"
@@ -723,7 +786,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </button>
               ) : (
                 <div className="text-xs text-stone-500 font-medium">
-                  Est. {totalDuration} mins • {formatINR(totalPrice)}
+                  Est. {totalDuration} mins • {formatCurrency(totalPrice, salon)}
                 </div>
               )}
 

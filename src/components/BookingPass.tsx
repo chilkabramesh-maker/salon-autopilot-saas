@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Booking, Salon } from '@/types';
-import { formatINR, formatPhoneIndian, buildWhatsAppUrl } from '@/lib/utils';
+import { formatCurrency, formatPhoneIndian, buildWhatsAppUrl } from '@/lib/utils';
 import { SalonMonogram } from './LogoUploader';
 import { 
   CheckCircle2, 
@@ -35,18 +35,18 @@ export const BookingPass: React.FC<BookingPassProps> = ({
     `🏢 *Salon:* ${salon.name}`,
     `📌 *Booking Ref:* ${booking.id}`,
     `👤 *Client:* ${booking.customer_name}`,
-    `📞 *WhatsApp:* +91 ${booking.customer_phone.slice(-10)}`,
+    `📞 *WhatsApp:* +${salon.calling_code || '91'} ${booking.customer_phone.slice(-10)}`,
     `📅 *Date:* ${booking.booking_date}`,
     `⏰ *Time Slot:* ${booking.booking_time}`,
-    `🪑 *Assigned Chair:* Chair #${booking.chair_number}`,
+    `🪑 *Assigned Chair:* ${booking.chair_label || `Chair #${booking.chair_number}`}`,
     booking.staff_name ? `✂️ *Stylist:* ${booking.staff_name} (${booking.staff_tier || 'Stylist'})` : '✂️ *Stylist:* Any Available Expert',
     `💇 *Services:* ${booking.service_names.join(', ')}`,
-    `💰 *Total Amount:* ${formatINR(booking.total_price)}`,
+    `💰 *Total Amount:* ${formatCurrency(booking.total_price, salon)}`,
     `📍 *Address:* ${salon.address}`,
     `\nHello! I have booked my appointment through your online portal. Looking forward to my visit!`,
   ].join('\n');
 
-  const waLink = buildWhatsAppUrl(salon.whatsapp_number, whatsappMessage);
+  const waLink = buildWhatsAppUrl(salon.whatsapp_number, whatsappMessage, salon.calling_code || '91');
 
   return (
     <div className="w-full max-w-md mx-auto my-2 animate-fadeIn">
@@ -100,7 +100,7 @@ export const BookingPass: React.FC<BookingPassProps> = ({
                   Reserved Station
                 </span>
                 <span className="text-xl font-black text-stone-900">
-                  Chair #{booking.chair_number}
+                  {booking.chair_label || `Chair #${booking.chair_number}`}
                 </span>
               </div>
             </div>
@@ -171,7 +171,7 @@ export const BookingPass: React.FC<BookingPassProps> = ({
             <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-sm">
               <span className="font-semibold text-stone-600">Total Payable</span>
               <span className="text-lg font-black text-stone-900">
-                {formatINR(booking.total_price)}
+                {formatCurrency(booking.total_price, salon)}
               </span>
             </div>
           </div>

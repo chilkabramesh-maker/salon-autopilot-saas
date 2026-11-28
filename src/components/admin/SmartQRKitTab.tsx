@@ -5,7 +5,7 @@ import { Salon } from '@/types';
 import { QRCodeSVG } from 'qrcode.react';
 import { SalonMonogram } from '@/components/LogoUploader';
 import { motion } from 'framer-motion';
-import { QrCode, Printer, ExternalLink, Armchair, UserCheck } from 'lucide-react';
+import { QrCode, Printer, ExternalLink, Armchair, UserCheck, Crown } from 'lucide-react';
 
 interface SmartQRKitTabProps {
   salon: Salon;
@@ -20,7 +20,9 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
     }
   }, []);
 
-  const totalChairs = salon.total_chairs || 5;
+  const normalChairs = salon.normal_chairs_count ?? salon.total_chairs ?? 5;
+  const vipChairs = salon.vip_chairs_count ?? 0;
+  const vipLabel = salon.vip_chair_label || 'VIP Chair';
   const walkinUrl = `${origin}/?salon=${salon.slug}&mode=walkin`;
 
   return (
@@ -97,10 +99,10 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
       {/* Chair Mirror QR Cards */}
       <div>
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
-          Chair Mirror QR Stickers (Chairs 1 – {totalChairs})
+          Chair Mirror QR Stickers ({normalChairs} Normal{vipChairs > 0 ? ` + ${vipChairs} ${vipLabel}` : ''})
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: totalChairs }).map((_, idx) => {
+          {Array.from({ length: normalChairs }).map((_, idx) => {
             const chairNum = idx + 1;
             const chairUrl = `${origin}/?salon=${salon.slug}&chair=${chairNum}`;
 
@@ -150,6 +152,61 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
                   className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 print:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   <span>Test Chair #{chairNum} Mirror</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </motion.div>
+            );
+          })}
+
+          {Array.from({ length: vipChairs }).map((_, idx) => {
+            const vipNum = idx + 1;
+            const vipUrl = `${origin}/?salon=${salon.slug}&chair=vip-${vipNum}`;
+
+            return (
+              <motion.div
+                key={`vip-${vipNum}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-5 rounded-2xl bg-amber-50/30 border-2 border-amber-400 shadow-sm flex flex-col items-center text-center break-inside-avoid"
+              >
+                <div className="w-full flex items-center justify-between mb-3">
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300 flex items-center gap-1">
+                    <Crown className="w-3.5 h-3.5 text-amber-600" />
+                    {vipLabel} #{vipNum}
+                  </span>
+                  <span className="text-[11px] font-bold text-amber-700">VIP Suite QR</span>
+                </div>
+
+                <div className="p-3 rounded-2xl border border-dashed border-amber-300 bg-white mb-3">
+                  <QRCodeSVG
+                    value={vipUrl}
+                    size={136}
+                    fgColor="#b45309"
+                    bgColor="#ffffff"
+                    level="M"
+                  />
+                </div>
+
+                <div className="flex items-center justify-center gap-2 mb-1">
+                  <SalonMonogram
+                    salon={salon}
+                    sizeClass="w-7 h-7"
+                    logoHeightClass="h-9 w-auto max-w-[130px]"
+                    textClass="text-[10px]"
+                  />
+                  {!salon.logo_url && <h4 className="font-bold text-sm text-slate-900">{salon.name}</h4>}
+                </div>
+                <p className="text-[11px] text-amber-900/80 mt-0.5 mb-3">
+                  VIP Suite Concierge • Priority Timer &amp; Loyalty
+                </p>
+
+                <a
+                  href={vipUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 print:hidden"
+                >
+                  <span>Test {vipLabel} #{vipNum} Mirror</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </motion.div>

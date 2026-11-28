@@ -236,7 +236,7 @@ export const SEED_SERVICES: Service[] = [
     description: 'Volcanic ash peel, blackhead vacuum extraction, salicylic clarifying toner, and tea tree cold compress.',
     duration_minutes: 45,
     price: 899,
-    image_url: 'https://images.unsplash.com/photo-1512290900672-1f55b9a4c489?auto=format&fit=crop&w=600&q=80',
+    image_url: 'https://images.unsplash.com/photo-1515377905703-c4788e51af15?auto=format&fit=crop&w=600&q=80',
     required_product_tags: ['Bamboo Charcoal Scrub', 'Tea Tree Calming Gel'],
     linked_product_id: 'inv-2',
   },

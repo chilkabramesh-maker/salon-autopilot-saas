@@ -126,6 +126,17 @@ export async function createCustomSalon(input: {
   plan_billing?: PlanBilling;
   plan_amount?: number;
   feature_flags?: SalonFeatureFlags;
+  normal_chairs_count?: number;
+  vip_chairs_count?: number;
+  vip_chair_label?: string;
+  vip_chair_surcharge?: number;
+  country_code?: 'IN' | 'AE' | 'GB' | 'US' | 'AU';
+  currency_code?: string;
+  currency_symbol?: string;
+  calling_code?: string;
+  timezone?: string;
+  tax_label?: string;
+  min_loyalty_bill_inr?: number;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
 

@@ -80,6 +80,12 @@ export const SalonMonogram: React.FC<{
   textClass = 'text-sm',
   onDarkBg = false,
 }) => {
+  const [logoError, setLogoError] = React.useState(false);
+
+  React.useEffect(() => {
+    setLogoError(false);
+  }, [salon.logo_url]);
+
   const initials =
     salon.name
       .split(' ')
@@ -88,7 +94,7 @@ export const SalonMonogram: React.FC<{
       .map((w) => w[0]?.toUpperCase())
       .join('') || 'SL';
 
-  if (salon.logo_url) {
+  if (salon.logo_url && !logoError) {
     const shouldBlend = !onDarkBg && salon.logo_blend_white !== false;
     return (
       <div className="flex items-center flex-shrink-0 py-0.5">
@@ -96,6 +102,7 @@ export const SalonMonogram: React.FC<{
         <img
           src={salon.logo_url}
           alt={salon.name}
+          onError={() => setLogoError(true)}
           className={`${logoHeightClass} object-contain ${
             shouldBlend ? 'mix-blend-multiply' : 'rounded-lg'
           }`}

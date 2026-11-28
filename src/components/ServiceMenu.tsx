@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Salon, Service, ServiceCategory } from '@/types';
-import { formatINR } from '@/lib/utils';
+import { formatINR, formatCurrency, handleImageFallback } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { 
   Scissors, 
@@ -76,7 +76,7 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
             Signature Salon & Spa Treatments
           </h2>
           <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Transparent Indian Rupee (₹) pricing • 100% genuine salon-grade cosmetics
+            Transparent {salon.currency_code || 'INR'} ({salon.currency_symbol || '₹'}) pricing • {salon.tax_label || '100% genuine salon-grade cosmetics'}
           </p>
         </div>
 
@@ -142,6 +142,7 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                 <img
                   src={service.image_url}
                   alt={service.name}
+                  onError={handleImageFallback}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
@@ -168,7 +169,7 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                 {/* Direct Price on photo */}
                 <div className="absolute bottom-2.5 right-2.5 text-right">
                   <span className="text-lg font-black text-white drop-shadow-md">
-                    {formatINR(service.price)}
+                    {formatCurrency(service.price, salon)}
                   </span>
                 </div>
               </div>
@@ -261,7 +262,7 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                   {selectedServiceIds.length}
                 </span>
                 <span className="font-bold text-sm">
-                  {formatINR(totalSelectedPrice)}
+                  {formatCurrency(totalSelectedPrice, salon)}
                 </span>
               </div>
               <p className="text-[11px] text-stone-400">

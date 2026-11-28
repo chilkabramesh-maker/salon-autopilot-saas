@@ -15,6 +15,7 @@ import {
   maskIndianPhone,
   getStaffDutyStatus,
   format24hTo12h,
+  handleImageFallback,
 } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import {
@@ -287,6 +288,7 @@ export const TeamTab: React.FC<TeamTabProps> = ({
                     <img
                       src={member.avatar_url}
                       alt={member.name}
+                      onError={handleImageFallback}
                       className="w-full h-full object-cover"
                     />
                   </div>

@@ -505,6 +505,17 @@ class MockStore {
     plan_billing?: PlanBilling;
     plan_amount?: number;
     feature_flags?: SalonFeatureFlags;
+    normal_chairs_count?: number;
+    vip_chairs_count?: number;
+    vip_chair_label?: string;
+    vip_chair_surcharge?: number;
+    country_code?: 'IN' | 'AE' | 'GB' | 'US' | 'AU';
+    currency_code?: string;
+    currency_symbol?: string;
+    calling_code?: string;
+    timezone?: string;
+    tax_label?: string;
+    min_loyalty_bill_inr?: number;
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -515,9 +526,12 @@ class MockStore {
       `salon-${Date.now()}`;
 
     const preset = REGIONAL_PRESETS[input.city] || REGIONAL_PRESETS['Hyderabad'];
+    const callingCode = input.calling_code || '91';
     const cleanPhone = input.whatsapp_number.replace(/\D/g, '').slice(-10) || '9876543210';
-    const fullWa = `91${cleanPhone}`;
+    const fullWa = `${callingCode}${cleanPhone}`;
     const salonId = `salon-${slug}-${Date.now().toString().slice(-4)}`;
+    const normalChairs = input.normal_chairs_count ?? input.total_chairs ?? 5;
+    const vipChairs = input.vip_chairs_count ?? 1;
 
     // Check if slug already exists; update or create
     const existing = this.state.salons.find((s) => s.slug === slug);
@@ -548,10 +562,20 @@ class MockStore {
       hero_banner_url: SEED_SALONS[0].hero_banner_url,
       google_rating: 4.9,
       google_reviews_count: 320,
-      total_chairs: input.total_chairs || 5,
+      total_chairs: normalChairs + vipChairs,
+      normal_chairs_count: normalChairs,
+      vip_chairs_count: vipChairs,
+      vip_chair_label: input.vip_chair_label || 'VIP Chair',
+      vip_chair_surcharge: input.vip_chair_surcharge ?? 200,
+      country_code: input.country_code || 'IN',
+      currency_code: input.currency_code || 'INR',
+      currency_symbol: input.currency_symbol || '₹',
+      calling_code: callingCode,
+      timezone: input.timezone || 'Asia/Kolkata',
+      tax_label: input.tax_label || 'Includes GST',
       loyalty_target_visits: 5,
       loyalty_reward_text: '1 Free Hair Spa or Hydra Clean-Up',
-      min_loyalty_bill_inr: 300,
+      min_loyalty_bill_inr: input.min_loyalty_bill_inr ?? 300,
       opening_time: '09:30',
       closing_time: '21:00',
       slot_interval_minutes: 30,

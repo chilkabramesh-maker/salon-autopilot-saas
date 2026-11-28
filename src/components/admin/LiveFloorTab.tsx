@@ -7,7 +7,7 @@ import {
   completeChairAutopilot, 
   verifyArrivalAndStartChair 
 } from '@/lib/storage';
-import { formatINR, formatISTDateTime, maskIndianPhone } from '@/lib/utils';
+import { formatCurrency, formatISTDateTime, maskIndianPhone } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -24,7 +24,8 @@ import {
   ShieldCheck,
   Phone,
   Eye,
-  EyeOff
+  EyeOff,
+  Crown
 } from 'lucide-react';
 
 interface LiveFloorTabProps {
@@ -125,10 +126,16 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
           </span>
         </div>
 
-        {/* Chair Cards Grid */}
+        {/* Chair Cards Grid (Normal Chairs + VIP Chairs) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {Array.from({ length: totalChairs }).map((_, idx) => {
             const chairNum = idx + 1;
+            const normalCount = salon.normal_chairs_count ?? totalChairs;
+            const isVip = chairNum > normalCount;
+            const vipIdx = chairNum - normalCount;
+            const chairTitle = isVip
+              ? `${salon.vip_chair_label || 'VIP Chair'} #${vipIdx}`
+              : `Chair #${chairNum}`;
             const active = activeInChair.find((b) => b.chair_number === chairNum);
 
             let secsLeft = 0;
@@ -154,14 +161,25 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: idx * 0.04 }}
-                className={`p-4 rounded-2xl border bg-white shadow-sm flex flex-col justify-between transition-all ${
-                  active ? 'border-amber-200 ring-1 ring-amber-500/10' : 'border-slate-200'
+                className={`p-4 rounded-2xl border shadow-sm flex flex-col justify-between transition-all ${
+                  isVip
+                    ? 'border-amber-400 ring-1 ring-amber-400/25 bg-amber-50/20'
+                    : active
+                    ? 'border-amber-200 ring-1 ring-amber-500/10 bg-white'
+                    : 'border-slate-200 bg-white'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-                      Chair #{chairNum}
+                    <span
+                      className={`text-xs font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1 ${
+                        isVip
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : 'text-slate-900 bg-slate-100 border-slate-200'
+                      }`}
+                    >
+                      {isVip && <Crown className="w-3.5 h-3.5 text-amber-600" />}
+                      {chairTitle}
                     </span>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
@@ -241,7 +259,7 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                           </p>
                           <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                             <Scissors className="w-3 h-3" />
-                            {active.staff_name || 'Expert'} • {formatINR(active.total_price)}
+                            {active.staff_name || 'Expert'} • {formatCurrency(active.total_price, salon)}
                           </p>
                         </div>
                       </div>
@@ -301,7 +319,7 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                       )}
                     </div>
                     <p className="text-xs text-slate-600 mt-1">
-                      {b.service_names.join(', ')} ({b.duration_minutes}m) • {formatINR(b.total_price)}
+                      {b.service_names.join(', ')} ({b.duration_minutes}m) • {formatCurrency(b.total_price, salon)}
                     </p>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
                       <Phone className="w-3 h-3 text-slate-400" />

@@ -14,6 +14,30 @@ export function formatINR(amount: number): string {
   }).format(amount);
 }
 
+export function formatCurrency(
+  amount: number,
+  salon?: { currency_code?: string; currency_symbol?: string }
+): string {
+  if (!salon?.currency_code || salon.currency_code === 'INR') {
+    return formatINR(amount);
+  }
+  const sym = salon.currency_symbol || `${salon.currency_code} `;
+  const formatted = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 0,
+  }).format(amount);
+  return `${sym}${formatted}`;
+}
+
+export const FALLBACK_SALON_IMAGE =
+  'https://images.unsplash.com/photo-1560750588-73207b1ef5b8?auto=format&fit=crop&w=600&q=80';
+
+export function handleImageFallback(e: { currentTarget: HTMLImageElement }) {
+  const img = e.currentTarget;
+  if (img.dataset.fallbackApplied === '1') return;
+  img.dataset.fallbackApplied = '1';
+  img.src = FALLBACK_SALON_IMAGE;
+}
+
 export function formatPhoneIndian(phone: string): string {
   const clean = phone.replace(/\D/g, '').slice(-10);
   if (clean.length === 10) {
@@ -54,9 +78,21 @@ export function formatISTTimeOnly(iso?: string): string {
 /**
  * Normalizes any phone number to 91XXXXXXXXXX for wa.me links
  */
-export function buildWhatsAppUrl(phone: string, text?: string): string {
-  const digits = phone.replace(/\D/g, '');
-  const normalized = digits.length === 10 ? `91${digits}` : digits.startsWith('91') ? digits : `91${digits.slice(-10)}`;
+export function buildWhatsAppUrl(
+  phone: string,
+  text?: string,
+  callingCode: string = '91'
+): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  const code = (callingCode || '91').replace(/\D/g, '') || '91';
+  let normalized = digits;
+  if (!digits) {
+    normalized = `${code}9876543210`;
+  } else if (digits.startsWith(code) && digits.length >= 10) {
+    normalized = digits;
+  } else if (digits.length === 10 || digits.length <= 10) {
+    normalized = `${code}${digits}`;
+  }
   const base = `https://wa.me/${normalized}`;
   return text ? `${base}?text=${encodeURIComponent(text)}` : base;
 }

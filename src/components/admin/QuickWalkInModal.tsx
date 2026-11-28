@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Salon, Service, Staff, Booking } from '@/types';
 import { createNewBooking } from '@/lib/storage';
-import { formatINR, getISTDateString, getISTTimeString, getStaffDutyDisplay } from '@/lib/utils';
+import { formatCurrency, getISTDateString, getISTTimeString, getStaffDutyDisplay } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { UserCheck, X, Search, Check, Plus, Scissors, Armchair } from 'lucide-react';
@@ -269,7 +269,7 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
                       </div>
                     </div>
                     <span className="text-xs font-bold text-slate-900 flex-shrink-0">
-                      {formatINR(srv.price)}
+                      {formatCurrency(srv.price, salon)}
                     </span>
                   </button>
                 );
@@ -351,11 +351,20 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
                 onChange={(e) => setSelectedChair(Number(e.target.value))}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                {Array.from({ length: salon.total_chairs || 5 }).map((_, i) => (
+                {Array.from({ length: salon.normal_chairs_count ?? salon.total_chairs ?? 5 }).map((_, i) => (
                   <option key={i + 1} value={i + 1}>
-                    Chair #{i + 1}
+                    Chair #{i + 1} (Normal)
                   </option>
                 ))}
+                {Array.from({ length: salon.vip_chairs_count ?? 0 }).map((_, i) => {
+                  const normalCount = salon.normal_chairs_count ?? salon.total_chairs ?? 5;
+                  const chairVal = normalCount + i + 1;
+                  return (
+                    <option key={chairVal} value={chairVal}>
+                      👑 {salon.vip_chair_label || 'VIP Chair'} #{i + 1}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
@@ -367,7 +376,7 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
                 Est. Duration: <strong className="text-slate-900">{totalDuration} mins</strong>
               </span>
               <span className="text-sm font-black text-slate-900">
-                Total Bill: {formatINR(totalPrice)}
+                Total Bill: {formatCurrency(totalPrice, salon)}
               </span>
             </div>
 

@@ -85,7 +85,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         <div className="grid grid-cols-3 gap-2 sm:gap-4 max-w-xl mx-auto pt-4 border-t border-white/10 text-stone-300 text-xs">
           <div className="flex flex-col items-center p-2 rounded-lg bg-white/5 backdrop-blur-xs">
             <Armchair className="w-4 h-4 text-amber-400 mb-1" />
-            <span className="font-semibold text-white">{salon.total_chairs} Styling Chairs</span>
+            <span className="font-semibold text-white">
+              {(salon.normal_chairs_count ?? salon.total_chairs)} Styling Chairs
+              {(salon.vip_chairs_count ?? 0) > 0
+                ? ` + ${salon.vip_chairs_count} ${salon.vip_chair_label || 'VIP Chair'}${(salon.vip_chairs_count ?? 0) > 1 ? 's' : ''}`
+                : ''}
+            </span>
             <span className="text-[10px] text-stone-400">Zero Wait Priority</span>
           </div>
           <div className="flex flex-col items-center p-2 rounded-lg bg-white/5 backdrop-blur-xs">

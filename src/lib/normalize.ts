@@ -61,6 +61,85 @@ export const TIER_MAX_BRANCHES: Record<PlanTier, number | null> = {
   Platinum: null,
 };
 
+export type CountryPresetKey = 'IN' | 'AE' | 'GB' | 'US' | 'AU';
+
+export const GLOBAL_COUNTRY_PRESETS: Record<
+  CountryPresetKey,
+  {
+    country_code: CountryPresetKey;
+    label: string;
+    currency_code: string;
+    currency_symbol: string;
+    calling_code: string;
+    timezone: string;
+    tax_label: string;
+    min_loyalty_spend: number;
+    default_city: string;
+    sample_phone: string;
+  }
+> = {
+  IN: {
+    country_code: 'IN',
+    label: 'India (₹ INR)',
+    currency_code: 'INR',
+    currency_symbol: '₹',
+    calling_code: '91',
+    timezone: 'Asia/Kolkata',
+    tax_label: 'Includes GST',
+    min_loyalty_spend: 300,
+    default_city: 'Hyderabad',
+    sample_phone: '9876543210',
+  },
+  AE: {
+    country_code: 'AE',
+    label: 'UAE / Dubai (AED)',
+    currency_code: 'AED',
+    currency_symbol: 'AED ',
+    calling_code: '971',
+    timezone: 'Asia/Dubai',
+    tax_label: 'Incl. VAT',
+    min_loyalty_spend: 99,
+    default_city: 'Dubai',
+    sample_phone: '501234567',
+  },
+  GB: {
+    country_code: 'GB',
+    label: 'United Kingdom (£ GBP)',
+    currency_code: 'GBP',
+    currency_symbol: '£',
+    calling_code: '44',
+    timezone: 'Europe/London',
+    tax_label: 'Incl. VAT',
+    min_loyalty_spend: 20,
+    default_city: 'London',
+    sample_phone: '7700900123',
+  },
+  US: {
+    country_code: 'US',
+    label: 'USA & Canada ($ USD)',
+    currency_code: 'USD',
+    currency_symbol: '$',
+    calling_code: '1',
+    timezone: 'America/New_York',
+    tax_label: 'Plus Local Tax',
+    min_loyalty_spend: 25,
+    default_city: 'New York',
+    sample_phone: '2125550199',
+  },
+  AU: {
+    country_code: 'AU',
+    label: 'Australia (A$ AUD)',
+    currency_code: 'AUD',
+    currency_symbol: 'A$',
+    calling_code: '61',
+    timezone: 'Australia/Sydney',
+    tax_label: 'Incl. GST',
+    min_loyalty_spend: 35,
+    default_city: 'Sydney',
+    sample_phone: '412345678',
+  },
+};
+
 export function migratePlanTier(raw?: string | null): PlanTier {
   if (!raw) return 'Platinum';
   const lower = raw.toLowerCase();
@@ -113,6 +192,20 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
 
   const waDigits = normalizeIndianPhone10(r.whatsapp_number || r.phone);
 
+  const normalChairs =
+    typeof r.normal_chairs_count === 'number' && r.normal_chairs_count > 0
+      ? r.normal_chairs_count
+      : typeof r.total_chairs === 'number' && r.total_chairs > 0
+      ? r.total_chairs
+      : 5;
+  const vipChairs =
+    typeof r.vip_chairs_count === 'number' && r.vip_chairs_count >= 0
+      ? r.vip_chairs_count
+      : 1;
+  const countryKey: CountryPresetKey =
+    r.country_code && r.country_code in GLOBAL_COUNTRY_PRESETS ? r.country_code : 'IN';
+  const countryPreset = GLOBAL_COUNTRY_PRESETS[countryKey];
+
   return {
     id: r.id || 'salon-aura-solapur',
     slug: r.slug || 'aura',
@@ -120,8 +213,8 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     tagline: r.tagline || 'Luxury Hair, Skin & Wellness Experience',
     city: r.city || 'Solapur',
     address: r.address || 'Main Road, City Center',
-    phone: r.phone || `+91 ${waDigits.slice(0, 5)} ${waDigits.slice(5)}`,
-    whatsapp_number: r.whatsapp_number || `91${waDigits}`,
+    phone: r.phone || `+${r.calling_code || countryPreset.calling_code} ${waDigits.slice(0, 5)} ${waDigits.slice(5)}`,
+    whatsapp_number: r.whatsapp_number || `${r.calling_code || countryPreset.calling_code}${waDigits}`,
     owner_phone: normalizeIndianPhone10(r.owner_phone || r.whatsapp_number || r.phone),
     owner_pin: r.owner_pin && /^\d{4}$/.test(r.owner_pin) ? r.owner_pin : '1234',
     brand_id: r.brand_id || r.id || 'salon-aura-solapur',
@@ -139,7 +232,17 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
       'https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=1200&q=80',
     google_rating: typeof r.google_rating === 'number' ? r.google_rating : 4.9,
     google_reviews_count: typeof r.google_reviews_count === 'number' ? r.google_reviews_count : 482,
-    total_chairs: typeof r.total_chairs === 'number' && r.total_chairs > 0 ? r.total_chairs : 5,
+    total_chairs: normalChairs + vipChairs,
+    normal_chairs_count: normalChairs,
+    vip_chairs_count: vipChairs,
+    vip_chair_label: r.vip_chair_label || 'VIP Chair',
+    vip_chair_surcharge: typeof r.vip_chair_surcharge === 'number' ? r.vip_chair_surcharge : 200,
+    country_code: countryKey,
+    currency_code: r.currency_code || countryPreset.currency_code,
+    currency_symbol: r.currency_symbol || countryPreset.currency_symbol,
+    calling_code: r.calling_code || countryPreset.calling_code,
+    timezone: r.timezone || countryPreset.timezone,
+    tax_label: r.tax_label || countryPreset.tax_label,
     loyalty_target_visits:
       typeof r.loyalty_target_visits === 'number' && r.loyalty_target_visits > 0
         ? r.loyalty_target_visits

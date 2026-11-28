@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Salon, ProductInventory } from '@/types';
 import { restockProduct, addProduct, updateProduct, deleteProduct } from '@/lib/storage';
-import { formatINR, buildWhatsAppUrl } from '@/lib/utils';
+import { formatCurrency, buildWhatsAppUrl } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { Package, AlertTriangle, MessageCircle, Plus, Sparkles, Eye, EyeOff, Trash2, X } from 'lucide-react';
 
@@ -79,7 +79,7 @@ export const StockTab: React.FC<StockTabProps> = ({
   const handleReorderClick = (item: ProductInventory) => {
     const clean10 = (item.supplier_whatsapp || '').replace(/\D/g, '').slice(-10);
     if (clean10.length === 10) {
-      const url = buildWhatsAppUrl(clean10, buildReorderMessage(item, item.supplier_name));
+      const url = buildWhatsAppUrl(clean10, buildReorderMessage(item, item.supplier_name), salon.calling_code || '91');
       window.open(url, '_blank', 'noopener,noreferrer');
     } else {
       setModalSupName(item.supplier_name || '');
@@ -97,7 +97,7 @@ export const StockTab: React.FC<StockTabProps> = ({
       supplier_name: modalSupName.trim(),
       supplier_whatsapp: `91${clean10}`,
     });
-    const url = buildWhatsAppUrl(clean10, buildReorderMessage(supplierModalItem, modalSupName.trim()));
+    const url = buildWhatsAppUrl(clean10, buildReorderMessage(supplierModalItem, modalSupName.trim()), salon.calling_code || '91');
     setSupplierModalItem(null);
     onRefresh();
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -312,7 +312,7 @@ export const StockTab: React.FC<StockTabProps> = ({
                     {item.stock_units} / {item.max_units} units remaining
                   </span>
                   <span className="text-slate-500">
-                    Unit Cost: {formatINR(item.unit_cost_inr)}
+                    Unit Cost: {formatCurrency(item.unit_cost_inr, salon)}
                   </span>
                 </div>
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">

@@ -26,7 +26,7 @@ import {
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
-import { normalizeSalon, PLAN_CATALOG, migratePlanTier } from '@/lib/normalize';
+import { normalizeSalon, PLAN_CATALOG, migratePlanTier, GLOBAL_COUNTRY_PRESETS, CountryPresetKey } from '@/lib/normalize';
 import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -120,6 +120,11 @@ function SuperAdminContent() {
   const [pitchColor, setPitchColor] = useState('#9333ea');
   const [pitchLogoUrl, setPitchLogoUrl] = useState('');
   const [pitchBlendWhite, setPitchBlendWhite] = useState(true);
+  const [pitchCountry, setPitchCountry] = useState<CountryPresetKey>('IN');
+  const [pitchNormalChairs, setPitchNormalChairs] = useState(6);
+  const [pitchVipChairs, setPitchVipChairs] = useState(1);
+  const [pitchVipLabel, setPitchVipLabel] = useState('VIP Chair');
+  const [pitchVipSurcharge, setPitchVipSurcharge] = useState(200);
   const [pitchPlanTier, setPitchPlanTier] = useState<PlanTier>('Gold');
   const [pitchBilling, setPitchBilling] = useState<PlanBilling>('Quarterly');
   const [pitchAmount, setPitchAmount] = useState<number>(PLAN_CATALOG.Gold.prices.Quarterly);
@@ -294,11 +299,23 @@ function SuperAdminContent() {
   const handleLaunchDemo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pitchName.trim()) return;
+    const cp = GLOBAL_COUNTRY_PRESETS[pitchCountry];
     const created = await createCustomSalon({
       name: pitchName.trim(),
       city: pitchCity,
       whatsapp_number: pitchWa,
-      total_chairs: pitchChairs,
+      total_chairs: pitchNormalChairs + pitchVipChairs,
+      normal_chairs_count: pitchNormalChairs,
+      vip_chairs_count: pitchVipChairs,
+      vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
+      vip_chair_surcharge: pitchVipSurcharge,
+      country_code: cp.country_code,
+      currency_code: cp.currency_code,
+      currency_symbol: cp.currency_symbol,
+      calling_code: cp.calling_code,
+      timezone: cp.timezone,
+      tax_label: cp.tax_label,
+      min_loyalty_bill_inr: cp.min_loyalty_spend,
       primary_color: pitchColor,
       logo_url: pitchLogoUrl,
       plan_tier: pitchPlanTier,
@@ -314,6 +331,40 @@ function SuperAdminContent() {
     } catch {
       // ignore
     }
+  };
+
+  const handleQuickGlobalDemo = async (country: CountryPresetKey, demoName: string, city: string) => {
+    const cp = GLOBAL_COUNTRY_PRESETS[country];
+    setPitchCountry(country);
+    setPitchName(demoName);
+    setPitchCity(city);
+    setPitchWa(cp.sample_phone);
+    const created = await createCustomSalon({
+      name: demoName,
+      city,
+      whatsapp_number: cp.sample_phone,
+      total_chairs: pitchNormalChairs + pitchVipChairs,
+      normal_chairs_count: pitchNormalChairs,
+      vip_chairs_count: pitchVipChairs,
+      vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
+      vip_chair_surcharge: pitchVipSurcharge,
+      country_code: cp.country_code,
+      currency_code: cp.currency_code,
+      currency_symbol: cp.currency_symbol,
+      calling_code: cp.calling_code,
+      timezone: cp.timezone,
+      tax_label: cp.tax_label,
+      min_loyalty_bill_inr: cp.min_loyalty_spend,
+      primary_color: pitchColor,
+      logo_url: pitchLogoUrl,
+      plan_tier: pitchPlanTier,
+      plan_billing: pitchBilling,
+      plan_amount: pitchAmount,
+      feature_flags: PLAN_CATALOG[pitchPlanTier].features,
+    });
+    setLaunchedSalon(created);
+    await loadSalons();
+    selectSalonForSeo(created);
   };
 
   const handleToggleFlag = async (
@@ -631,7 +682,49 @@ function SuperAdminContent() {
 
         {/* 1. INSTANT LIVE DEMO GENERATOR ("PITCH MODE") */}
         {activeTab === 'pitch' && (
-          <section className="bg-white rounded-2xl p-5 sm:p-8 border border-slate-200 shadow-sm">
+          <section className="bg-white rounded-2xl p-5 sm:p-8 border border-slate-200 shadow-sm space-y-6">
+            {/* 1-Click Quick Global Demo Generator Bar */}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs">
+                <span className="font-bold text-slate-900 block">
+                  1-Click Quick Global Demo Generator
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Instantly create &amp; open a localized demo link with currency, calling code &amp; timezone
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleQuickGlobalDemo('IN', 'Aura Luxe Hyderabad', 'Hyderabad')}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-800 border border-slate-200 text-xs font-bold shadow-2xs"
+                >
+                  🇮🇳 India Salon Demo (₹)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickGlobalDemo('AE', 'Velvet Palm Dubai', 'Dubai')}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-800 border border-slate-200 text-xs font-bold shadow-2xs"
+                >
+                  🇦🇪 Dubai UAE Salon Demo (AED)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickGlobalDemo('GB', 'Mayfair Mane London', 'London')}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-800 border border-slate-200 text-xs font-bold shadow-2xs"
+                >
+                  🇬🇧 London UK Salon Demo (£)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickGlobalDemo('US', 'SoHo Glow Studio NYC', 'New York')}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-800 border border-slate-200 text-xs font-bold shadow-2xs"
+                >
+                  🇺🇸 USA Salon Demo ($)
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
               <div className="lg:w-5/12 space-y-3">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold uppercase tracking-wider">
@@ -719,16 +812,81 @@ function SuperAdminContent() {
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Total Styling Chairs
+                      Country / Currency Preset
+                    </label>
+                    <select
+                      value={pitchCountry}
+                      onChange={(e) => {
+                        const c = e.target.value as CountryPresetKey;
+                        setPitchCountry(c);
+                        setPitchWa(GLOBAL_COUNTRY_PRESETS[c].sample_phone);
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      {Object.values(GLOBAL_COUNTRY_PRESETS).map((cp) => (
+                        <option key={cp.country_code} value={cp.country_code}>
+                          {cp.label} (+{cp.calling_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Normal Styling Chairs
                     </label>
                     <input
                       type="number"
                       min={1}
-                      max={20}
-                      value={pitchChairs}
-                      onChange={(e) => setPitchChairs(Number(e.target.value) || 5)}
+                      max={25}
+                      value={pitchNormalChairs}
+                      onChange={(e) => {
+                        const val = Number(e.target.value) || 5;
+                        setPitchNormalChairs(val);
+                        setPitchChairs(val + pitchVipChairs);
+                      }}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      VIP Chairs / Suites (0–10)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={pitchVipChairs}
+                      onChange={(e) => {
+                        const val = Math.max(0, Math.min(10, Number(e.target.value) || 0));
+                        setPitchVipChairs(val);
+                        setPitchChairs(pitchNormalChairs + val);
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      VIP Chair Label &amp; Surcharge ({GLOBAL_COUNTRY_PRESETS[pitchCountry].currency_symbol})
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={pitchVipLabel}
+                        onChange={(e) => setPitchVipLabel(e.target.value)}
+                        placeholder="VIP Chair"
+                        className="flex-1 px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-900"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={pitchVipSurcharge}
+                        onChange={(e) => setPitchVipSurcharge(Number(e.target.value) || 0)}
+                        className="w-20 px-2.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-900"
+                      />
+                    </div>
                   </div>
 
                   <div>
@@ -1138,7 +1296,7 @@ function SuperAdminContent() {
                       </button>
 
                       <a
-                        href={buildWhatsAppUrl(s.whatsapp_number, renewalAlertMsg)}
+                        href={buildWhatsAppUrl(s.whatsapp_number, renewalAlertMsg, s.calling_code || '91')}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1"
@@ -1228,6 +1386,61 @@ function SuperAdminContent() {
                       className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"
                     />
 
+                    <span className="font-bold text-slate-700">Region:</span>
+                    <select
+                      value={s.country_code || 'IN'}
+                      onChange={async (e) => {
+                        const cp = GLOBAL_COUNTRY_PRESETS[e.target.value as CountryPresetKey];
+                        await updateBrandSubscription(brandId, {
+                          country_code: cp.country_code,
+                          currency_code: cp.currency_code,
+                          currency_symbol: cp.currency_symbol,
+                          calling_code: cp.calling_code,
+                          timezone: cp.timezone,
+                          tax_label: cp.tax_label,
+                          min_loyalty_bill_inr: cp.min_loyalty_spend,
+                        });
+                        await loadSalons();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800"
+                    >
+                      {Object.values(GLOBAL_COUNTRY_PRESETS).map((cp) => (
+                        <option key={cp.country_code} value={cp.country_code}>
+                          {cp.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <span className="font-bold text-slate-700">Normal / VIP Chairs:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={25}
+                      value={s.normal_chairs_count ?? s.total_chairs ?? 5}
+                      onChange={async (e) => {
+                        const nc = Number(e.target.value) || 5;
+                        const vc = s.vip_chairs_count ?? 0;
+                        await updateSalonConfig(s.id, { normal_chairs_count: nc, total_chairs: nc + vc });
+                        await loadSalons();
+                      }}
+                      title="Normal Styling Chairs"
+                      className="w-14 px-2 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800 text-center"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={s.vip_chairs_count ?? 0}
+                      onChange={async (e) => {
+                        const vc = Math.max(0, Math.min(10, Number(e.target.value) || 0));
+                        const nc = s.normal_chairs_count ?? s.total_chairs ?? 5;
+                        await updateSalonConfig(s.id, { vip_chairs_count: vc, total_chairs: nc + vc });
+                        await loadSalons();
+                      }}
+                      title="VIP Chairs / Suites"
+                      className="w-14 px-2 py-1 rounded-lg bg-amber-50 border border-amber-300 font-semibold text-amber-900 text-center"
+                    />
+
                     <span className="font-bold text-slate-700 ml-auto">Owner Mobile:</span>
                     <input
                       type="tel"
@@ -1256,7 +1469,8 @@ function SuperAdminContent() {
                     <a
                       href={buildWhatsAppUrl(
                         s.owner_phone || s.whatsapp_number,
-                        `🔐 *Your ${s.name} Owner Master Access*\n\n🔗 *Owner Dashboard:* ${liveOrigin}/admin?salon=${s.slug}\n👑 *Owner Master PIN:* ${s.owner_master_pin || '9999'}\n🔑 *Branch 1 PIN:* ${s.branch_pin || s.owner_pin || '1234'}`
+                        `🔐 *Your ${s.name} Owner Master Access*\n\n🔗 *Owner Dashboard:* ${liveOrigin}/admin?salon=${s.slug}\n👑 *Owner Master PIN:* ${s.owner_master_pin || '9999'}\n🔑 *Branch 1 PIN:* ${s.branch_pin || s.owner_pin || '1234'}`,
+                        s.calling_code || '91'
                       )}
                       target="_blank"
                       rel="noopener noreferrer"

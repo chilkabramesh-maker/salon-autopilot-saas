@@ -27,7 +27,7 @@ import {
 } from '@/lib/storage';
 import { SEED_SALONS } from '@/lib/seedData';
 import { normalizeSalon, safeArray } from '@/lib/normalize';
-import { formatINR, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
+import { formatINR, formatCurrency, getISTDateString, getISTTimeString, buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LiveFloorTab } from '@/components/admin/LiveFloorTab';
@@ -408,7 +408,8 @@ function AdminDashboardContent() {
 
   const closingReportHref = buildWhatsAppUrl(
     salon.owner_phone || salon.whatsapp_number,
-    closingReportText
+    closingReportText,
+    salon.calling_code || '91'
   );
 
   return (

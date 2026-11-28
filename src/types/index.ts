@@ -36,6 +36,16 @@ export interface Salon {
   google_rating: number;
   google_reviews_count: number;
   total_chairs: number;
+  normal_chairs_count?: number;
+  vip_chairs_count?: number;
+  vip_chair_label?: string;
+  vip_chair_surcharge?: number;
+  country_code?: 'IN' | 'AE' | 'GB' | 'US' | 'AU';
+  currency_code?: string;
+  currency_symbol?: string;
+  calling_code?: string;
+  timezone?: string;
+  tax_label?: string;
   loyalty_target_visits: number;
   loyalty_reward_text: string;
   min_loyalty_bill_inr?: number;
@@ -129,6 +139,8 @@ export interface Booking {
   booking_time: string;
   duration_minutes: number;
   chair_number: number;
+  chair_tier?: 'normal' | 'vip';
+  chair_label?: string;
   total_price: number;
   status: BookingStatus;
   arrival_verified?: boolean;
