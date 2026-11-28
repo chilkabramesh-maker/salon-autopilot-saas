@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { getSalonDataStrict } from '@/lib/storage';
 import { normalizeSalon } from '@/lib/normalize';
+import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import AdminClient from './AdminClient';
 
 interface AdminPageProps {
@@ -51,6 +52,15 @@ export async function generateMetadata({ searchParams }: AdminPageProps): Promis
   };
 }
 
-export default function AdminPage() {
+export default async function AdminPage({ searchParams }: AdminPageProps) {
+  const salonSlug = searchParams?.salon?.toLowerCase() || 'aura';
+  const fallbackParams = searchParams?.name
+    ? { name: searchParams.name, city: searchParams.city }
+    : undefined;
+  const strictRes = await getSalonDataStrict(salonSlug, fallbackParams);
+  if (strictRes.inactive || !strictRes.salon) {
+    return <SalonInactiveScreen slug={salonSlug} />;
+  }
+
   return <AdminClient />;
 }
