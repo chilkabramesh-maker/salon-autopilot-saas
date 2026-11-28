@@ -1102,7 +1102,7 @@ function SuperAdminContent() {
                       <a
                         href={buildWhatsAppUrl(
                           launchedSalon.whatsapp_number,
-                          `Hi! Here is your custom live salon booking & AI Autopilot demo for *${launchedSalon.name}* (${launchedSalon.city}):\n\n🔗 ${getFullDemoUrl(launchedSalon)}\n\nOpen it directly on your phone to test the 4-step booking, Chair Mirror QR & 5-Visit Loyalty!`
+                          `Hi! Here is your custom live salon booking & AI Autopilot demo for *${launchedSalon.name}* (${launchedSalon.city}):\n\n🔗 ${getFullDemoUrl(launchedSalon)}\n\nOpen it directly on your phone to test the 4-step booking, Chair Mirror QR & 5-Visit Loyalty!\n\n— *Bravik Labs Support Team* (braviklabs@gmail.com)`
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -1285,10 +1285,12 @@ function SuperAdminContent() {
                 const planAmount = s.plan_amount ?? tierMeta.prices[billingCycle];
                 const renewalAlertMsg = [
                   `Hello *${s.name}* Team 👋`,
-                  `This is a polite subscription reminder from *WhiteLabel SalonOS*.`,
+                  `This is a polite subscription reminder from *Bravik Labs • Salon Autopilot*.`,
                   `📌 *Plan:* ${currentTier} (${billingCycle} • ${formatINR(planAmount)})`,
                   `⏳ *Status:* ${sub.label} (Expiry: ${sub.expiresAt})`,
                   `Please complete your recharge of *${formatINR(planAmount)}* for the next ${billingCycle.toLowerCase()} cycle to keep your online bookings & AI Autopilot running uninterrupted!`,
+                  ``,
+                  `— *Bravik Labs Support Team* (braviklabs@gmail.com)`,
                 ].join('\n');
 
                 return (
@@ -1543,41 +1545,51 @@ function SuperAdminContent() {
                       className="w-16 px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900 text-center"
                     />
 
-                    <a
-                      href={buildWhatsAppUrl(
-                        s.owner_phone || s.whatsapp_number,
-                        [
-                          `*BRAVIK LABS — SALON AUTOPILOT*`,
-                          `Official System Access for *${s.name}*`,
-                          ``,
-                          `\u{1F310} *Customer Booking Website:*`,
-                          `${liveOrigin}/?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
-                          ``,
-                          `\u{1F451} *Owner Admin Command Portal:*`,
-                          `${liveOrigin}/admin?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
-                          ``,
-                          `\u{1F510} *Security Credentials:*`,
-                          `• Owner Master PIN: *${s.owner_master_pin || '9999'}*`,
-                          ...(branches.length > 1
-                            ? branches.map(
-                                (b, idx) =>
-                                  `• Branch ${b.branch_number || idx + 1} (${b.city}) PIN: *${b.branch_pin || b.owner_pin || '1234'}*`
-                              )
-                            : [`• Branch 1 PIN: *${s.branch_pin || s.owner_pin || '1234'}*`]),
-                          ``,
-                          `\u{2705} _Install on iPhone or Android: Open your Owner Portal link and tap "Add to Home Screen" for full-screen mobile app access._`,
-                          ``,
-                          `— *Bravik Labs Support Team* (braviklabs.com)`,
-                        ].join('\n'),
-                        s.calling_code || '91'
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1"
-                    >
-                      <MessageCircle className="w-3 h-3 fill-white" />
-                      <span>Share Access</span>
-                    </a>
+                    {(() => {
+                      const globeIcon = String.fromCodePoint(0x1F310);
+                      const crownIcon = String.fromCodePoint(0x1F451);
+                      const lockIcon = String.fromCodePoint(0x1F510);
+                      const checkIcon = String.fromCodePoint(0x2705);
+                      const shareAccessMsg = [
+                        `*BRAVIK LABS — SALON AUTOPILOT*`,
+                        `Official System Access for *${s.name}*`,
+                        ``,
+                        `${globeIcon} *Customer Booking Website:*`,
+                        `${liveOrigin}/?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
+                        ``,
+                        `${crownIcon} *Owner Admin Command Portal:*`,
+                        `${liveOrigin}/admin?salon=${s.slug}&name=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}`,
+                        ``,
+                        `${lockIcon} *Security Credentials:*`,
+                        `• Owner Master PIN: *${s.owner_master_pin || '9999'}*`,
+                        ...(branches.length > 1
+                          ? branches.map(
+                              (b, idx) =>
+                                `• Branch ${b.branch_number || idx + 1} (${b.city}) PIN: *${b.branch_pin || b.owner_pin || '1234'}*`
+                            )
+                          : [`• Branch 1 PIN: *${s.branch_pin || s.owner_pin || '1234'}*`]),
+                        ``,
+                        `${checkIcon} _Install on iPhone or Android: Open your Owner Portal link and tap "Add to Home Screen" for full-screen mobile app access._`,
+                        ``,
+                        `— *Bravik Labs Support Team* (braviklabs@gmail.com)`,
+                      ].join('\n');
+
+                      return (
+                        <a
+                          href={buildWhatsAppUrl(
+                            s.owner_phone || s.whatsapp_number,
+                            shareAccessMsg,
+                            s.calling_code || '91'
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3 h-3 fill-white" />
+                          <span>Share Access</span>
+                        </a>
+                      );
+                    })()}
                   </div>
 
                   {/* Expandable Branch 1, 2, 3+ Tree */}
