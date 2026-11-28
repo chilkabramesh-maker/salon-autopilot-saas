@@ -76,6 +76,11 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   const [isLoyaltyOpen, setIsLoyaltyOpen] = useState(false);
   const [isChairsOpen, setIsChairsOpen] = useState(false);
   const [isBookingsDeskOpen, setIsBookingsDeskOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Sync client storage, custom salons from /super-admin or Pitch URL params, and all salons
   useEffect(() => {
@@ -174,12 +179,6 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     setBookings(bookingsList);
     setReels(reelsList);
   };
-
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const refreshData = async () => {
     const current = await getSalonData(salon.slug);

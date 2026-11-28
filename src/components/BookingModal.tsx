@@ -116,8 +116,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   // Pricing calculations
   const servicesSubtotal = selectedServices.reduce((sum, s) => sum + s.price, 0);
   const staffSurcharge = selectedStaff?.tier_surcharge || 0;
@@ -127,7 +125,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const totalPrice = servicesSubtotal + staffSurcharge + vipChairSurcharge;
   const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration_minutes, 0);
 
-  // Auto-highlight VIP Chair for Bridal or Keratin packages when VIP chairs exist
+  // Auto-highlight VIP Chair for Bridal or Keratin packages when VIP chairs exist (runs unconditionally)
   useEffect(() => {
     if (vipChairsCount > 0) {
       const hasLuxuryPkg = selectedServices.some(
@@ -141,6 +139,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
     }
   }, [selectedServices, vipChairsCount]);
+
+  if (!isOpen) return null;
 
   const toggleService = (srv: Service) => {
     if (selectedServices.some((s) => s.id === srv.id)) {
