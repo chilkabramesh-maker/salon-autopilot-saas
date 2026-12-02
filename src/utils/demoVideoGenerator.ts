@@ -184,11 +184,14 @@ export async function generateBrandedDemoVideo(
     let lastSceneIdx = -1;
 
     const renderFrame = (now: number) => {
-      const elapsed = now - startTime;
-      const clamped = Math.min(elapsed, totalDurationMs);
-      const sceneIdx = Math.min(SCENES.length - 1, Math.floor(clamped / sceneDurationMs));
+      const elapsed = Math.max(0, now - startTime);
+      const clamped = Math.max(0, Math.min(elapsed, totalDurationMs));
+      const sceneIdx = Math.max(
+        0,
+        Math.min(SCENES.length - 1, Math.floor(clamped / sceneDurationMs))
+      );
       const sceneProgress = (clamped % sceneDurationMs) / sceneDurationMs;
-      const overallProgress = Math.round((clamped / totalDurationMs) * 100);
+      const overallProgress = Math.max(0, Math.min(100, Math.round((clamped / totalDurationMs) * 100)));
 
       if (sceneIdx !== lastSceneIdx) {
         lastSceneIdx = sceneIdx;

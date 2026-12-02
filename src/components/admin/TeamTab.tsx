@@ -425,7 +425,7 @@ export const TeamTab: React.FC<TeamTabProps> = ({
                     </span>
                     <span className="font-bold text-indigo-900 flex items-center gap-0.5 mt-0.5">
                       <IndianRupee className="w-3 h-3" />
-                      {formatINR(totalRevenue).replace('₹', '')}
+                      {isOwnerMaster ? formatINR(totalRevenue).replace('₹', '') : '•••'}
                     </span>
                     <span className="text-[10px] text-indigo-700 block">
                       Chair #{member.chair_number || '-'} • {activeCount} Queue
