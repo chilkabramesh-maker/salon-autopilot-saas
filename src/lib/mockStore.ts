@@ -788,10 +788,14 @@ class MockStore {
     const cleanBranchDigits = (input.branch_manager_whatsapp || input.whatsapp_number || '').replace(/\D/g, '').replace(/^0+/, '');
     const cleanOwnerDigits = (input.owner_whatsapp || '').replace(/\D/g, '').replace(/^0+/, '');
     const fullBranchWa = cleanBranchDigits
-      ? (cleanBranchDigits.startsWith(callingCode) ? cleanBranchDigits : `${callingCode}${cleanBranchDigits.slice(-10)}`)
+      ? (cleanBranchDigits.length > 10 && cleanBranchDigits.startsWith(callingCode)
+          ? cleanBranchDigits
+          : `${callingCode}${cleanBranchDigits.slice(-10)}`)
       : '';
     const fullOwnerWa = cleanOwnerDigits
-      ? (cleanOwnerDigits.startsWith(callingCode) ? cleanOwnerDigits : `${callingCode}${cleanOwnerDigits.slice(-10)}`)
+      ? (cleanOwnerDigits.length > 10 && cleanOwnerDigits.startsWith(callingCode)
+          ? cleanOwnerDigits
+          : `${callingCode}${cleanOwnerDigits.slice(-10)}`)
       : '';
     const clean10 = cleanBranchDigits.slice(-10);
     const salonId = `salon-${slug}-${Date.now().toString().slice(-4)}`;

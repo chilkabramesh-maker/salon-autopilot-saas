@@ -311,7 +311,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col">
+    <div className="relative min-h-screen flex flex-col overflow-x-hidden">
       {/* Cross-Branch Switcher Bar (shown when Parent Brand has 2+ branches) */}
       {brandBranches.length >= 2 && (
         <div className="bg-stone-900 text-white px-4 py-2 border-b border-stone-800">

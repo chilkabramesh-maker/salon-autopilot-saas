@@ -113,10 +113,10 @@ export function formatWhatsAppDigits(
   callingCode: string = '91'
 ): string {
   if (!rawPhone) return '';
-  let digits = String(rawPhone).replace(/\D/g, '').replace(/^0+/, '');
+  const digits = String(rawPhone).replace(/\D/g, '').replace(/^0+/, '');
   if (!digits) return '';
   const code = (callingCode || '91').replace(/\D/g, '') || '91';
-  if (digits.startsWith(code) && digits.length >= code.length + 7) {
+  if (digits.startsWith(code) && digits.length > 10) {
     return digits;
   }
   if (digits.length <= 10) {
