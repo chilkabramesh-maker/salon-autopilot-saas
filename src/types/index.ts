@@ -108,6 +108,12 @@ export interface Salon {
   normal_chair_image_url?: string;
   vip_chair_image_url?: string;
   branches_json?: Record<string, unknown>[];
+  storefront_mode?: 'editorial_2d' | 'spatial_3d';
+  interior_photo_url?: string;
+  member_discount_percent?: number;
+  gst_percent?: number;
+  logo_is_dark_ink?: boolean;
+  pwa_icon_url?: string;
 }
 
 export interface SalonPackage {
@@ -211,16 +217,21 @@ export type ServiceCategory =
   | 'Facials & Skin'
   | 'Hair Spa & Keratin'
   | 'Bridal & Grooming'
-  | 'Massage';
+  | 'Massage'
+  | string;
 
 export interface Service {
   id: string;
   salon_id: string;
   category: ServiceCategory;
+  section?: 'WOMEN' | 'MEN' | 'UNISEX';
   name: string;
   description: string;
   duration_minutes: number;
   price: number;
+  pricing_type?: 'fixed' | 'variable';
+  price_label?: string;
+  notes?: string;
   image_url: string;
   required_product_tags: string[];
   linked_product_id?: string;

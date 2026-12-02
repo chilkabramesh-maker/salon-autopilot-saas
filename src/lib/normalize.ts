@@ -304,6 +304,12 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     normal_chair_image_url: typeof r.normal_chair_image_url === 'string' ? r.normal_chair_image_url : '',
     vip_chair_image_url: typeof r.vip_chair_image_url === 'string' ? r.vip_chair_image_url : '',
     branches_json: Array.isArray(r.branches_json) ? r.branches_json : undefined,
+    storefront_mode: r.storefront_mode === 'spatial_3d' ? 'spatial_3d' : 'editorial_2d',
+    interior_photo_url: typeof r.interior_photo_url === 'string' ? r.interior_photo_url : '',
+    member_discount_percent: typeof r.member_discount_percent === 'number' ? r.member_discount_percent : 0,
+    gst_percent: typeof r.gst_percent === 'number' ? r.gst_percent : 0,
+    logo_is_dark_ink: r.logo_is_dark_ink !== false,
+    pwa_icon_url: typeof r.pwa_icon_url === 'string' ? r.pwa_icon_url : '',
   };
 }
 

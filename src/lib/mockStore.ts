@@ -621,8 +621,16 @@ class MockStore {
       city: string;
       address: string;
       total_chairs: number;
+      normal_chairs_count?: number;
+      vip_chairs_count?: number;
       whatsapp_number?: string;
+      branch_manager_whatsapp?: string;
       branch_pin?: string;
+      opening_time?: string;
+      closing_time?: string;
+      weekly_off_day?: string;
+      google_maps_url?: string;
+      clone_parent_menu?: boolean;
     }
   ): { salon?: Salon; upgradeRequired?: { nextTier: PlanTier; reason: string } } {
     const parent = this.state.salons.find((s) => s.id === parentSalonId);
@@ -654,8 +662,19 @@ class MockStore {
     const branchId = `${brandId}-b${nextNum}-${Date.now().toString().slice(-3)}`;
     this.clearDeletedTombstone(slug);
     this.clearDeletedTombstone(branchId);
-    const cleanPhone = (branchInput.whatsapp_number || parent.whatsapp_number).replace(/\D/g, '').slice(-10) || '9876543210';
+    const callingCode = parent.calling_code || '91';
+    const rawBranchPhone = (branchInput.branch_manager_whatsapp || branchInput.whatsapp_number || parent.branch_manager_whatsapp || parent.whatsapp_number || '')
+      .replace(/\D/g, '')
+      .replace(/^0+/, '');
+    const fullBranchWa = rawBranchPhone
+      ? (rawBranchPhone.length > 10 && rawBranchPhone.startsWith(callingCode)
+          ? rawBranchPhone
+          : `${callingCode}${rawBranchPhone.slice(-10)}`)
+      : '';
+    const cleanPhone = rawBranchPhone.slice(-10);
     const normParent = normalizeSalon(parent);
+    const normalChairs = branchInput.normal_chairs_count ?? branchInput.total_chairs ?? normParent.normal_chairs_count ?? 5;
+    const vipChairs = branchInput.vip_chairs_count ?? normParent.vip_chairs_count ?? 1;
 
     const newBranch: Salon = {
       ...normParent,
@@ -667,9 +686,16 @@ class MockStore {
       branch_label: branchInput.branch_label.trim() || `Branch ${nextNum} • ${branchInput.city}`,
       city: branchInput.city.trim() || parent.city,
       address: branchInput.address.trim() || `${branchInput.branch_label}, ${branchInput.city}`,
-      total_chairs: branchInput.total_chairs || parent.total_chairs || 5,
-      whatsapp_number: `91${cleanPhone}`,
-      phone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
+      normal_chairs_count: normalChairs,
+      vip_chairs_count: vipChairs,
+      total_chairs: normalChairs + vipChairs,
+      whatsapp_number: fullBranchWa,
+      branch_manager_whatsapp: fullBranchWa,
+      phone: cleanPhone ? `+${callingCode} ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : '',
+      opening_time: branchInput.opening_time || normParent.opening_time || '09:30',
+      closing_time: branchInput.closing_time || normParent.closing_time || '21:00',
+      weekly_off_day: branchInput.weekly_off_day !== undefined ? branchInput.weekly_off_day : normParent.weekly_off_day,
+      google_maps_url: branchInput.google_maps_url !== undefined ? branchInput.google_maps_url : normParent.google_maps_url,
       branch_pin: branchInput.branch_pin && /^\d{4}$/.test(branchInput.branch_pin) ? branchInput.branch_pin : '1234',
       owner_pin: branchInput.branch_pin && /^\d{4}$/.test(branchInput.branch_pin) ? branchInput.branch_pin : '1234',
       owner_master_pin: normParent.owner_master_pin || '9999',
@@ -678,33 +704,35 @@ class MockStore {
 
     this.state.salons.push(newBranch);
 
-    // Clone parent's services, staff & inventory so the new branch works out-of-the-box
-    const parentServices = this.getServices(parent.id);
-    parentServices.forEach((srv, idx) => {
-      this.state.services.push({
-        ...srv,
-        id: `${branchId}-srv-${idx}-${Date.now().toString().slice(-3)}`,
-        salon_id: branchId,
+    if (branchInput.clone_parent_menu !== false) {
+      // Clone parent's services, staff & inventory so the new branch works out-of-the-box
+      const parentServices = this.getServices(parent.id);
+      parentServices.forEach((srv, idx) => {
+        this.state.services.push({
+          ...srv,
+          id: `${branchId}-srv-${idx}-${Date.now().toString().slice(-3)}`,
+          salon_id: branchId,
+        });
       });
-    });
 
-    const parentStaff = this.getStaff(parent.id).filter((st) => st.employment_status !== 'left');
-    parentStaff.forEach((st, idx) => {
-      this.state.staff.push({
-        ...st,
-        id: `${branchId}-st-${idx}-${Date.now().toString().slice(-3)}`,
-        salon_id: branchId,
+      const parentStaff = this.getStaff(parent.id).filter((st) => st.employment_status !== 'left');
+      parentStaff.forEach((st, idx) => {
+        this.state.staff.push({
+          ...st,
+          id: `${branchId}-st-${idx}-${Date.now().toString().slice(-3)}`,
+          salon_id: branchId,
+        });
       });
-    });
 
-    const parentInv = this.getInventory(parent.id);
-    parentInv.forEach((inv, idx) => {
-      this.state.inventory.push({
-        ...inv,
-        id: `${branchId}-inv-${idx}-${Date.now().toString().slice(-3)}`,
-        salon_id: branchId,
+      const parentInv = this.getInventory(parent.id);
+      parentInv.forEach((inv, idx) => {
+        this.state.inventory.push({
+          ...inv,
+          id: `${branchId}-inv-${idx}-${Date.now().toString().slice(-3)}`,
+          salon_id: branchId,
+        });
       });
-    });
+    }
 
     this.addSuperAdminLog(
       `Added ${newBranch.branch_label} to ${parent.name} (${tier})`,
@@ -767,6 +795,18 @@ class MockStore {
     normal_chair_image_url?: string;
     vip_chair_image_url?: string;
     hide_stock_lookbook?: boolean;
+    storefront_mode?: 'editorial_2d' | 'spatial_3d';
+    interior_photo_url?: string;
+    member_discount_percent?: number;
+    gst_percent?: number;
+    logo_is_dark_ink?: boolean;
+    pwa_icon_url?: string;
+    opening_time?: string;
+    closing_time?: string;
+    weekly_off_day?: string;
+    address?: string;
+    branch_label?: string;
+    branch_pin?: string;
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -811,13 +851,24 @@ class MockStore {
       if (existing.brand_id) this.clearDeletedTombstone(existing.brand_id);
       existing.name = input.name;
       existing.city = preset.city;
-      existing.address = preset.address;
+      existing.address = input.address?.trim() || preset.address;
+      if (input.branch_label !== undefined) existing.branch_label = input.branch_label;
+      if (input.branch_pin !== undefined) existing.branch_pin = input.branch_pin;
       existing.whatsapp_number = fullBranchWa;
       existing.branch_manager_whatsapp = fullBranchWa;
       if (fullOwnerWa) existing.owner_whatsapp = fullOwnerWa;
       if (input.google_maps_url !== undefined) existing.google_maps_url = input.google_maps_url;
       if (input.normal_chair_image_url !== undefined) existing.normal_chair_image_url = input.normal_chair_image_url;
       if (input.vip_chair_image_url !== undefined) existing.vip_chair_image_url = input.vip_chair_image_url;
+      if (input.storefront_mode !== undefined) existing.storefront_mode = input.storefront_mode;
+      if (input.interior_photo_url !== undefined) existing.interior_photo_url = input.interior_photo_url;
+      if (input.member_discount_percent !== undefined) existing.member_discount_percent = input.member_discount_percent;
+      if (input.gst_percent !== undefined) existing.gst_percent = input.gst_percent;
+      if (input.logo_is_dark_ink !== undefined) existing.logo_is_dark_ink = input.logo_is_dark_ink;
+      if (input.pwa_icon_url !== undefined) existing.pwa_icon_url = input.pwa_icon_url;
+      if (input.opening_time !== undefined) existing.opening_time = input.opening_time;
+      if (input.closing_time !== undefined) existing.closing_time = input.closing_time;
+      if (input.weekly_off_day !== undefined) existing.weekly_off_day = input.weekly_off_day;
       existing.phone = clean10 ? `+${callingCode} ${clean10.slice(0, 5)} ${clean10.slice(5)}` : '';
       existing.normal_chairs_count = normalChairs;
       existing.vip_chairs_count = vipChairs;
@@ -838,7 +889,9 @@ class MockStore {
       name: input.name,
       tagline: `Premier Hair, Skin & Wellness Studio in ${preset.locality}`,
       city: preset.city,
-      address: preset.address,
+      address: input.address?.trim() || preset.address,
+      branch_label: input.branch_label?.trim() || `Branch 1 • ${preset.city}`,
+      branch_pin: input.branch_pin || '1234',
       phone: clean10 ? `+${callingCode} ${clean10.slice(0, 5)} ${clean10.slice(5)}` : '',
       whatsapp_number: fullBranchWa,
       branch_manager_whatsapp: fullBranchWa,
@@ -847,6 +900,12 @@ class MockStore {
       normal_chair_image_url: input.normal_chair_image_url || '',
       vip_chair_image_url: input.vip_chair_image_url || '',
       hide_stock_lookbook: Boolean(input.hide_stock_lookbook),
+      storefront_mode: input.storefront_mode || 'editorial_2d',
+      interior_photo_url: input.interior_photo_url || '',
+      member_discount_percent: input.member_discount_percent ?? 0,
+      gst_percent: input.gst_percent ?? 0,
+      logo_is_dark_ink: input.logo_is_dark_ink ?? false,
+      pwa_icon_url: input.pwa_icon_url || '',
       primary_color: input.primary_color || preset.defaultColor,
       secondary_color: input.secondary_color || '#d97706',
       shade_palette: input.shade_palette || 'obsidian-gold',
@@ -884,8 +943,9 @@ class MockStore {
       loyalty_target_visits: 5,
       loyalty_reward_text: '1 Free Hair Spa or Hydra Clean-Up',
       min_loyalty_bill_inr: input.min_loyalty_bill_inr ?? 300,
-      opening_time: '09:30',
-      closing_time: '21:00',
+      opening_time: input.opening_time || '09:30',
+      closing_time: input.closing_time || '21:00',
+      weekly_off_day: input.weekly_off_day || '',
       slot_interval_minutes: 30,
       domain: `${slug.replace(/-/g, '')}.in`,
       plan_tier: input.plan_tier || 'Platinum',

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Salon, Service, ServiceCategory } from '@/types';
+import React, { useState, useMemo } from 'react';
+import { Salon, Service } from '@/types';
 import { formatINR, formatCurrency, handleImageFallback } from '@/lib/utils';
+import { getCategoryVisualUrl } from '@/lib/categoryVisuals';
 import { motion } from 'framer-motion';
 import { 
   Scissors, 
@@ -14,7 +15,8 @@ import {
   Check, 
   Tag, 
   Search,
-  CheckCircle2
+  CheckCircle2,
+  Users
 } from 'lucide-react';
 
 interface ServiceMenuProps {
@@ -25,14 +27,14 @@ interface ServiceMenuProps {
   onProceedToBook: () => void;
 }
 
-const CATEGORIES: { label: ServiceCategory | 'All'; icon: React.ReactNode }[] = [
-  { label: 'All', icon: <Sparkles className="w-4 h-4" /> },
-  { label: 'Haircuts & Styling', icon: <Scissors className="w-4 h-4" /> },
-  { label: 'Facials & Skin', icon: <Sparkles className="w-4 h-4" /> },
-  { label: 'Hair Spa & Keratin', icon: <Flame className="w-4 h-4" /> },
-  { label: 'Bridal & Grooming', icon: <Heart className="w-4 h-4" /> },
-  { label: 'Massage', icon: <Sparkles className="w-4 h-4" /> },
-];
+const BASE_CATEGORY_ICONS: Record<string, React.ReactNode> = {
+  All: <Sparkles className="w-4 h-4" />,
+  'Haircuts & Styling': <Scissors className="w-4 h-4" />,
+  'Facials & Skin': <Sparkles className="w-4 h-4" />,
+  'Hair Spa & Keratin': <Flame className="w-4 h-4" />,
+  'Bridal & Grooming': <Heart className="w-4 h-4" />,
+  Massage: <Sparkles className="w-4 h-4" />,
+};
 
 export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   salon,
@@ -41,17 +43,41 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   onToggleService,
   onProceedToBook,
 }) => {
-  const [activeCategory, setActiveCategory] = useState<ServiceCategory | 'All'>('All');
+  const [activeCategory, setActiveCategory] = useState<string>('All');
+  const [sectionFilter, setSectionFilter] = useState<'ALL' | 'WOMEN' | 'MEN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredServices = services.filter((srv) => {
-    const matchesCategory = activeCategory === 'All' || srv.category === activeCategory;
-    const matchesSearch = 
-      srv.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      srv.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      srv.required_product_tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch;
-  });
+  const hasGenderSections =
+    services.length >= 40 ||
+    services.some((s) => s.section === 'WOMEN' || s.section === 'MEN');
+
+  const sectionScopedServices = useMemo(() => {
+    if (sectionFilter === 'ALL') return services;
+    return services.filter((s) => (s.section || 'UNISEX').toUpperCase() === sectionFilter);
+  }, [services, sectionFilter]);
+
+  const categories = useMemo(() => {
+    const seen = new Set<string>(['All']);
+    sectionScopedServices.forEach((s) => {
+      if (s.category && !seen.has(s.category)) seen.add(s.category);
+    });
+    return Array.from(seen).map((label) => ({
+      label,
+      icon: BASE_CATEGORY_ICONS[label] || <Sparkles className="w-4 h-4" />,
+    }));
+  }, [sectionScopedServices]);
+
+  const filteredServices = useMemo(() => {
+    return sectionScopedServices.filter((srv) => {
+      const matchesCategory = activeCategory === 'All' || srv.category === activeCategory;
+      const matchesSearch = 
+        srv.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        srv.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        srv.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        srv.required_product_tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
+      return matchesCategory && matchesSearch;
+    });
+  }, [sectionScopedServices, activeCategory, searchQuery]);
 
   const totalSelectedPrice = services
     .filter((s) => selectedServiceIds.includes(s.id))
@@ -93,9 +119,39 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
         </div>
       </div>
 
+      {/* Women / Men / All Switcher for large unisex menus */}
+      {hasGenderSections && (
+        <div className="flex items-center gap-2 mb-4">
+          <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+            {([
+              { id: 'ALL', label: `All (${services.length})` },
+              { id: 'WOMEN', label: 'Women' },
+              { id: 'MEN', label: 'Men' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setSectionFilter(tab.id);
+                  setActiveCategory('All');
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  sectionFilter === tab.id
+                    ? 'bg-stone-900 text-white shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Category Pills (Mobile horizontal scrollable) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6 no-scrollbar">
-        {CATEGORIES.map((cat) => {
+        {categories.map((cat) => {
           const isActive = activeCategory === cat.label;
           return (
             <button
@@ -119,8 +175,13 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
 
       {/* Services Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-        {filteredServices.map((service) => {
+        {filteredServices.map((service, idx) => {
           const isSelected = selectedServiceIds.includes(service.id);
+          const cardImg = service.image_url || getCategoryVisualUrl(service.category, service.section || 'UNISEX', idx);
+          const isVariablePrice = service.pricing_type === 'variable' || service.price <= 0;
+          const displayPrice = isVariablePrice
+            ? service.price_label || 'Quote on Consultation'
+            : formatCurrency(service.price, salon);
 
           return (
             <motion.div
@@ -140,7 +201,7 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
               <div className="relative aspect-[16/9] w-full overflow-hidden bg-stone-100">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={service.image_url}
+                  src={cardImg}
                   alt={service.name}
                   onError={handleImageFallback}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -168,8 +229,14 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
 
                 {/* Direct Price on photo */}
                 <div className="absolute bottom-2.5 right-2.5 text-right">
-                  <span className="text-lg font-black text-white drop-shadow-md">
-                    {formatCurrency(service.price, salon)}
+                  <span
+                    className={`font-black text-white drop-shadow-md ${
+                      isVariablePrice
+                        ? 'text-[11px] px-2.5 py-1 rounded-full bg-amber-600/90 backdrop-blur-md'
+                        : 'text-lg'
+                    }`}
+                  >
+                    {displayPrice}
                   </span>
                 </div>
               </div>
@@ -206,7 +273,11 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                 {/* Select / Add Button */}
                 <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
                   <div className="text-xs text-stone-500">
-                    <span>Includes GST</span>
+                    <span>
+                      {salon.gst_percent && salon.gst_percent > 0
+                        ? `+${salon.gst_percent}% GST`
+                        : salon.tax_label || 'Direct Salon Pricing'}
+                    </span>
                   </div>
 
                   <button

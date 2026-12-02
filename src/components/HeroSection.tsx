@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Salon } from '@/types';
-import { Star, Calendar, Gift, Armchair, Award, CheckCircle2, MapPin } from 'lucide-react';
+import { Star, Calendar, Gift, Armchair, Award, CheckCircle2, MapPin, Box } from 'lucide-react';
 
 interface HeroSectionProps {
   salon: Salon;
@@ -15,31 +15,57 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onBookClick,
   onLoyaltyClick,
 }) => {
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const isSpatial3D = salon.storefront_mode === 'spatial_3d';
+  const heroBg = salon.interior_photo_url || salon.hero_banner_url;
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isSpatial3D) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rx: Number((-y * 10).toFixed(2)), ry: Number((x * 12).toFixed(2)) });
+  };
+
   return (
-    <section className="relative overflow-hidden bg-stone-900 text-white">
+    <section
+      className="relative overflow-hidden bg-stone-900 text-white"
+      onPointerMove={handlePointerMove}
+      onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
+    >
       {/* Background with Darkened Luxe Gradient */}
-      <div 
-        className="absolute inset-0 bg-cover bg-center opacity-30 mix-blend-overlay scale-105 transition-transform duration-1000"
-        style={{ backgroundImage: `url(${salon.hero_banner_url})` }}
+      <div
+        className="absolute inset-0 bg-cover bg-center opacity-35 mix-blend-overlay scale-105 transition-transform duration-1000"
+        style={{ backgroundImage: `url(${heroBg})` }}
       />
-      <div 
+      <div
         className="absolute inset-0"
         style={{
-          background: `linear-gradient(to bottom, rgba(15, 23, 42, 0.75) 0%, rgba(15, 23, 42, 0.92) 80%, #fafaf9 100%)`
+          background: isSpatial3D
+            ? `radial-gradient(circle at 50% 20%, ${salon.primary_color}45 0%, rgba(15, 23, 42, 0.86) 55%, #fafaf9 100%)`
+            : `linear-gradient(to bottom, rgba(15, 23, 42, 0.75) 0%, rgba(15, 23, 42, 0.92) 80%, #fafaf9 100%)`,
         }}
       />
 
-      <div className="relative max-w-4xl mx-auto px-4 pt-10 pb-16 sm:pt-16 sm:pb-20 text-center">
-        {/* Google Rating Badge */}
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs font-medium mb-5 shadow-lg animate-pulse-subtle">
-          <div className="flex items-center text-amber-400">
-            <Star className="w-4 h-4 fill-amber-400" />
-            <span className="ml-1 font-bold text-sm text-white">{salon.google_rating}</span>
+      <div className="relative max-w-5xl mx-auto px-4 pt-10 pb-16 sm:pt-16 sm:pb-20 text-center">
+        {/* Google Rating & Spatial Badge */}
+        <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs font-medium shadow-lg animate-pulse-subtle">
+            <div className="flex items-center text-amber-400">
+              <Star className="w-4 h-4 fill-amber-400" />
+              <span className="ml-1 font-bold text-sm text-white">{salon.google_rating}</span>
+            </div>
+            <span className="text-white/60">•</span>
+            <span className="text-white/90 font-medium">Google Rating</span>
+            <span className="text-white/60">({salon.google_reviews_count}+ reviews)</span>
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
           </div>
-          <span className="text-white/60">•</span>
-          <span className="text-white/90 font-medium">Google Rating</span>
-          <span className="text-white/60">({salon.google_reviews_count}+ reviews)</span>
-          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          {isSpatial3D && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/20 backdrop-blur-md border border-indigo-300/30 text-indigo-100 text-[11px] font-bold">
+              <Box className="w-3.5 h-3.5 text-amber-300" />
+              3D Spatial Studio
+            </span>
+          )}
         </div>
 
         {/* Salon Headline & Tagline */}
@@ -80,6 +106,41 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </button>
           )}
         </div>
+
+        {isSpatial3D && (
+          <div className="max-w-2xl mx-auto mb-8" style={{ perspective: '1200px' }}>
+            <div
+              className="relative rounded-2xl overflow-hidden border border-white/20 shadow-2xl transition-transform duration-300 ease-out bg-stone-950/60 backdrop-blur-md"
+              style={{
+                transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(8px)`,
+                transformStyle: 'preserve-3d',
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={heroBg}
+                alt={`${salon.name} 3D Interior Showcase`}
+                className="w-full h-44 sm:h-60 object-cover opacity-90"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-stone-950/90 via-stone-950/20 to-transparent" />
+              <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-2 text-left">
+                <div>
+                  <p className="text-[10px] uppercase tracking-widest font-bold text-amber-300">
+                    Interactive 3D Salon Space
+                  </p>
+                  <p className="text-xs sm:text-sm font-bold text-white">
+                    {salon.branch_label || salon.city} • {(salon.normal_chairs_count ?? salon.total_chairs)} Styling + {salon.vip_chairs_count ?? 0} VIP
+                  </p>
+                </div>
+                {(salon.member_discount_percent ?? 0) > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/90 text-white text-[10px] font-extrabold shadow-md">
+                    {salon.member_discount_percent}% Member Off
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Quick Highlights / Trust Pillars */}
         <div className="grid grid-cols-3 gap-2 sm:gap-4 max-w-xl mx-auto pt-4 border-t border-white/10 text-stone-300 text-xs">

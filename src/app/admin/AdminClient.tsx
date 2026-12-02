@@ -909,6 +909,61 @@ function AdminDashboardContent() {
                       </div>
                     </div>
 
+                    {/* Storefront Mode, VIP Member Discount & GST */}
+                    <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Storefront Mode
+                        </label>
+                        <select
+                          value={salon.storefront_mode || 'editorial_2d'}
+                          onChange={(e) =>
+                            handleUpdateSalonSettings({
+                              storefront_mode: e.target.value as 'editorial_2d' | 'spatial_3d',
+                            })
+                          }
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                        >
+                          <option value="editorial_2d">Editorial Luxury (2D)</option>
+                          <option value="spatial_3d">3D Spatial Interactive</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Member Discount (%)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={80}
+                          value={salon.member_discount_percent ?? 0}
+                          onChange={(e) =>
+                            handleUpdateSalonSettings({
+                              member_discount_percent: Math.max(0, Math.min(80, Number(e.target.value) || 0)),
+                            })
+                          }
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Tax / GST (%)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={30}
+                          value={salon.gst_percent ?? 0}
+                          onChange={(e) =>
+                            handleUpdateSalonSettings({
+                              gst_percent: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                            })
+                          }
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                    </div>
+
                     {/* Staff Privacy Mode (Anti-Poaching) */}
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                       <div>
@@ -961,7 +1016,17 @@ function AdminDashboardContent() {
                       primaryColor={salon.primary_color}
                       blendWhite={salon.logo_blend_white !== false}
                       onToggleBlendWhite={(val) => handleUpdateSalonSettings({ logo_blend_white: val })}
-                      onChange={(newUrl) => handleUpdateSalonSettings({ logo_url: newUrl })}
+                      onChange={(newUrl, meta) =>
+                        handleUpdateSalonSettings({
+                          logo_url: newUrl,
+                          ...(meta
+                            ? {
+                                logo_is_dark_ink: Boolean(meta.isDarkInk),
+                                pwa_icon_url: meta.pwaIconUrl,
+                              }
+                            : {}),
+                        })
+                      }
                     />
                   </div>
                 </div>

@@ -43,9 +43,9 @@ import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { StockTab } from '@/components/admin/StockTab';
 import { BulkImporterPanel } from '@/components/BulkImporterPanel';
 import { PineLabsConfigPanel } from '@/components/PineLabsConfigPanel';
-import { DemoVideoModal } from '@/components/DemoVideoModal';
 import { LookbookManager } from '@/components/LookbookManager';
 import { ChairPhotoUploader } from '@/components/ChairPhotoUploader';
+import { extractPaletteFromPhoto } from '@/utils/logoProcessor';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -79,8 +79,12 @@ import {
   AlertTriangle,
   Trash2,
   Loader2,
-  Film,
-  CopyPlus
+  CopyPlus,
+  Brain,
+  Box,
+  Camera,
+  Clock,
+  Percent
 } from 'lucide-react';
 
 const ACCENT_SWATCHES = [
@@ -152,9 +156,22 @@ function SuperAdminContent() {
     pinelabs_advance_amount: 199,
     pinelabs_fee_rule: 'absorb',
   });
-  const [videoModalSalon, setVideoModalSalon] = useState<Salon | null>(null);
   const [pitchLogoUrl, setPitchLogoUrl] = useState('');
+  const [pitchLogoIsDarkInk, setPitchLogoIsDarkInk] = useState(false);
+  const [pitchPwaIconUrl, setPitchPwaIconUrl] = useState('');
   const [pitchBlendWhite, setPitchBlendWhite] = useState(true);
+  const [pitchStorefrontMode, setPitchStorefrontMode] = useState<'editorial_2d' | 'spatial_3d'>('editorial_2d');
+  const [pitchInteriorPhotoUrl, setPitchInteriorPhotoUrl] = useState('');
+  const [pitchMemberDiscount, setPitchMemberDiscount] = useState(0);
+  const [pitchGstPercent, setPitchGstPercent] = useState(0);
+  const [pitchOpeningTime, setPitchOpeningTime] = useState('09:30');
+  const [pitchClosingTime, setPitchClosingTime] = useState('21:00');
+  const [pitchWeeklyOff, setPitchWeeklyOff] = useState('');
+  const [pitchAddress, setPitchAddress] = useState('');
+  const [aiBrief, setAiBrief] = useState('');
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [aiArchitectMessage, setAiArchitectMessage] = useState('');
+  const [isExtractingInterior, setIsExtractingInterior] = useState(false);
   const [pitchCountry, setPitchCountry] = useState<CountryPresetKey>('IN');
   const [pitchNormalChairs, setPitchNormalChairs] = useState(6);
   const [pitchVipChairs, setPitchVipChairs] = useState(1);
@@ -192,6 +209,14 @@ function SuperAdminContent() {
   const [branchCityInput, setBranchCityInput] = useState('');
   const [branchAddressInput, setBranchAddressInput] = useState('');
   const [branchChairsInput, setBranchChairsInput] = useState(5);
+  const [branchNormalChairsInput, setBranchNormalChairsInput] = useState(4);
+  const [branchVipChairsInput, setBranchVipChairsInput] = useState(1);
+  const [branchManagerWaInput, setBranchManagerWaInput] = useState('');
+  const [branchOpeningInput, setBranchOpeningInput] = useState('09:30');
+  const [branchClosingInput, setBranchClosingInput] = useState('21:00');
+  const [branchWeeklyOffInput, setBranchWeeklyOffInput] = useState('');
+  const [branchMapsInput, setBranchMapsInput] = useState('');
+  const [branchCloneMenuInput, setBranchCloneMenuInput] = useState(true);
   const [branchPinInput, setBranchPinInput] = useState('1234');
   const [upgradePrompt, setUpgradePrompt] = useState<{
     brandId: string;
@@ -398,6 +423,66 @@ function SuperAdminContent() {
     }
   };
 
+  const handleRunAiArchitect = async () => {
+    if (!aiBrief.trim() || isGeneratingAi) return;
+    setIsGeneratingAi(true);
+    setAiArchitectMessage('');
+    try {
+      const res = await fetch('/api/ai/salon-architect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiBrief.trim() }),
+      });
+      const data = await res.json();
+      if (data?.ok && data?.blueprint) {
+        const bp = data.blueprint;
+        if (bp.salonName) setPitchName(bp.salonName);
+        if (bp.city) handleCityPreset(bp.city);
+        if (bp.address) setPitchAddress(bp.address);
+        if (typeof bp.normalChairs === 'number') setPitchNormalChairs(bp.normalChairs);
+        if (typeof bp.vipChairs === 'number') setPitchVipChairs(bp.vipChairs);
+        if (bp.vipLabel) setPitchVipLabel(bp.vipLabel);
+        if (typeof bp.vipSurcharge === 'number') setPitchVipSurcharge(bp.vipSurcharge);
+        if (typeof bp.memberDiscountPercent === 'number') setPitchMemberDiscount(bp.memberDiscountPercent);
+        if (typeof bp.gstPercent === 'number') setPitchGstPercent(bp.gstPercent);
+        if (bp.openingTime) setPitchOpeningTime(bp.openingTime);
+        if (bp.closingTime) setPitchClosingTime(bp.closingTime);
+        if (bp.storefrontMode) setPitchStorefrontMode(bp.storefrontMode);
+        if (bp.shadePalette) setPitchShadePalette(bp.shadePalette);
+        if (bp.primaryColor) setPitchColor(bp.primaryColor);
+        if (bp.secondaryColor) setPitchSecondaryColor(bp.secondaryColor);
+        if (bp.planTier) setPitchPlanTier(bp.planTier);
+        if (Array.isArray(bp.starterServices) && bp.starterServices.length > 0 && pitchServicesOverride.length === 0) {
+          setPitchServicesOverride(bp.starterServices);
+        }
+        setAiArchitectMessage(
+          `AI Architect (${bp.engine === 'gemini' ? 'Gemini Pro' : 'Smart Rule Engine'}) configured ${bp.salonName} • ${bp.normalChairs} Normal + ${bp.vipChairs} VIP Chairs${bp.memberDiscountPercent ? ` • ${bp.memberDiscountPercent}% Member Off` : ''}${bp.gstPercent ? ` • ${bp.gstPercent}% GST` : ''}`
+        );
+      }
+    } catch {
+      setAiArchitectMessage('AI Architect could not parse brief — please fill fields below.');
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
+
+  const handleInteriorPhotoUpload = async (file: File) => {
+    setIsExtractingInterior(true);
+    try {
+      const res = await extractPaletteFromPhoto(file);
+      setPitchInteriorPhotoUrl(res.dataUrl);
+      setPitchColor(res.primary);
+      setPitchSecondaryColor(res.secondary);
+      setPitchShadePalette(res.paletteId);
+      setPitchStorefrontMode('spatial_3d');
+      setAiArchitectMessage(`Extracted ${res.paletteName} palette from interior photo & enabled 3D Spatial Storefront!`);
+    } catch {
+      // ignore
+    } finally {
+      setIsExtractingInterior(false);
+    }
+  };
+
   const handleLaunchDemo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pitchName.trim() || isLaunchingDemo) return;
@@ -441,6 +526,16 @@ function SuperAdminContent() {
         services_override: pitchServicesOverride.length > 0 ? pitchServicesOverride : undefined,
         inventory_override: pitchInventoryOverride.length > 0 ? pitchInventoryOverride : undefined,
         logo_url: pitchLogoUrl,
+        logo_is_dark_ink: pitchLogoIsDarkInk,
+        pwa_icon_url: pitchPwaIconUrl || undefined,
+        storefront_mode: pitchStorefrontMode,
+        interior_photo_url: pitchInteriorPhotoUrl || undefined,
+        member_discount_percent: pitchMemberDiscount,
+        gst_percent: pitchGstPercent,
+        opening_time: pitchOpeningTime,
+        closing_time: pitchClosingTime,
+        weekly_off_day: pitchWeeklyOff,
+        address: pitchAddress.trim() || undefined,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
         plan_amount: pitchAmount,
@@ -503,6 +598,16 @@ function SuperAdminContent() {
         services_override: pitchServicesOverride.length > 0 ? pitchServicesOverride : undefined,
         inventory_override: pitchInventoryOverride.length > 0 ? pitchInventoryOverride : undefined,
         logo_url: pitchLogoUrl,
+        logo_is_dark_ink: pitchLogoIsDarkInk,
+        pwa_icon_url: pitchPwaIconUrl || undefined,
+        storefront_mode: pitchStorefrontMode,
+        interior_photo_url: pitchInteriorPhotoUrl || undefined,
+        member_discount_percent: pitchMemberDiscount,
+        gst_percent: pitchGstPercent,
+        opening_time: pitchOpeningTime,
+        closing_time: pitchClosingTime,
+        weekly_off_day: pitchWeeklyOff,
+        address: pitchAddress.trim() || undefined,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
         plan_amount: pitchAmount,
@@ -561,6 +666,14 @@ function SuperAdminContent() {
     setBranchCityInput(primarySalon.city);
     setBranchAddressInput('');
     setBranchChairsInput(primarySalon.total_chairs || 5);
+    setBranchNormalChairsInput(primarySalon.normal_chairs_count ?? 4);
+    setBranchVipChairsInput(primarySalon.vip_chairs_count ?? 1);
+    setBranchManagerWaInput(primarySalon.branch_manager_whatsapp || primarySalon.whatsapp_number || '');
+    setBranchOpeningInput(primarySalon.opening_time || '09:30');
+    setBranchClosingInput(primarySalon.closing_time || '21:00');
+    setBranchWeeklyOffInput(primarySalon.weekly_off_day || '');
+    setBranchMapsInput('');
+    setBranchCloneMenuInput(true);
     setBranchPinInput('1234');
     setAddBranchTarget(primarySalon);
   };
@@ -573,7 +686,16 @@ function SuperAdminContent() {
         branch_label: branchLabelInput.trim(),
         city: branchCityInput.trim() || addBranchTarget.city,
         address: branchAddressInput.trim(),
-        total_chairs: branchChairsInput,
+        total_chairs: branchNormalChairsInput + branchVipChairsInput,
+        normal_chairs_count: branchNormalChairsInput,
+        vip_chairs_count: branchVipChairsInput,
+        branch_manager_whatsapp: branchManagerWaInput.trim(),
+        whatsapp_number: branchManagerWaInput.trim(),
+        opening_time: branchOpeningInput,
+        closing_time: branchClosingInput,
+        weekly_off_day: branchWeeklyOffInput,
+        google_maps_url: branchMapsInput.trim() || undefined,
+        clone_parent_menu: branchCloneMenuInput,
         branch_pin: branchPinInput,
       });
       if (res.upgradeRequired) {
@@ -840,6 +962,45 @@ function SuperAdminContent() {
         {/* 1. INSTANT LIVE DEMO GENERATOR ("PITCH MODE") */}
         {activeTab === 'pitch' && (
           <section className="bg-white rounded-2xl p-5 sm:p-8 border border-slate-200 shadow-sm space-y-6">
+            {/* Embedded AI Salon Architect Brain */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-indigo-50 via-white to-amber-50/40 border border-indigo-200/80 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <Brain className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">AI Salon Architect Brain</h3>
+                    <p className="text-[11px] text-slate-600">
+                      Describe the salon in plain English — auto-configures chairs, member discount, GST, hours &amp; 3D theme
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRunAiArchitect}
+                  disabled={isGeneratingAi || !aiBrief.trim()}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                >
+                  {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  Build With AI Brain
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                value={aiBrief}
+                onChange={(e) => setAiBrief(e.target.value)}
+                placeholder="e.g. Create Grace of the Salon in Hyderabad with 5 normal chairs and 2 VIP cabins, 20% member discount, 18% GST, open 10am to 9pm, obsidian gold 3D spatial storefront"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-indigo-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              {aiArchitectMessage && (
+                <p className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  {aiArchitectMessage}
+                </p>
+              )}
+            </div>
+
             {/* 1-Click Quick Global Demo Generator Bar */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs">
@@ -1257,9 +1418,121 @@ function SuperAdminContent() {
                   primaryColor={pitchColor}
                   blendWhite={pitchBlendWhite}
                   onToggleBlendWhite={setPitchBlendWhite}
-                  onChange={setPitchLogoUrl}
+                  onChange={(url, meta) => {
+                    setPitchLogoUrl(url);
+                    if (meta) {
+                      setPitchLogoIsDarkInk(Boolean(meta.isDarkInk));
+                      setPitchPwaIconUrl(meta.pwaIconUrl || '');
+                    }
+                  }}
                   compact
                 />
+
+                {/* 1-Photo 3D Spatial Storefront & Pricing Rules */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Box className="w-4 h-4 text-indigo-600" />
+                      <span>Storefront Architecture &amp; 1-Photo 3D Studio</span>
+                    </div>
+                    <div className="flex rounded-lg bg-white border border-slate-200 p-0.5 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setPitchStorefrontMode('editorial_2d')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          pitchStorefrontMode === 'editorial_2d'
+                            ? 'bg-slate-900 text-white'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Editorial Luxury (2D)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPitchStorefrontMode('spatial_3d')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          pitchStorefrontMode === 'spatial_3d'
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        3D Spatial Interactive
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 text-[11px] font-bold text-slate-700 cursor-pointer">
+                      {isExtractingInterior ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5 text-indigo-600" />}
+                      <span>{pitchInteriorPhotoUrl ? 'Change Interior Photo (Auto-Theme + 3D)' : 'Upload 1 Interior Photo -> Auto 3D Theme'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleInteriorPhotoUpload(f);
+                        }}
+                      />
+                    </label>
+                    {pitchInteriorPhotoUrl && (
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        Interior 3D backdrop &amp; palette active
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Member Discount (%)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={80}
+                        value={pitchMemberDiscount}
+                        onChange={(e) => setPitchMemberDiscount(Math.max(0, Math.min(80, Number(e.target.value) || 0)))}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Tax / GST (%)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        value={pitchGstPercent}
+                        onChange={(e) => setPitchGstPercent(Math.max(0, Math.min(30, Number(e.target.value) || 0)))}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Opens</label>
+                      <input
+                        type="time"
+                        value={pitchOpeningTime}
+                        onChange={(e) => setPitchOpeningTime(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Closes</label>
+                      <input
+                        type="time"
+                        value={pitchClosingTime}
+                        onChange={(e) => setPitchClosingTime(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Weekly Off</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Tuesday"
+                        value={pitchWeeklyOff}
+                        onChange={(e) => setPitchWeeklyOff(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
 
                 <ChairPhotoUploader
                   normalChairUrl={pitchNormalChairUrl}
@@ -1270,9 +1543,11 @@ function SuperAdminContent() {
                 />
 
                 <BulkImporterPanel
-                  onApplyImport={(srv, stk, _replace, starterPaletteId) => {
+                  onApplyImport={(srv, stk, _replace, starterPaletteId, rules) => {
                     setPitchServicesOverride(srv);
                     setPitchInventoryOverride(stk);
+                    if (rules?.memberDiscountPercent !== undefined) setPitchMemberDiscount(rules.memberDiscountPercent);
+                    if (rules?.gstPercent !== undefined) setPitchGstPercent(rules.gstPercent);
                     if (starterPaletteId) {
                       const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === starterPaletteId);
                       if (pal) {
@@ -1361,15 +1636,6 @@ function SuperAdminContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-200/70">
-                      <button
-                        type="button"
-                        onClick={() => setVideoModalSalon(launchedSalon)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
-                      >
-                        <Film className="w-3.5 h-3.5 text-amber-400" />
-                        <span>🎬 Generate Branded Demo Video</span>
-                      </button>
-
                       <button
                         type="button"
                         onClick={() => handleCopyDemoLink(launchedSalon)}
@@ -1685,15 +1951,6 @@ function SuperAdminContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setVideoModalSalon(s)}
-                        className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5"
-                      >
-                        <Film className="w-3.5 h-3.5 text-amber-400" />
-                        <span>🎬 Generate Branded Demo Video</span>
-                      </button>
-
                       <button
                         type="button"
                         onClick={async () => {
@@ -2199,14 +2456,133 @@ function SuperAdminContent() {
                             setTimeout(() => setBranchSyncMsg(''), 4000);
                             await loadSalons();
                           }}
-                          onChange={async (newLogo) => {
-                            await updateSalonConfig(targetBranch.id, { logo_url: newLogo });
+                          onChange={async (newLogo, meta) => {
+                            await updateSalonConfig(targetBranch.id, {
+                              logo_url: newLogo,
+                              ...(meta
+                                ? {
+                                    logo_is_dark_ink: Boolean(meta.isDarkInk),
+                                    pwa_icon_url: meta.pwaIconUrl,
+                                  }
+                                : {}),
+                            });
                             const st = getCloudSyncStatus();
                             setBranchSyncMsg(st.message);
                             setTimeout(() => setBranchSyncMsg(''), 4000);
                             await loadSalons();
                           }}
                         />
+
+                        {/* 1A. Storefront Mode (2D / 3D Spatial), Member Discount, GST & Hours */}
+                        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                              <Box className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Storefront Mode, Discounts, Tax &amp; Real Hours</span>
+                            </div>
+                            <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await updateSalonConfig(targetBranch.id, { storefront_mode: 'editorial_2d' });
+                                  await loadSalons();
+                                }}
+                                className={`px-2.5 py-1 rounded-md ${
+                                  (targetBranch.storefront_mode || 'editorial_2d') === 'editorial_2d'
+                                    ? 'bg-slate-900 text-white'
+                                    : 'text-slate-600'
+                                }`}
+                              >
+                                2D Editorial
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await updateSalonConfig(targetBranch.id, { storefront_mode: 'spatial_3d' });
+                                  await loadSalons();
+                                }}
+                                className={`px-2.5 py-1 rounded-md ${
+                                  targetBranch.storefront_mode === 'spatial_3d'
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'text-slate-600'
+                                }`}
+                              >
+                                3D Spatial
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Member Discount (%)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={80}
+                                value={targetBranch.member_discount_percent ?? 0}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, {
+                                    member_discount_percent: Math.max(0, Math.min(80, Number(e.target.value) || 0)),
+                                  });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">GST / Tax (%)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={30}
+                                value={targetBranch.gst_percent ?? 0}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, {
+                                    gst_percent: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                                  });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Opens</label>
+                              <input
+                                type="time"
+                                value={targetBranch.opening_time || '09:30'}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, { opening_time: e.target.value });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Closes</label>
+                              <input
+                                type="time"
+                                value={targetBranch.closing_time || '21:00'}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, { closing_time: e.target.value });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Weekly Off</label>
+                              <input
+                                type="text"
+                                placeholder="None"
+                                value={targetBranch.weekly_off_day || ''}
+                                onChange={async (e) => {
+                                  await updateSalonConfig(targetBranch.id, { weekly_off_day: e.target.value });
+                                  await loadSalons();
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                              />
+                            </div>
+                          </div>
+                        </div>
 
                         {/* 1B. Branch Manager WhatsApp & Google Maps Pin */}
                         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2381,17 +2757,25 @@ function SuperAdminContent() {
 
                         {/* 4B. Bulk Importer & Niche Starter Packs */}
                         <BulkImporterPanel
-                          onApplyImport={async (srv, stk, replaceExisting, starterPaletteId) => {
+                          onApplyImport={async (srv, stk, replaceExisting, starterPaletteId, rules) => {
                             await bulkImportMenuAndStock(targetBranch.id, srv, stk, replaceExisting);
+                            const ruleUpdates: Partial<Salon> = {};
+                            if (rules?.memberDiscountPercent !== undefined) {
+                              ruleUpdates.member_discount_percent = rules.memberDiscountPercent;
+                            }
+                            if (rules?.gstPercent !== undefined) {
+                              ruleUpdates.gst_percent = rules.gstPercent;
+                            }
                             if (starterPaletteId) {
                               const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === starterPaletteId);
                               if (pal) {
-                                await updateSalonConfig(targetBranch.id, {
-                                  shade_palette: pal.id,
-                                  primary_color: pal.primary,
-                                  secondary_color: pal.secondary,
-                                });
+                                ruleUpdates.shade_palette = pal.id;
+                                ruleUpdates.primary_color = pal.primary;
+                                ruleUpdates.secondary_color = pal.secondary;
                               }
+                            }
+                            if (Object.keys(ruleUpdates).length > 0) {
+                              await updateSalonConfig(targetBranch.id, ruleUpdates);
                             }
                             await loadSalons();
                             await loadCustomizationForSalon(targetBranch.id);
@@ -2762,7 +3146,7 @@ function SuperAdminContent() {
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">City *</label>
                   <input
@@ -2774,13 +3158,24 @@ function SuperAdminContent() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Chairs</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Normal Chairs</label>
                   <input
                     type="number"
                     min={1}
                     max={25}
-                    value={branchChairsInput}
-                    onChange={(e) => setBranchChairsInput(Number(e.target.value) || 5)}
+                    value={branchNormalChairsInput}
+                    onChange={(e) => setBranchNormalChairsInput(Math.max(1, Number(e.target.value) || 4))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">VIP Chairs</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    value={branchVipChairsInput}
+                    onChange={(e) => setBranchVipChairsInput(Math.max(0, Number(e.target.value) || 0))}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
                   />
                 </div>
@@ -2795,16 +3190,67 @@ function SuperAdminContent() {
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Branch Manager PIN (4-digit)</label>
-                <input
-                  type="tel"
-                  maxLength={4}
-                  value={branchPinInput}
-                  onChange={(e) => setBranchPinInput(e.target.value.replace(/\D/g, ''))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono font-bold text-slate-900"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-emerald-800 mb-1">Branch Manager WhatsApp</label>
+                  <input
+                    type="tel"
+                    value={branchManagerWaInput}
+                    onChange={(e) => setBranchManagerWaInput(e.target.value)}
+                    placeholder="e.g. 98XXXXXXXX"
+                    className="w-full px-3 py-2 rounded-xl bg-emerald-50/40 border border-emerald-200 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Google Maps Pin URL</label>
+                  <input
+                    type="url"
+                    value={branchMapsInput}
+                    onChange={(e) => setBranchMapsInput(e.target.value)}
+                    placeholder="https://maps.google.com/..."
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                  />
+                </div>
               </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Opens</label>
+                  <input
+                    type="time"
+                    value={branchOpeningInput}
+                    onChange={(e) => setBranchOpeningInput(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Closes</label>
+                  <input
+                    type="time"
+                    value={branchClosingInput}
+                    onChange={(e) => setBranchClosingInput(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Manager PIN</label>
+                  <input
+                    type="tel"
+                    maxLength={4}
+                    value={branchPinInput}
+                    onChange={(e) => setBranchPinInput(e.target.value.replace(/\D/g, ''))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono font-bold text-slate-900"
+                  />
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={branchCloneMenuInput}
+                  onChange={(e) => setBranchCloneMenuInput(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600"
+                />
+                <span>1-Click Clone Parent Menu, Staff &amp; Theme</span>
+              </label>
               <div className="pt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setAddBranchTarget(null)} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
                   Cancel
@@ -2919,11 +3365,6 @@ function SuperAdminContent() {
           </div>
         </div>
       )}
-      <DemoVideoModal
-        salon={videoModalSalon}
-        demoUrl={videoModalSalon ? getFullDemoUrl(videoModalSalon) : ''}
-        onClose={() => setVideoModalSalon(null)}
-      />
     </div>
   );
 }

@@ -280,6 +280,18 @@ export async function createCustomSalon(input: {
   normal_chair_image_url?: string;
   vip_chair_image_url?: string;
   hide_stock_lookbook?: boolean;
+  storefront_mode?: 'editorial_2d' | 'spatial_3d';
+  interior_photo_url?: string;
+  member_discount_percent?: number;
+  gst_percent?: number;
+  logo_is_dark_ink?: boolean;
+  pwa_icon_url?: string;
+  opening_time?: string;
+  closing_time?: string;
+  weekly_off_day?: string;
+  address?: string;
+  branch_label?: string;
+  branch_pin?: string;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
   mockStore.clearDeletedTombstone(created.slug);
@@ -852,22 +864,32 @@ export async function addBranchToBrand(
     city: string;
     address: string;
     total_chairs: number;
+    normal_chairs_count?: number;
+    vip_chairs_count?: number;
     whatsapp_number?: string;
+    branch_manager_whatsapp?: string;
     branch_pin?: string;
+    opening_time?: string;
+    closing_time?: string;
+    weekly_off_day?: string;
+    google_maps_url?: string;
+    clone_parent_menu?: boolean;
   }
 ): Promise<{ salon?: Salon; upgradeRequired?: { nextTier: PlanTier; reason: string } }> {
   const res = mockStore.addBranchToBrand(parentSalonId, branchInput);
   if (res.salon && isSupabaseConfigured && supabase) {
     try {
-      await supabase.from('salons').upsert([res.salon], { onConflict: 'slug' });
-      const services = mockStore.getServices(res.salon.id);
-      const staff = mockStore.getStaff(res.salon.id);
-      const inv = mockStore.getInventory(res.salon.id);
-      await Promise.all([
-        supabase.from('services').upsert(services, { onConflict: 'id' }),
-        supabase.from('staff').upsert(staff, { onConflict: 'id' }),
-        supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
-      ]);
+      await syncSalonToSupabase(res.salon);
+      if (branchInput.clone_parent_menu !== false) {
+        const services = mockStore.getServices(res.salon.id);
+        const staff = mockStore.getStaff(res.salon.id);
+        const inv = mockStore.getInventory(res.salon.id);
+        await Promise.all([
+          supabase.from('services').upsert(services, { onConflict: 'id' }),
+          supabase.from('staff').upsert(staff, { onConflict: 'id' }),
+          supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
+        ]);
+      }
     } catch {
       // fallback
     }

@@ -5,14 +5,14 @@ export async function GET(req: NextRequest) {
   const name = searchParams.get('name') || 'Salon Autopilot OS';
   const slug = searchParams.get('salon') || 'aura';
   const color = searchParams.get('color') || '#18181b';
-  const logo = searchParams.get('logo');
+  const logo = searchParams.get('pwa_icon') || searchParams.get('logo');
   const startUrl = `/?salon=${encodeURIComponent(slug)}&name=${encodeURIComponent(name)}`;
 
   const icons =
     logo && (logo.startsWith('https://') || logo.startsWith('data:image/'))
       ? [
-          { src: logo, sizes: '192x192', type: 'image/webp', purpose: 'any maskable' },
-          { src: logo, sizes: '512x512', type: 'image/webp', purpose: 'any maskable' },
+          { src: logo, sizes: '192x192', type: logo.startsWith('data:image/png') ? 'image/png' : 'image/webp', purpose: 'any' },
+          { src: logo, sizes: '512x512', type: logo.startsWith('data:image/png') ? 'image/png' : 'image/webp', purpose: 'any' },
         ]
       : [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

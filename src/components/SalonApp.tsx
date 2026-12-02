@@ -161,7 +161,9 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         name: salon.name,
         color: salon.primary_color,
       });
-      if (salon.logo_url && salon.logo_url.length < 2000) {
+      if (salon.pwa_icon_url && salon.pwa_icon_url.length < 3000) {
+        mParams.set('pwa_icon', salon.pwa_icon_url);
+      } else if (salon.logo_url && salon.logo_url.length < 2000) {
         mParams.set('logo', salon.logo_url);
       }
       manifestLink.href = `/api/manifest?${mParams.toString()}`;
@@ -310,16 +312,56 @@ export const SalonApp: React.FC<SalonAppProps> = ({
     );
   }
 
+  const formatTime12h = (hhmm?: string): string => {
+    if (!hhmm || !hhmm.includes(':')) return hhmm || '09:30';
+    const [hStr, mStr] = hhmm.split(':');
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (Number.isNaN(h)) return hhmm;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(Number.isNaN(m) ? 0 : m).padStart(2, '0')} ${ampm}`;
+  };
+
+  const openClosePill = (() => {
+    const openT = salon.opening_time || '09:30';
+    const closeT = salon.closing_time || '21:00';
+    const now = new Date();
+    const weekday = now.toLocaleDateString('en-US', { weekday: 'long', timeZone: salon.timezone || 'Asia/Kolkata' });
+    if (salon.weekly_off_day && salon.weekly_off_day.toLowerCase() !== 'none' && weekday.toLowerCase() === salon.weekly_off_day.toLowerCase()) {
+      return { isOpen: false, label: `Closed Today (${salon.weekly_off_day})` };
+    }
+    const hhmmNow = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: salon.timezone || 'Asia/Kolkata' });
+    const isOpen = hhmmNow >= openT && hhmmNow <= closeT;
+    return {
+      isOpen,
+      label: isOpen ? `Open Now • Closes ${formatTime12h(closeT)}` : `Opens ${formatTime12h(openT)}`,
+    };
+  })();
+
   return (
     <div className="relative min-h-screen flex flex-col overflow-x-hidden">
-      {/* Cross-Branch Switcher Bar (shown when Parent Brand has 2+ branches) */}
-      {brandBranches.length >= 2 && (
-        <div className="bg-stone-900 text-white px-4 py-2 border-b border-stone-800">
-          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs">
-            <span className="font-semibold text-stone-300">
-              Select Branch ({brandBranches.length}):
+      {/* Top Branch Switcher & Live Hours Pill */}
+      <div className="bg-stone-900 text-white px-4 py-2 border-b border-stone-800">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                openClosePill.isOpen
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${openClosePill.isOpen ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              {openClosePill.label}
             </span>
+          </div>
+
+          {brandBranches.length >= 2 && (
             <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-stone-400 mr-1">
+                Branch ({brandBranches.length}):
+              </span>
               {brandBranches.map((b, idx) => {
                 const active = b.id === salon.id;
                 return (
@@ -338,9 +380,9 @@ export const SalonApp: React.FC<SalonAppProps> = ({
                 );
               })}
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
       {/* White-Label Header */}
       <WhiteLabelHeader
@@ -542,7 +584,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
             {/* Salon Info */}
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <SalonMonogram salon={salon} sizeClass="w-9 h-9 rounded-full" />
+                <SalonMonogram salon={salon} sizeClass="w-9 h-9 rounded-full" onDarkBg />
                 <h3 className="font-bold text-lg text-white">{salon.name}</h3>
               </div>
               <p className="text-xs text-stone-400 leading-relaxed">
@@ -557,18 +599,27 @@ export const SalonApp: React.FC<SalonAppProps> = ({
             {/* Timings & Address */}
             <div className="space-y-2 text-xs text-stone-300">
               <h4 className="font-bold text-stone-100 text-sm mb-2">Location &amp; Hours</h4>
-              <p className="flex items-start gap-2">
-                <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                <span>{salon.address}</span>
-              </p>
+              {salon.address && (
+                <p className="flex items-start gap-2">
+                  <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <span>{salon.address}</span>
+                </p>
+              )}
               <p className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                <span>Open All 7 Days: {salon.opening_time} AM - {salon.closing_time} PM</span>
+                <span>
+                  {salon.weekly_off_day && salon.weekly_off_day.toLowerCase() !== 'none'
+                    ? `Closed ${salon.weekly_off_day} • `
+                    : 'Open All 7 Days: '}
+                  {formatTime12h(salon.opening_time)} - {formatTime12h(salon.closing_time)}
+                </span>
               </p>
-              <p className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                <span>Direct Desk: {salon.phone}</span>
-              </p>
+              {salon.phone && (
+                <p className="flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <span>Direct Desk: {salon.phone}</span>
+                </p>
+              )}
             </div>
 
             {/* Quick Actions & White-Label Note */}

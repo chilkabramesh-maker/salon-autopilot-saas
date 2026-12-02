@@ -2,8 +2,9 @@
 
 import React, { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
-import { Service, ProductInventory, ServiceCategory } from '@/types';
+import { Service, ProductInventory } from '@/types';
 import { NICHE_STARTER_PACKS, NicheStarterPack } from '@/lib/palettes';
+import { parseUniversalServiceRows, parseDelimitedMenuText } from '@/utils/menuParser';
 import {
   FileSpreadsheet,
   Download,
@@ -19,28 +20,10 @@ interface BulkImporterPanelProps {
     services: Omit<Service, 'id' | 'salon_id'>[],
     inventory: Omit<ProductInventory, 'id' | 'salon_id'>[],
     replaceExisting: boolean,
-    starterPaletteId?: string
+    starterPaletteId?: string,
+    rules?: { memberDiscountPercent?: number; gstPercent?: number }
   ) => Promise<void> | void;
   title?: string;
-}
-
-const VALID_CATEGORIES: ServiceCategory[] = [
-  'Haircuts & Styling',
-  'Facials & Skin',
-  'Hair Spa & Keratin',
-  'Bridal & Grooming',
-  'Massage',
-];
-
-function normalizeCategory(raw?: string): ServiceCategory {
-  if (!raw) return 'Haircuts & Styling';
-  const lower = raw.toLowerCase();
-  if (lower.includes('facial') || lower.includes('skin') || lower.includes('laser')) return 'Facials & Skin';
-  if (lower.includes('spa') || lower.includes('keratin') || lower.includes('color')) return 'Hair Spa & Keratin';
-  if (lower.includes('bridal') || lower.includes('groom') || lower.includes('makeup')) return 'Bridal & Grooming';
-  if (lower.includes('massage') || lower.includes('reflex')) return 'Massage';
-  const exact = VALID_CATEGORIES.find((c) => c.toLowerCase() === lower);
-  return exact || 'Haircuts & Styling';
 }
 
 export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
@@ -49,6 +32,7 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
 }) => {
   const [previewServices, setPreviewServices] = useState<Omit<Service, 'id' | 'salon_id'>[]>([]);
   const [previewStock, setPreviewStock] = useState<Omit<ProductInventory, 'id' | 'salon_id'>[]>([]);
+  const [detectedRules, setDetectedRules] = useState<{ memberDiscountPercent?: number; gstPercent?: number }>({});
   const [pasteText, setPasteText] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -102,29 +86,6 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
     setTimeout(() => setStatusMsg(''), 3000);
   };
 
-  const parseServiceRows = (rows: Record<string, unknown>[]): Omit<Service, 'id' | 'salon_id'>[] => {
-    return rows
-      .filter((r) => Boolean(r['Service Name'] || r['name'] || r['Service']))
-      .map((r) => {
-        const name = String(r['Service Name'] || r['name'] || r['Service'] || '').trim();
-        const cat = normalizeCategory(String(r['Category'] || r['category'] || ''));
-        const price = Math.max(0, Number(r['Price'] || r['price'] || 499) || 499);
-        const duration = Math.max(10, Number(r['Duration_Mins'] || r['duration_minutes'] || 45) || 45);
-        const popRaw = String(r['Popular'] || r['is_popular'] || '').toLowerCase();
-        const linkedItem = String(r['Linked_Stock_Item'] || '').trim();
-        return {
-          category: cat,
-          name,
-          description: `${cat} treatment (${duration} mins)`,
-          duration_minutes: duration,
-          price,
-          image_url: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=600&q=80',
-          required_product_tags: linkedItem ? [linkedItem.toLowerCase()] : [],
-          is_popular: popRaw === 'yes' || popRaw === 'true' || popRaw === '1',
-        };
-      });
-  };
-
   const parseStockRows = (rows: Record<string, unknown>[]): Omit<ProductInventory, 'id' | 'salon_id'>[] => {
     return rows
       .filter((r) => Boolean(r['Item_Name'] || r['name'] || r['Product']))
@@ -150,21 +111,48 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const servicesSheet = wb.Sheets['Services'] || wb.Sheets[wb.SheetNames[0]];
-      const stockSheet = wb.Sheets['Stock'];
-      const srvRows = servicesSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(servicesSheet) : [];
-      const stkRows = stockSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(stockSheet) : [];
-      const parsedSrv = parseServiceRows(srvRows);
-      const parsedStk = parseStockRows(stkRows);
+      let parsedSrv: Omit<Service, 'id' | 'salon_id'>[] = [];
+      let parsedStk: Omit<ProductInventory, 'id' | 'salon_id'>[] = [];
+      let rules: { memberDiscountPercent?: number; gstPercent?: number } = {};
+
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        const text = await file.text();
+        const res = parseDelimitedMenuText(text);
+        parsedSrv = res.services;
+        rules = {
+          memberDiscountPercent: res.detectedMemberDiscount,
+          gstPercent: res.detectedGstPercent,
+        };
+      } else {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const servicesSheet = wb.Sheets['Services'] || wb.Sheets[wb.SheetNames[0]];
+        const stockSheet = wb.Sheets['Stock'];
+        const srvRows = servicesSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(servicesSheet) : [];
+        const stkRows = stockSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(stockSheet) : [];
+        const res = parseUniversalServiceRows(srvRows);
+        parsedSrv = res.services;
+        parsedStk = parseStockRows(stkRows);
+        rules = {
+          memberDiscountPercent: res.detectedMemberDiscount,
+          gstPercent: res.detectedGstPercent,
+        };
+      }
+
       if (parsedSrv.length === 0 && parsedStk.length === 0) {
         setErrorMsg('No valid Services or Stock rows detected. Check column headers.');
         return;
       }
       setPreviewServices(parsedSrv);
       setPreviewStock(parsedStk);
-      setStatusMsg(`Loaded ${parsedSrv.length} services & ${parsedStk.length} stock items for preview.`);
+      setDetectedRules(rules);
+      setStatusMsg(
+        `Loaded ${parsedSrv.length} services & ${parsedStk.length} stock items${
+          rules.memberDiscountPercent || rules.gstPercent
+            ? ` (Auto-detected: ${rules.memberDiscountPercent || 0}% Member Discount, ${rules.gstPercent || 0}% GST)`
+            : ''
+        }.`
+      );
     } catch {
       setErrorMsg('Failed to read spreadsheet file. Try downloading the sample .xlsx template.');
     }
@@ -173,34 +161,24 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
   const handleParsePaste = () => {
     setErrorMsg('');
     if (!pasteText.trim()) return;
-    const lines = pasteText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const parsed: Omit<Service, 'id' | 'salon_id'>[] = [];
-    lines.forEach((line, idx) => {
-      const cols = line.includes('\t') ? line.split('\t') : line.split(',');
-      if (idx === 0 && cols[0]?.toLowerCase().includes('service')) return;
-      if (!cols[0]?.trim()) return;
-      const price = Math.max(0, Number((cols[2] || cols[1] || '499').replace(/[^\d.]/g, '')) || 499);
-      const duration = Math.max(10, Number((cols[3] || '45').replace(/[^\d]/g, '')) || 45);
-      parsed.push({
-        category: normalizeCategory(cols[1]),
-        name: cols[0].trim(),
-        description: `${normalizeCategory(cols[1])} treatment (${duration} mins)`,
-        duration_minutes: duration,
-        price,
-        image_url: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=600&q=80',
-        required_product_tags: [],
-        is_popular: String(cols[4] || '').toLowerCase().includes('yes'),
-      });
-    });
-    if (parsed.length === 0) {
-      setErrorMsg('Could not parse pasted rows. Use Format: Service Name [Tab/Comma] Category [Tab/Comma] Price [Tab/Comma] Duration');
+    const res = parseDelimitedMenuText(pasteText);
+    if (res.services.length === 0) {
+      setErrorMsg('Could not parse pasted rows. Paste CSV or Tab-separated rows with Service, Category, Price.');
       return;
     }
-    setPreviewServices(parsed);
-    setStatusMsg(`Parsed ${parsed.length} pasted service rows.`);
+    const rules = {
+      memberDiscountPercent: res.detectedMemberDiscount,
+      gstPercent: res.detectedGstPercent,
+    };
+    setPreviewServices(res.services);
+    setDetectedRules(rules);
+    setStatusMsg(
+      `Parsed ${res.services.length} pasted service rows${
+        rules.memberDiscountPercent || rules.gstPercent
+          ? ` (${rules.memberDiscountPercent || 0}% Member Discount, ${rules.gstPercent || 0}% GST detected)`
+          : ''
+      }.`
+    );
   };
 
   const handleSelectPack = async (pack: NicheStarterPack) => {
@@ -213,10 +191,11 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
 
   const handleApplyPreview = async () => {
     if (previewServices.length === 0 && previewStock.length === 0) return;
-    await onApplyImport(previewServices, previewStock, replaceExisting);
+    await onApplyImport(previewServices, previewStock, replaceExisting, undefined, detectedRules);
     setStatusMsg(`Imported ${previewServices.length} services & ${previewStock.length} stock items!`);
     setPreviewServices([]);
     setPreviewStock([]);
+    setDetectedRules({});
     setPasteText('');
     setTimeout(() => setStatusMsg(''), 4000);
   };
@@ -337,9 +316,13 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
           <div className="max-h-36 overflow-y-auto border border-slate-100 rounded-lg divide-y divide-slate-100 text-[11px]">
             {previewServices.slice(0, 8).map((s, i) => (
               <div key={i} className="px-2.5 py-1.5 flex items-center justify-between">
-                <span className="font-semibold text-slate-800">{s.name}</span>
+                <span className="font-semibold text-slate-800">
+                  {s.section && s.section !== 'UNISEX' ? `[${s.section}] ` : ''}
+                  {s.name}
+                </span>
                 <span className="text-slate-500">
-                  {s.category} • {s.duration_minutes}m • ₹{s.price}
+                  {s.category} • {s.duration_minutes}m •{' '}
+                  {s.pricing_type === 'variable' ? s.price_label || 'Quote on Consultation' : `₹${s.price}`}
                 </span>
               </div>
             ))}

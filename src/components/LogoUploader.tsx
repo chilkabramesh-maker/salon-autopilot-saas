@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Salon } from '@/types';
+import { processTransparentLogo } from '@/utils/logoProcessor';
 import { Upload, Trash2, Link as LinkIcon, Clipboard, CheckCircle2, Image as ImageIcon } from 'lucide-react';
 
 interface LogoUploaderProps {
@@ -10,125 +11,14 @@ interface LogoUploaderProps {
   primaryColor: string;
   blendWhite?: boolean;
   onToggleBlendWhite?: (val: boolean) => void;
-  onChange: (newLogoUrl: string) => void;
+  onChange: (newLogoUrl: string, meta?: { pwaIconUrl?: string; isDarkInk?: boolean }) => void;
   compact?: boolean;
 }
 
-/**
- * Optimizes raster image files via HTML5 Canvas preserving natural aspect ratio
- * (maxHeight: 200px, maxWidth: 200px) ensuring lightweight storage (under ~25-30 KB)
- * to eliminate localStorage QuotaExceededError and keep mobile load times instant.
- */
-async function optimizeImageToDataUrl(file: File): Promise<string> {
-  if (file.type === 'image/svg+xml') {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const maxHeight = 200;
-        const maxWidth = 200;
-        let width = img.width;
-        let height = img.height;
-
-        if (height > maxHeight) {
-          width = Math.round((width * maxHeight) / height);
-          height = maxHeight;
-        }
-        if (width > maxWidth) {
-          height = Math.round((height * maxWidth) / width);
-          width = maxWidth;
-        }
-
-        // Auto-trim empty white/transparent margins on upload
-        const rawCanvas = document.createElement('canvas');
-        rawCanvas.width = img.width;
-        rawCanvas.height = img.height;
-        const rawCtx = rawCanvas.getContext('2d');
-        let sx = 0, sy = 0, sw = img.width, sh = img.height;
-        if (rawCtx) {
-          rawCtx.drawImage(img, 0, 0);
-          try {
-            const imgData = rawCtx.getImageData(0, 0, img.width, img.height).data;
-            let minX = img.width, minY = img.height, maxX = 0, maxY = 0;
-            for (let y = 0; y < img.height; y++) {
-              for (let x = 0; x < img.width; x++) {
-                const idx = (y * img.width + x) * 4;
-                const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2], a = imgData[idx + 3];
-                const isNearWhite = r > 246 && g > 246 && b > 246;
-                if (a > 12 && !isNearWhite) {
-                  if (x < minX) minX = x;
-                  if (x > maxX) maxX = x;
-                  if (y < minY) minY = y;
-                  if (y > maxY) maxY = y;
-                }
-              }
-            }
-            if (maxX > minX && maxY > minY) {
-              const pad = 4;
-              sx = Math.max(0, minX - pad);
-              sy = Math.max(0, minY - pad);
-              sw = Math.min(img.width - sx, maxX - minX + 1 + pad * 2);
-              sh = Math.min(img.height - sy, maxY - minY + 1 + pad * 2);
-              width = sw;
-              height = sh;
-              if (height > maxHeight) {
-                width = Math.round((width * maxHeight) / height);
-                height = maxHeight;
-              }
-              if (width > maxWidth) {
-                height = Math.round((height * maxWidth) / width);
-                width = maxWidth;
-              }
-            }
-          } catch {
-            // ignore tainted canvas errors
-          }
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(String(e.target?.result || ''));
-          return;
-        }
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
-        let dataUrl = canvas.toDataURL('image/webp', 0.82);
-        if (dataUrl.length > 32000) {
-          dataUrl = canvas.toDataURL('image/webp', 0.65);
-        }
-        if (dataUrl.length > 32000) {
-          const scaleCanvas = document.createElement('canvas');
-          scaleCanvas.width = Math.round(width * 0.75);
-          scaleCanvas.height = Math.round(height * 0.75);
-          const sCtx = scaleCanvas.getContext('2d');
-          if (sCtx) {
-            sCtx.drawImage(canvas, 0, 0, scaleCanvas.width, scaleCanvas.height);
-            dataUrl = scaleCanvas.toDataURL('image/webp', 0.65);
-          }
-        }
-        resolve(dataUrl);
-      };
-      img.onerror = reject;
-      img.src = String(e.target?.result || '');
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-export const SalonMonogram: React.FC<{
-  salon: Pick<Salon, 'name' | 'logo_url' | 'primary_color' | 'logo_blend_white'>;
+export const IntegratedSalonLogo: React.FC<{
+  salon: Pick<Salon, 'name' | 'logo_url' | 'primary_color' | 'logo_blend_white'> & {
+    logo_is_dark_ink?: boolean;
+  };
   sizeClass?: string;
   logoHeightClass?: string;
   textClass?: string;
@@ -136,7 +26,7 @@ export const SalonMonogram: React.FC<{
 }> = ({
   salon,
   sizeClass = 'w-10 h-10',
-  logoHeightClass = 'h-11 sm:h-12 w-auto max-w-[180px]',
+  logoHeightClass = 'h-10 sm:h-11 w-auto max-w-[180px]',
   textClass = 'text-sm',
   onDarkBg = false,
 }) => {
@@ -155,17 +45,19 @@ export const SalonMonogram: React.FC<{
       .join('') || 'SL';
 
   if (salon.logo_url && !logoError) {
+    const isDarkInk = salon.logo_is_dark_ink !== false;
     const shouldBlend = !onDarkBg && salon.logo_blend_white !== false;
+    const darkSurfaceFilter = onDarkBg && isDarkInk ? 'brightness-0 invert drop-shadow-sm' : '';
     return (
-      <div className="flex items-center flex-shrink-0 py-0.5">
+      <div className="inline-flex items-center flex-shrink-0 bg-transparent border-0 p-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={salon.logo_url}
           alt={salon.name}
           onError={() => setLogoError(true)}
-          className={`${logoHeightClass} object-contain ${
-            shouldBlend ? 'mix-blend-multiply dark:mix-blend-normal dark:bg-white/95 dark:p-1 dark:rounded-lg' : 'rounded-lg'
-          }`}
+          className={`${logoHeightClass} object-contain bg-transparent border-0 shadow-none ${
+            shouldBlend ? 'mix-blend-multiply dark:brightness-0 dark:invert' : ''
+          } ${darkSurfaceFilter}`}
         />
       </div>
     );
@@ -173,13 +65,15 @@ export const SalonMonogram: React.FC<{
 
   return (
     <div
-      className={`${sizeClass} rounded-xl flex items-center justify-center text-white font-bold shadow-sm flex-shrink-0`}
+      className={`${sizeClass} rounded-xl flex items-center justify-center text-white font-bold flex-shrink-0`}
       style={{ backgroundColor: salon.primary_color }}
     >
       <span className={`${textClass} font-serif tracking-wider`}>{initials}</span>
     </div>
   );
 };
+
+export const SalonMonogram = IntegratedSalonLogo;
 
 export const LogoUploader: React.FC<LogoUploaderProps> = ({
   logoUrl,
@@ -198,9 +92,12 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
   const processFile = async (file: File) => {
     if (!file.type.startsWith('image/')) return;
     try {
-      const optimized = await optimizeImageToDataUrl(file);
-      onChange(optimized);
-      setStatusMsg('Logo optimized & applied!');
+      const processed = await processTransparentLogo(file);
+      onChange(processed.dataUrl, {
+        pwaIconUrl: processed.pwaIconDataUrl,
+        isDarkInk: processed.isDarkInk,
+      });
+      setStatusMsg('Background removed & logo integrated!');
       setTimeout(() => setStatusMsg(''), 2500);
     } catch {
       setStatusMsg('Could not process image.');

@@ -55,6 +55,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [phoneError, setPhoneError] = useState('');
   const [consentAgreed, setConsentAgreed] = useState(false);
   const [allergyNote, setAllergyNote] = useState('');
+  const [isVipMember, setIsVipMember] = useState(false);
 
   // Booking result state
   const [completedBooking, setCompletedBooking] = useState<Booking | null>(null);
@@ -122,9 +123,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const servicesSubtotal = selectedServices.reduce((sum, s) => sum + s.price, 0);
   const staffSurcharge = selectedStaff?.tier_surcharge || 0;
   const vipChairsCount = salon.vip_chairs_count ?? 0;
+  const hasVariablePrice = selectedServices.some((s) => s.pricing_type === 'variable' || s.price <= 0);
+  const rawSubtotal = selectedServices.reduce((sum, s) => sum + (s.pricing_type === 'variable' ? 0 : s.price), 0);
+  const memberDiscountPct = salon.member_discount_percent ?? 0;
+  const memberDiscountAmount =
+    isVipMember && memberDiscountPct > 0 ? Math.round((rawSubtotal * memberDiscountPct) / 100) : 0;
+  const gstPct = salon.gst_percent ?? 0;
   const vipChairLabel = salon.vip_chair_label || 'VIP Chair';
   const vipChairSurcharge = chairTier === 'vip' && vipChairsCount > 0 ? (salon.vip_chair_surcharge ?? 200) : 0;
-  const totalPrice = servicesSubtotal + staffSurcharge + vipChairSurcharge;
+  const discountedBase = Math.max(0, rawSubtotal - memberDiscountAmount) + staffSurcharge + vipChairSurcharge;
+  const gstAmount = gstPct > 0 ? Math.round((discountedBase * gstPct) / 100) : 0;
+  const totalPrice = discountedBase + gstAmount;
   const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration_minutes, 0);
   const requiresConsentWaiver = selectedServices.some((s) =>
     /(keratin|color|balayage|laser|peel|facial|chemical|smoothening)/i.test(
@@ -847,10 +856,38 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </span>
                     </div>
 
+                    {memberDiscountPct > 0 && (
+                      <label className="flex items-center justify-between pt-2 border-t border-stone-200/70 cursor-pointer">
+                        <span className="flex items-center gap-2 font-bold text-emerald-700">
+                          <input
+                            type="checkbox"
+                            checked={isVipMember}
+                            onChange={(e) => setIsVipMember(e.target.checked)}
+                            className="rounded border-emerald-400 text-emerald-600"
+                          />
+                          <span>VIP Member ({memberDiscountPct}% Off Services)</span>
+                        </span>
+                        <span className="font-bold text-emerald-700">
+                          {isVipMember ? `-${formatCurrency(memberDiscountAmount, salon)}` : 'Tap to apply'}
+                        </span>
+                      </label>
+                    )}
+
+                    {gstPct > 0 && (
+                      <div className="flex items-center justify-between font-medium text-stone-500">
+                        <span>Tax / GST ({gstPct}%):</span>
+                        <span className="font-semibold text-stone-700">+{formatCurrency(gstAmount, salon)}</span>
+                      </div>
+                    )}
+
                     <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-sm">
-                      <span className="font-bold text-stone-700">Total Payable:</span>
+                      <span className="font-bold text-stone-700">
+                        {hasVariablePrice ? 'Estimated Payable:' : 'Total Payable:'}
+                      </span>
                       <span className="font-black text-stone-900 text-base">
-                        {formatCurrency(totalPrice, salon)}
+                        {hasVariablePrice && totalPrice === 0
+                          ? 'Quote on Consultation'
+                          : `${formatCurrency(totalPrice, salon)}${hasVariablePrice ? ' + Quote' : ''}`}
                       </span>
                     </div>
                   </div>
