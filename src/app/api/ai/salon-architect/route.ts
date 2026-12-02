@@ -99,8 +99,8 @@ function runDeterministicArchitect(prompt: string): SalonArchitectBlueprint {
   else if (lower.includes('mocha') || lower.includes('espresso')) pal = LUXURY_SHADE_PALETTES.find((p) => p.id === 'espresso-mocha') || pal;
   else if (lower.includes('slate') || lower.includes('graphite')) pal = LUXURY_SHADE_PALETTES.find((p) => p.id === 'graphite-slate') || pal;
 
-  // Extract brand name if specified ("for <Name>" or "named <Name>")
-  const nameMatch = prompt.match(/(?:for|named|brand)\s+["']?([A-Za-z0-9 &']+?)["']?(?:\s+in\s+|\s+with\s+|$|,|\.)/i);
+  // Extract brand name if specified ("create <Name>", "for <Name>", or "named <Name>")
+  const nameMatch = prompt.match(/(?:create|for|named|brand)\s+["']?([A-Za-z0-9 &'.-]+?)["']?(?:\s+in\s+|\s+with\s+|$|,|\.)/i);
   const brandName = nameMatch ? nameMatch[1].trim() : `${city} Luxury Salon`;
 
   return {

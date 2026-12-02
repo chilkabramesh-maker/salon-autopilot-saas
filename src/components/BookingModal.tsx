@@ -491,7 +491,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                           <div className="text-right">
                             <span className="font-bold text-stone-900 text-sm">
-                              {formatCurrency(srv.price, salon)}
+                              {srv.pricing_type === 'variable' || srv.price <= 0
+                                ? srv.price_label || 'Quote on Consultation'
+                                : formatCurrency(srv.price, salon)}
                             </span>
                           </div>
                         </div>

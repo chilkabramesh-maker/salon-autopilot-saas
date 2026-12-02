@@ -436,27 +436,34 @@ function SuperAdminContent() {
       const data = await res.json();
       if (data?.ok && data?.blueprint) {
         const bp = data.blueprint;
-        if (bp.salonName) setPitchName(bp.salonName);
+        const primaryBranch = Array.isArray(bp.branches) && bp.branches.length > 0 ? bp.branches[0] : null;
+        const resolvedName = bp.brand_name || bp.salonName || '';
+        const resolvedNormal = primaryBranch?.normal_chairs_count ?? bp.normal_chairs_count ?? bp.normalChairs ?? 5;
+        const resolvedVip = primaryBranch?.vip_chairs_count ?? bp.vip_chairs_count ?? bp.vipChairs ?? 1;
+        const resolvedDiscount = bp.member_discount_percent ?? bp.memberDiscountPercent ?? 0;
+        const resolvedGst = bp.gst_percent ?? bp.gstPercent ?? 0;
+
+        if (resolvedName) setPitchName(resolvedName);
         if (bp.city) handleCityPreset(bp.city);
         if (bp.address) setPitchAddress(bp.address);
-        if (typeof bp.normalChairs === 'number') setPitchNormalChairs(bp.normalChairs);
-        if (typeof bp.vipChairs === 'number') setPitchVipChairs(bp.vipChairs);
+        setPitchNormalChairs(resolvedNormal);
+        setPitchVipChairs(resolvedVip);
         if (bp.vipLabel) setPitchVipLabel(bp.vipLabel);
         if (typeof bp.vipSurcharge === 'number') setPitchVipSurcharge(bp.vipSurcharge);
-        if (typeof bp.memberDiscountPercent === 'number') setPitchMemberDiscount(bp.memberDiscountPercent);
-        if (typeof bp.gstPercent === 'number') setPitchGstPercent(bp.gstPercent);
-        if (bp.openingTime) setPitchOpeningTime(bp.openingTime);
-        if (bp.closingTime) setPitchClosingTime(bp.closingTime);
-        if (bp.storefrontMode) setPitchStorefrontMode(bp.storefrontMode);
-        if (bp.shadePalette) setPitchShadePalette(bp.shadePalette);
-        if (bp.primaryColor) setPitchColor(bp.primaryColor);
-        if (bp.secondaryColor) setPitchSecondaryColor(bp.secondaryColor);
-        if (bp.planTier) setPitchPlanTier(bp.planTier);
+        setPitchMemberDiscount(resolvedDiscount);
+        setPitchGstPercent(resolvedGst);
+        if (bp.opening_time || bp.openingTime) setPitchOpeningTime(bp.opening_time || bp.openingTime);
+        if (bp.closing_time || bp.closingTime) setPitchClosingTime(bp.closing_time || bp.closingTime);
+        if (bp.storefront_mode || bp.storefrontMode) setPitchStorefrontMode(bp.storefront_mode || bp.storefrontMode);
+        if (bp.shade_palette || bp.shadePalette) setPitchShadePalette(bp.shade_palette || bp.shadePalette);
+        if (bp.primary_color || bp.primaryColor) setPitchColor(bp.primary_color || bp.primaryColor);
+        if (bp.secondary_color || bp.secondaryColor) setPitchSecondaryColor(bp.secondary_color || bp.secondaryColor);
+        if (bp.plan_tier || bp.planTier) setPitchPlanTier(bp.plan_tier || bp.planTier);
         if (Array.isArray(bp.starterServices) && bp.starterServices.length > 0 && pitchServicesOverride.length === 0) {
           setPitchServicesOverride(bp.starterServices);
         }
         setAiArchitectMessage(
-          `AI Architect (${bp.engine === 'gemini' ? 'Gemini Pro' : 'Smart Rule Engine'}) configured ${bp.salonName} • ${bp.normalChairs} Normal + ${bp.vipChairs} VIP Chairs${bp.memberDiscountPercent ? ` • ${bp.memberDiscountPercent}% Member Off` : ''}${bp.gstPercent ? ` • ${bp.gstPercent}% GST` : ''}`
+          `AI Architect (${bp.engine === 'gemini' ? 'Gemini Pro' : 'Smart Rule Engine'}) configured ${resolvedName || bp.city} • ${resolvedNormal} Normal + ${resolvedVip} VIP Chairs${resolvedDiscount ? ` • ${resolvedDiscount}% Member Off` : ''}${resolvedGst ? ` • ${resolvedGst}% GST` : ''}`
         );
       }
     } catch {
