@@ -110,7 +110,7 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
   };
 
   return (
-    <section className="max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-20 mb-8">
+    <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 relative z-20 mb-8">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
