@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Salon, Staff, Service, Booking, TimeSlot } from '@/types';
 import { formatINR, formatCurrency, getISTDateString, getISTTimeString, getOrCreateDeviceId, buildWhatsAppUrl, getStaffDutyDisplay, isStaffOnDutyAtTime, handleImageFallback } from '@/lib/utils';
-import { createNewBooking, getTimeSlots } from '@/lib/storage';
+import { createNewBooking, getTimeSlots, countActiveUnpaidBookings, recordConsentWaiver } from '@/lib/storage';
 import { BookingPass } from './BookingPass';
 import confetti from 'canvas-confetti';
 import { 
@@ -53,6 +53,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [phoneError, setPhoneError] = useState('');
+  const [consentAgreed, setConsentAgreed] = useState(false);
+  const [allergyNote, setAllergyNote] = useState('');
 
   // Booking result state
   const [completedBooking, setCompletedBooking] = useState<Booking | null>(null);
@@ -124,6 +126,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const vipChairSurcharge = chairTier === 'vip' && vipChairsCount > 0 ? (salon.vip_chair_surcharge ?? 200) : 0;
   const totalPrice = servicesSubtotal + staffSurcharge + vipChairSurcharge;
   const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration_minutes, 0);
+  const requiresConsentWaiver = selectedServices.some((s) =>
+    /(keratin|color|balayage|laser|peel|facial|chemical|smoothening)/i.test(
+      `${s.name} ${s.category}`
+    )
+  );
 
   // Auto-highlight VIP Chair for Bridal or Keratin packages when VIP chairs exist (runs unconditionally)
   useEffect(() => {
@@ -169,6 +176,92 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setPhoneError('');
 
     try {
+      const devId = getOrCreateDeviceId();
+
+      // Anti-Spam Guard: max 2 active unpaid bookings per phone/device
+      const isOnlinePayRequired =
+        Boolean(salon.pinelabs_enabled) &&
+        salon.pinelabs_payment_mode &&
+        salon.pinelabs_payment_mode !== 'pay_at_salon';
+
+      if (!isOnlinePayRequired && countActiveUnpaidBookings(salon.id, cleanPhone, devId) >= 2) {
+        setPhoneError('Anti-Spam Guard: Max 2 active unpaid bookings allowed per mobile/device.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (requiresConsentWaiver && !consentAgreed) {
+        setPhoneError('Please tick the 10-second Digital Allergy & Patch-Test Consent Waiver.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (requiresConsentWaiver && consentAgreed) {
+        await recordConsentWaiver(salon.id, {
+          customer_name: customerName.trim(),
+          customer_phone: cleanPhone,
+          service_names: selectedServices.map((s) => s.name),
+          allergies_noted: allergyNote.trim() || 'None declared',
+          patch_test_agreed: true,
+        });
+      }
+
+      let paymentMeta: Partial<Booking> = {
+        payment_status: 'pay_at_salon',
+        payment_gateway: 'cash',
+      };
+
+      if (isOnlinePayRequired) {
+        const orderRes = await fetch('/api/payments/pinelabs/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            salonId: salon.id,
+            salonSlug: salon.slug,
+            serviceIds: selectedServices.map((s) => s.id),
+            chairTier,
+            staffSurcharge,
+            customerPhone: cleanPhone,
+            customerName: customerName.trim(),
+          }),
+        });
+        const orderJson = await orderRes.json();
+        if (!orderRes.ok || !orderJson.ok) {
+          setPhoneError(orderJson.error || 'Could not initiate Pine Labs order.');
+          setIsSubmitting(false);
+          return;
+        }
+
+        const simPaymentId = `PLPAY-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`;
+        const verifyRes = await fetch('/api/payments/pinelabs/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            salonId: salon.id,
+            pine_order_id: orderJson.pine_order_id,
+            pine_payment_id: simPaymentId,
+            amount_paise: orderJson.amount_paise,
+            order_token: orderJson.order_token,
+            sandbox: true,
+          }),
+        });
+        const verifyJson = await verifyRes.json();
+        if (!verifyRes.ok || !verifyJson.verified) {
+          setPhoneError(verifyJson.error || 'Payment signature verification failed.');
+          setIsSubmitting(false);
+          return;
+        }
+
+        paymentMeta = {
+          payment_status:
+            salon.pinelabs_payment_mode === 'full_prepayment' ? 'paid_full' : 'advance_paid',
+          payment_gateway: 'pinelabs',
+          pine_order_id: orderJson.pine_order_id,
+          pine_payment_id: simPaymentId,
+          amount_paid_online: orderJson.final_charge_amount,
+        };
+      }
+
       const normalCount = salon.normal_chairs_count ?? salon.total_chairs ?? 5;
       const newBooking = await createNewBooking({
         salon_id: salon.id,
@@ -187,7 +280,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         chair_label: chairTier === 'vip' && vipChairsCount > 0 ? `${vipChairLabel} #1` : undefined,
         total_price: totalPrice,
         status: 'confirmed',
-        device_id: getOrCreateDeviceId(),
+        device_id: devId,
+        consent_signed: requiresConsentWaiver ? consentAgreed : undefined,
+        consent_signed_at: requiresConsentWaiver && consentAgreed ? new Date().toISOString() : undefined,
+        ...paymentMeta,
       });
 
       setCompletedBooking(newBooking);
@@ -761,6 +857,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         No password needed! We will instantly send your Chair Pass to this WhatsApp number.
                       </p>
                     </div>
+
+                    {requiresConsentWaiver && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                        <div className="text-[11px] font-bold text-amber-900">
+                          10-Second Digital Allergy &amp; Patch-Test Consent Waiver
+                        </div>
+                        <input
+                          type="text"
+                          value={allergyNote}
+                          onChange={(e) => setAllergyNote(e.target.value)}
+                          placeholder="Any scalp/skin allergies? (leave blank if none)"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-amber-200 text-xs text-stone-900"
+                        />
+                        <label className="flex items-start gap-2 text-[11px] text-amber-900 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={consentAgreed}
+                            onChange={(e) => setConsentAgreed(e.target.checked)}
+                            className="mt-0.5 rounded border-amber-400 text-amber-600"
+                          />
+                          <span>
+                            I confirm I have no undisclosed chemical allergies and consent to patch-test guidelines.
+                          </span>
+                        </label>
+                      </div>
+                    )}
 
                     {phoneError && (
                       <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5">

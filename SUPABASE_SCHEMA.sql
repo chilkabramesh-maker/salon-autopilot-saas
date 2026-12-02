@@ -247,3 +247,36 @@ alter table public.salons add column if not exists calling_code text default '91
 alter table public.salons add column if not exists timezone text default 'Asia/Kolkata';
 alter table public.salons add column if not exists tax_label text default 'Includes GST';
 alter table public.salons add column if not exists min_loyalty_bill_inr integer default 300;
+alter table public.salons add column if not exists launch_mode text default 'demo';
+alter table public.salons add column if not exists custom_domain text;
+alter table public.salons add column if not exists ssl_status text default 'Custom';
+alter table public.salons add column if not exists shade_palette text default 'obsidian-gold';
+alter table public.salons add column if not exists pinelabs_enabled boolean default false;
+alter table public.salons add column if not exists pinelabs_payment_mode text default 'pay_at_salon';
+alter table public.salons add column if not exists pinelabs_advance_type text default 'flat';
+alter table public.salons add column if not exists pinelabs_advance_amount integer default 199;
+alter table public.salons add column if not exists pinelabs_fee_rule text default 'absorb';
+alter table public.salons add column if not exists pinelabs_merchant_id text;
+alter table public.salons add column if not exists pinelabs_client_id text;
+alter table public.salons add column if not exists pinelabs_client_secret_enc text;
+alter table public.salons add column if not exists pinelabs_webhook_secret_enc text;
+alter table public.salons add column if not exists receptionist_pin text default '5678';
+alter table public.salons add column if not exists packages_json jsonb;
+alter table public.salons add column if not exists lookbook_json jsonb;
+alter table public.salons add column if not exists audit_logs_json jsonb;
+alter table public.salons add column if not exists staff_salary_json jsonb;
+alter table public.salons add column if not exists consent_waivers_json jsonb;
+alter table public.salons add column if not exists wallet_balances_json jsonb;
+
+-- Pine Labs Replay Lock Table (Unique payment_id / pine_order_id enforcement)
+create table if not exists public.payment_transactions (
+  id text primary key,
+  salon_id text references public.salons(id) on delete cascade,
+  pine_order_id text unique not null,
+  pine_payment_id text unique,
+  booking_id text,
+  amount_paise integer not null,
+  status text default 'created',
+  signature_verified boolean default false,
+  created_at timestamptz default now()
+);

@@ -13,8 +13,13 @@ import {
   PlanBilling,
   PlanTier,
   SuperAdminConfig,
-  StaffDutyStatus
+  StaffDutyStatus,
+  CashAuditEntry,
+  StaffSalarySettlement,
+  ConsentWaiverRecord,
+  CustomerWallet
 } from '@/types';
+import { DEFAULT_LOOKBOOK_ITEMS, DEFAULT_SALON_PACKAGES } from './palettes';
 import { 
   SEED_SALONS, 
   SEED_STAFF, 
@@ -724,6 +729,20 @@ class MockStore {
     timezone?: string;
     tax_label?: string;
     min_loyalty_bill_inr?: number;
+    secondary_color?: string;
+    shade_palette?: string;
+    launch_mode?: 'demo' | 'production';
+    custom_domain?: string;
+    subscription_expires_at?: string;
+    pinelabs_enabled?: boolean;
+    pinelabs_payment_mode?: 'pay_at_salon' | 'booking_advance' | 'full_prepayment';
+    pinelabs_advance_type?: 'flat' | 'percent';
+    pinelabs_advance_amount?: number;
+    pinelabs_fee_rule?: 'absorb' | 'convenience_fee';
+    pinelabs_merchant_id?: string;
+    pinelabs_client_id?: string;
+    services_override?: Omit<Service, 'id' | 'salon_id'>[];
+    inventory_override?: Omit<ProductInventory, 'id' | 'salon_id'>[];
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -783,7 +802,24 @@ class MockStore {
       phone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
       whatsapp_number: fullWa,
       primary_color: input.primary_color || preset.defaultColor,
-      secondary_color: '#d97706',
+      secondary_color: input.secondary_color || '#d97706',
+      shade_palette: input.shade_palette || 'obsidian-gold',
+      launch_mode: input.launch_mode || 'demo',
+      custom_domain: input.custom_domain || '',
+      ssl_status: input.custom_domain ? 'Active' : 'Custom',
+      pinelabs_enabled: Boolean(input.pinelabs_enabled),
+      pinelabs_payment_mode: input.pinelabs_payment_mode || 'pay_at_salon',
+      pinelabs_advance_type: input.pinelabs_advance_type || 'flat',
+      pinelabs_advance_amount: input.pinelabs_advance_amount ?? 199,
+      pinelabs_fee_rule: input.pinelabs_fee_rule || 'absorb',
+      pinelabs_merchant_id: input.pinelabs_merchant_id || '',
+      pinelabs_client_id: input.pinelabs_client_id || '',
+      lookbook_json: JSON.parse(JSON.stringify(DEFAULT_LOOKBOOK_ITEMS)),
+      packages_json: JSON.parse(JSON.stringify(DEFAULT_SALON_PACKAGES)),
+      audit_logs_json: [],
+      staff_salary_json: [],
+      consent_waivers_json: [],
+      wallet_balances_json: [],
       logo_url: input.logo_url || '',
       hero_banner_url: SEED_SALONS[0].hero_banner_url,
       google_rating: 4.9,
@@ -809,10 +845,12 @@ class MockStore {
       plan_tier: input.plan_tier || 'Platinum',
       plan_billing: input.plan_billing || 'Quarterly',
       plan_amount: input.plan_amount ?? 12999,
-      subscription_expires_at: getISTDateString(new Date(Date.now() + 90 * 86400000)),
+      subscription_expires_at:
+        input.subscription_expires_at || getISTDateString(new Date(Date.now() + 90 * 86400000)),
       grace_buffer_days: 5,
       agency_whatsapp: '919823045678',
-      renewal_date: getISTDateString(new Date(Date.now() + 90 * 86400000)),
+      renewal_date:
+        input.subscription_expires_at || getISTDateString(new Date(Date.now() + 90 * 86400000)),
       logo_blend_white: true,
       meta_title: preset.metaTitleTemplate.replace('{name}', input.name),
       meta_description: preset.metaDescTemplate.replace('{name}', input.name),
@@ -835,8 +873,12 @@ class MockStore {
     this.state.inventory = this.state.inventory.filter((i) => i.salon_id !== salonId && !i.id.startsWith(`inv-${slug}-`));
     this.state.bookings = this.state.bookings.filter((b) => b.salon_id !== salonId);
 
-    // Populate regional TS/AP services for this salon
-    const newServices: Service[] = preset.services.map((srv, idx) => ({
+    // Populate regional TS/AP services or custom/bulk starter services for this salon
+    const sourceServices =
+      input.services_override && input.services_override.length > 0
+        ? input.services_override
+        : preset.services;
+    const newServices: Service[] = sourceServices.map((srv, idx) => ({
       ...srv,
       id: `srv-${slug}-${idx + 1}`,
       salon_id: salonId,
@@ -844,18 +886,26 @@ class MockStore {
     this.state.services.push(...newServices);
     newSalon.services_json = newServices;
 
-    // Clone staff for this salon
+    // Clone staff for this salon (Salary-based primary pay structure)
     const newStaff: Staff[] = SEED_STAFF.slice(0, Math.max(3, input.total_chairs)).map((st, idx) => ({
       ...st,
       id: `staff-${slug}-${idx + 1}`,
       salon_id: salonId,
       chair_number: idx + 1,
+      pay_model: st.pay_model || 'salary',
+      base_salary_monthly: st.base_salary_monthly || (st.tier === 'Senior Expert' ? 32000 : st.tier === 'Intermediate' ? 22000 : 15000),
+      incentive_percent: st.incentive_percent || 0,
+      leave_deduction_per_day: st.leave_deduction_per_day || 600,
     }));
     this.state.staff.push(...newStaff);
     newSalon.staff_json = newStaff;
 
-    // Clone inventory for this salon
-    const newInv: ProductInventory[] = SEED_INVENTORY.map((inv, idx) => ({
+    // Clone inventory or bulk/niche starter inventory
+    const sourceInv =
+      input.inventory_override && input.inventory_override.length > 0
+        ? input.inventory_override
+        : SEED_INVENTORY;
+    const newInv: ProductInventory[] = sourceInv.map((inv, idx) => ({
       ...inv,
       id: `inv-${slug}-${idx + 1}`,
       salon_id: salonId,
@@ -1597,6 +1647,222 @@ class MockStore {
   public getReels(salonId: string): InstagramReel[] {
     const list = this.state.reels.filter((r) => r.salon_id === salonId);
     return list.length > 0 ? list : this.state.reels.filter((r) => r.salon_id === SEED_SALONS[0].id);
+  }
+
+  public cloneSalon(sourceSalonId: string, newName: string, newCity?: string): Salon | null {
+    const src = this.state.salons.find((s) => s.id === sourceSalonId || s.slug === sourceSalonId);
+    if (!src) return null;
+    const srcServices = this.getServices(src.id).map((s) => ({
+      category: s.category,
+      name: s.name,
+      description: s.description,
+      duration_minutes: s.duration_minutes,
+      price: s.price,
+      image_url: s.image_url,
+      required_product_tags: s.required_product_tags || [],
+      is_popular: s.is_popular,
+    }));
+    const srcInv = this.getInventory(src.id).map((i) => ({
+      name: i.name,
+      brand: i.brand,
+      category: i.category,
+      stock_units: i.stock_units,
+      max_units: i.max_units,
+      low_stock_threshold: i.low_stock_threshold,
+      unit_cost_inr: i.unit_cost_inr,
+      supplier_name: i.supplier_name,
+      supplier_whatsapp: i.supplier_whatsapp,
+      linked_service_ids: [],
+    }));
+    const cloned = this.createCustomSalon({
+      name: newName,
+      city: newCity || src.city,
+      whatsapp_number: src.whatsapp_number,
+      total_chairs: src.total_chairs,
+      normal_chairs_count: src.normal_chairs_count,
+      vip_chairs_count: src.vip_chairs_count,
+      vip_chair_label: src.vip_chair_label,
+      vip_chair_surcharge: src.vip_chair_surcharge,
+      primary_color: src.primary_color,
+      secondary_color: src.secondary_color,
+      shade_palette: src.shade_palette,
+      plan_tier: src.plan_tier,
+      plan_billing: src.plan_billing,
+      plan_amount: src.plan_amount,
+      feature_flags: { ...src.feature_flags },
+      country_code: src.country_code,
+      currency_code: src.currency_code,
+      currency_symbol: src.currency_symbol,
+      calling_code: src.calling_code,
+      timezone: src.timezone,
+      tax_label: src.tax_label,
+      min_loyalty_bill_inr: src.min_loyalty_bill_inr,
+      services_override: srcServices,
+      inventory_override: srcInv,
+    });
+    this.addSuperAdminLog(`Cloned blueprint from ${src.name} -> ${cloned.name}`, 'completion');
+    return cloned;
+  }
+
+  public bulkImportMenuAndStock(
+    salonId: string,
+    services: Omit<Service, 'id' | 'salon_id'>[],
+    inventory: Omit<ProductInventory, 'id' | 'salon_id'>[],
+    replaceExisting = false
+  ): { servicesCount: number; inventoryCount: number } {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (!salon) return { servicesCount: 0, inventoryCount: 0 };
+
+    if (replaceExisting) {
+      if (services.length > 0) {
+        this.state.services = this.state.services.filter((s) => s.salon_id !== salonId);
+      }
+      if (inventory.length > 0) {
+        this.state.inventory = this.state.inventory.filter((i) => i.salon_id !== salonId);
+      }
+    }
+
+    const addedInv: ProductInventory[] = inventory.map((inv, idx) => ({
+      ...inv,
+      id: `inv-${salon.slug}-imp-${Date.now()}-${idx}`,
+      salon_id: salonId,
+    }));
+    this.state.inventory.unshift(...addedInv);
+
+    const addedSrv: Service[] = services.map((srv, idx) => ({
+      ...srv,
+      id: `srv-${salon.slug}-imp-${Date.now()}-${idx}`,
+      salon_id: salonId,
+    }));
+    this.state.services.unshift(...addedSrv);
+
+    salon.services_json = this.getServices(salonId);
+    salon.inventory_json = this.getInventory(salonId);
+    this.addLog(
+      salonId,
+      `Bulk imported ${addedSrv.length} services & ${addedInv.length} stock items`,
+      'completion'
+    );
+    this.saveToLocalStorage();
+    return { servicesCount: addedSrv.length, inventoryCount: addedInv.length };
+  }
+
+  public addCashAuditEntry(
+    salonId: string,
+    entry: Omit<CashAuditEntry, 'id' | 'salon_id' | 'timestamp'>
+  ): CashAuditEntry {
+    const record: CashAuditEntry = {
+      ...entry,
+      id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      salon_id: salonId,
+      timestamp: new Date().toISOString(),
+    };
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (salon) {
+      salon.audit_logs_json = [record, ...(salon.audit_logs_json || [])].slice(0, 200);
+    }
+    this.addLog(salonId, `[${entry.actor_role.toUpperCase()}] ${entry.details}`, 'security');
+    this.saveToLocalStorage();
+    return record;
+  }
+
+  public settleStaffSalary(
+    salonId: string,
+    settlement: Omit<StaffSalarySettlement, 'id' | 'salon_id' | 'settled_at'>
+  ): StaffSalarySettlement {
+    const record: StaffSalarySettlement = {
+      ...settlement,
+      id: `sal-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      salon_id: salonId,
+      settled_at: new Date().toISOString(),
+    };
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (salon) {
+      salon.staff_salary_json = [record, ...(salon.staff_salary_json || [])];
+      this.addCashAuditEntry(salonId, {
+        actor_role: 'master',
+        action_type: 'salary_settled',
+        details: `Manual salary settled for ${settlement.staff_name} (${settlement.month_label}) via ${settlement.payment_method}: ₹${settlement.net_paid}`,
+        amount_delta: -settlement.net_paid,
+      });
+    }
+    this.saveToLocalStorage();
+    return record;
+  }
+
+  public purchaseSalonPackage(
+    salonId: string,
+    pkgId: string,
+    customerName: string,
+    customerPhone: string
+  ): CustomerWallet | null {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (!salon) return null;
+    const pkgs = salon.packages_json || DEFAULT_SALON_PACKAGES;
+    const pkg = pkgs.find((p) => p.id === pkgId);
+    if (!pkg) return null;
+    const expires = new Date(Date.now() + pkg.valid_days * 86400000);
+    const wallet: CustomerWallet = {
+      id: `wal-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      salon_id: salonId,
+      customer_phone: customerPhone.replace(/\D/g, '').slice(-10),
+      customer_name: customerName,
+      package_id: pkg.id,
+      package_title: pkg.title,
+      sessions_remaining: pkg.sessions_count,
+      total_sessions: pkg.sessions_count,
+      purchased_at: getISTDateString(),
+      expires_at: getISTDateString(expires),
+    };
+    salon.wallet_balances_json = [wallet, ...(salon.wallet_balances_json || [])];
+    this.addLog(salonId, `Membership Wallet issued: ${customerName} (${pkg.title})`, 'loyalty');
+    this.saveToLocalStorage();
+    return wallet;
+  }
+
+  public redeemPackageSession(salonId: string, walletId: string): CustomerWallet | null {
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (!salon) return null;
+    const w = (salon.wallet_balances_json || []).find((item) => item.id === walletId);
+    if (!w || w.sessions_remaining <= 0) return null;
+    w.sessions_remaining -= 1;
+    this.addLog(
+      salonId,
+      `Redeemed 1 session from ${w.customer_name}'s ${w.package_title} (${w.sessions_remaining} left)`,
+      'loyalty'
+    );
+    this.saveToLocalStorage();
+    return w;
+  }
+
+  public recordConsentWaiver(
+    salonId: string,
+    waiver: Omit<ConsentWaiverRecord, 'id' | 'salon_id' | 'signed_at'>
+  ): ConsentWaiverRecord {
+    const record: ConsentWaiverRecord = {
+      ...waiver,
+      id: `waiver-${Date.now()}`,
+      salon_id: salonId,
+      signed_at: new Date().toISOString(),
+    };
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    if (salon) {
+      salon.consent_waivers_json = [record, ...(salon.consent_waivers_json || [])].slice(0, 150);
+    }
+    this.saveToLocalStorage();
+    return record;
+  }
+
+  public countActiveUnpaidBookings(salonId: string, phone: string, deviceId?: string): number {
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    return this.state.bookings.filter((b) => {
+      if (b.salon_id !== salonId) return false;
+      if (b.status !== 'confirmed') return false;
+      if (b.payment_status === 'advance_paid' || b.payment_status === 'paid_full') return false;
+      const samePhone = cleanPhone && b.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone;
+      const sameDev = deviceId && b.device_id === deviceId;
+      return Boolean(samePhone || sameDev);
+    }).length;
   }
 
   public resetToDefaults(): void {

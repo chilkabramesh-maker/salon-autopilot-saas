@@ -81,6 +81,97 @@ export interface Salon {
   services_json?: Service[];
   inventory_json?: ProductInventory[];
   staff_json?: Staff[];
+  launch_mode?: 'demo' | 'production';
+  custom_domain?: string;
+  ssl_status?: 'Active' | 'Pending' | 'Custom';
+  shade_palette?: string;
+  pinelabs_enabled?: boolean;
+  pinelabs_payment_mode?: 'pay_at_salon' | 'booking_advance' | 'full_prepayment';
+  pinelabs_advance_type?: 'flat' | 'percent';
+  pinelabs_advance_amount?: number;
+  pinelabs_fee_rule?: 'absorb' | 'convenience_fee';
+  pinelabs_merchant_id?: string;
+  pinelabs_client_id?: string;
+  pinelabs_client_secret_enc?: string;
+  pinelabs_webhook_secret_enc?: string;
+  receptionist_pin?: string;
+  packages_json?: SalonPackage[];
+  lookbook_json?: LookbookItem[];
+  audit_logs_json?: CashAuditEntry[];
+  staff_salary_json?: StaffSalarySettlement[];
+  consent_waivers_json?: ConsentWaiverRecord[];
+  wallet_balances_json?: CustomerWallet[];
+}
+
+export interface SalonPackage {
+  id: string;
+  title: string;
+  description: string;
+  sessions_count: number;
+  price: number;
+  valid_days: number;
+  category: string;
+}
+
+export interface CustomerWallet {
+  id: string;
+  salon_id: string;
+  customer_phone: string;
+  customer_name: string;
+  package_id: string;
+  package_title: string;
+  sessions_remaining: number;
+  total_sessions: number;
+  purchased_at: string;
+  expires_at: string;
+}
+
+export interface LookbookItem {
+  id: string;
+  title: string;
+  category: string;
+  before_image_url: string;
+  after_image_url: string;
+  stylist_name: string;
+  service_id?: string;
+  price_label: string;
+}
+
+export interface CashAuditEntry {
+  id: string;
+  salon_id: string;
+  timestamp: string;
+  actor_role: 'master' | 'branch' | 'receptionist';
+  action_type: 'discount' | 'price_override' | 'void_session' | 'salary_settled' | 'pinelabs_config';
+  details: string;
+  amount_delta?: number;
+}
+
+export interface StaffSalarySettlement {
+  id: string;
+  salon_id: string;
+  staff_id: string;
+  staff_name: string;
+  month_label: string;
+  base_salary: number;
+  leave_deductions: number;
+  incentive_amount: number;
+  net_paid: number;
+  revenue_generated: number;
+  services_count: number;
+  payment_method: 'Cash' | 'Bank Transfer';
+  settled_at: string;
+}
+
+export interface ConsentWaiverRecord {
+  id: string;
+  salon_id: string;
+  customer_name: string;
+  customer_phone: string;
+  service_names: string[];
+  allergies_noted: string;
+  patch_test_agreed: boolean;
+  signed_at: string;
 }
 
 export interface Staff {
@@ -102,6 +193,10 @@ export interface Staff {
   employment_status?: 'active' | 'left';
   joined_date?: string;
   phone?: string;
+  pay_model?: 'salary' | 'salary_plus_incentive';
+  base_salary_monthly?: number;
+  incentive_percent?: number;
+  leave_deduction_per_day?: number;
 }
 
 export type ServiceCategory =
@@ -155,6 +250,15 @@ export interface Booking {
   completed_at?: string;
   is_walkin?: boolean;
   created_at: string;
+  payment_status?: 'unpaid' | 'advance_paid' | 'paid_full' | 'pay_at_salon';
+  payment_gateway?: 'pinelabs' | 'cash' | 'upi_desk';
+  pine_order_id?: string;
+  pine_payment_id?: string;
+  amount_paid_online?: number;
+  consent_signed?: boolean;
+  consent_signed_at?: string;
+  discount_amount?: number;
+  price_override_reason?: string;
 }
 
 export interface LoyaltyAuditEntry {

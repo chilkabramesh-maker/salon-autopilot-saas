@@ -13,7 +13,11 @@ import {
   PlanBilling,
   PlanTier,
   SuperAdminConfig,
-  StaffDutyStatus
+  StaffDutyStatus,
+  CashAuditEntry,
+  StaffSalarySettlement,
+  ConsentWaiverRecord,
+  CustomerWallet
 } from '@/types';
 import { mockStore } from './mockStore';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
@@ -254,6 +258,20 @@ export async function createCustomSalon(input: {
   timezone?: string;
   tax_label?: string;
   min_loyalty_bill_inr?: number;
+  secondary_color?: string;
+  shade_palette?: string;
+  launch_mode?: 'demo' | 'production';
+  custom_domain?: string;
+  subscription_expires_at?: string;
+  pinelabs_enabled?: boolean;
+  pinelabs_payment_mode?: 'pay_at_salon' | 'booking_advance' | 'full_prepayment';
+  pinelabs_advance_type?: 'flat' | 'percent';
+  pinelabs_advance_amount?: number;
+  pinelabs_fee_rule?: 'absorb' | 'convenience_fee';
+  pinelabs_merchant_id?: string;
+  pinelabs_client_id?: string;
+  services_override?: Omit<Service, 'id' | 'salon_id'>[];
+  inventory_override?: Omit<ProductInventory, 'id' | 'salon_id'>[];
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
   mockStore.clearDeletedTombstone(created.slug);
@@ -896,4 +914,78 @@ export async function markStaffLeft(staffId: string): Promise<Staff | null> {
     }
   }
   return updated;
+}
+
+export async function cloneSalonBlueprint(sourceSalonId: string, newName: string, newCity?: string): Promise<Salon | null> {
+  const cloned = mockStore.cloneSalon(sourceSalonId, newName, newCity);
+  if (!cloned) return null;
+  lastCloudSyncStatus = await syncSalonToSupabase(cloned);
+  return cloned;
+}
+
+export async function bulkImportMenuAndStock(
+  salonId: string,
+  services: Omit<Service, 'id' | 'salon_id'>[],
+  inventory: Omit<ProductInventory, 'id' | 'salon_id'>[],
+  replaceExisting = false
+): Promise<{ servicesCount: number; inventoryCount: number }> {
+  const res = mockStore.bulkImportMenuAndStock(salonId, services, inventory, replaceExisting);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) {
+    lastCloudSyncStatus = await syncSalonToSupabase(salon);
+  }
+  return res;
+}
+
+export async function addCashAuditEntry(
+  salonId: string,
+  entry: Omit<CashAuditEntry, 'id' | 'salon_id' | 'timestamp'>
+): Promise<CashAuditEntry> {
+  const rec = mockStore.addCashAuditEntry(salonId, entry);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) await syncSalonToSupabase(salon);
+  return rec;
+}
+
+export async function settleStaffSalary(
+  salonId: string,
+  settlement: Omit<StaffSalarySettlement, 'id' | 'salon_id' | 'settled_at'>
+): Promise<StaffSalarySettlement> {
+  const rec = mockStore.settleStaffSalary(salonId, settlement);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) await syncSalonToSupabase(salon);
+  return rec;
+}
+
+export async function purchaseSalonPackage(
+  salonId: string,
+  pkgId: string,
+  customerName: string,
+  customerPhone: string
+): Promise<CustomerWallet | null> {
+  const rec = mockStore.purchaseSalonPackage(salonId, pkgId, customerName, customerPhone);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) await syncSalonToSupabase(salon);
+  return rec;
+}
+
+export async function redeemPackageSession(salonId: string, walletId: string): Promise<CustomerWallet | null> {
+  const rec = mockStore.redeemPackageSession(salonId, walletId);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) await syncSalonToSupabase(salon);
+  return rec;
+}
+
+export async function recordConsentWaiver(
+  salonId: string,
+  waiver: Omit<ConsentWaiverRecord, 'id' | 'salon_id' | 'signed_at'>
+): Promise<ConsentWaiverRecord> {
+  const rec = mockStore.recordConsentWaiver(salonId, waiver);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) await syncSalonToSupabase(salon);
+  return rec;
+}
+
+export function countActiveUnpaidBookings(salonId: string, phone: string, deviceId?: string): number {
+  return mockStore.countActiveUnpaidBookings(salonId, phone, deviceId);
 }

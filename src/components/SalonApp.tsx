@@ -26,6 +26,7 @@ import { buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AIStyleAdvisor } from '@/components/AIStyleAdvisor';
 import { MirrorExperienceBanner } from '@/components/MirrorExperienceBanner';
 import { WalkInModeBanner } from '@/components/WalkInModeBanner';
+import { LookbookAndPackages } from '@/components/LookbookAndPackages';
 import { 
   Phone, 
   MessageCircle, 
@@ -133,7 +134,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       document.documentElement.style.setProperty('--primary-color', salon.primary_color);
       document.documentElement.style.setProperty('--secondary-color', salon.secondary_color);
       document.title = `${salon.name} | Online Booking & VIP Rewards`;
-      // Dynamic browser favicon
+      // Dynamic browser favicon & dynamic PWA manifest
       if (salon.logo_url) {
         let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
         if (!link) {
@@ -143,6 +144,21 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         }
         link.href = salon.logo_url;
       }
+      let manifestLink = document.querySelector<HTMLLinkElement>("link[rel='manifest']");
+      if (!manifestLink) {
+        manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        document.head.appendChild(manifestLink);
+      }
+      const mParams = new URLSearchParams({
+        salon: salon.slug,
+        name: salon.name,
+        color: salon.primary_color,
+      });
+      if (salon.logo_url && salon.logo_url.length < 2000) {
+        mParams.set('logo', salon.logo_url);
+      }
+      manifestLink.href = `/api/manifest?${mParams.toString()}`;
     }
   }, [salon]);
 
@@ -361,6 +377,21 @@ export const SalonApp: React.FC<SalonAppProps> = ({
           selectedServiceIds={selectedServiceIds}
           onToggleService={handleToggleService}
           onProceedToBook={() => setIsBookingOpen(true)}
+        />
+
+        {/* Before & After Lookbook + Prepaid Membership Wallets */}
+        <LookbookAndPackages
+          salon={salon}
+          services={visibleServices}
+          onBookLook={(cat) => {
+            const match = visibleServices.find((s) => s.category === cat) || visibleServices[0];
+            if (match) setSelectedServiceIds([match.id]);
+            setIsBookingOpen(true);
+          }}
+          onRefreshSalon={async () => {
+            const updated = await getSalonData(salon.slug);
+            setSalon(updated);
+          }}
         />
 
         {/* Instagram Showcase (Reels) */}

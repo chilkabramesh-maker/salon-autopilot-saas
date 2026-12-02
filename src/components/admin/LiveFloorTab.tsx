@@ -5,9 +5,11 @@ import { Salon, Booking, AutopilotLog } from '@/types';
 import { 
   fastForwardChairTimer, 
   completeChairAutopilot, 
-  verifyArrivalAndStartChair 
+  verifyArrivalAndStartChair,
+  updateBookingStatus,
+  addCashAuditEntry
 } from '@/lib/storage';
-import { formatCurrency, formatISTDateTime, maskIndianPhone } from '@/lib/utils';
+import { formatCurrency, formatISTDateTime, maskIndianPhone, buildWhatsAppUrl } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -25,7 +27,9 @@ import {
   Phone,
   Eye,
   EyeOff,
-  Crown
+  Crown,
+  MessageCircle,
+  Ban
 } from 'lucide-react';
 
 interface LiveFloorTabProps {
@@ -33,6 +37,7 @@ interface LiveFloorTabProps {
   bookings: Booking[];
   logs: AutopilotLog[];
   searchQuery?: string;
+  actorRole?: 'master' | 'branch' | 'receptionist';
   onRefresh: () => void;
 }
 
@@ -41,6 +46,7 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
   bookings,
   logs,
   searchQuery = '',
+  actorRole = 'master',
   onRefresh,
 }) => {
   const [mounted, setMounted] = useState(false);
@@ -261,6 +267,12 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                             <Scissors className="w-3 h-3" />
                             {active.staff_name || 'Expert'} • {formatCurrency(active.total_price, salon)}
                           </p>
+                          {(active.payment_status === 'advance_paid' || active.payment_status === 'paid_full') && (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              <ShieldCheck className="w-3 h-3" />
+                              VERIFIED PAID (Pine Labs)
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -308,6 +320,12 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                       <span className="text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
                         Awaiting Arrival
                       </span>
+                      {(b.payment_status === 'advance_paid' || b.payment_status === 'paid_full') && (
+                        <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3" />
+                          VERIFIED PAID (Pine Labs)
+                        </span>
+                      )}
                       {b.fraud_flag && (
                         <span
                           title={b.fraud_flag}
@@ -348,15 +366,47 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                       )}
                     </div>
                   </div>
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => handleSeatConfirmed(b.id)}
-                    className="px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    style={{ backgroundColor: salon.primary_color }}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Verify Arrival &amp; Start Chair</span>
-                  </motion.button>
+                  <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                    <a
+                      href={buildWhatsAppUrl(
+                        b.customer_phone,
+                        `Hi ${b.customer_name}! Friendly 2-hour reminder for your appointment at *${salon.name}* (${salon.city}) today at *${b.booking_time}* (Chair #${b.chair_number}). See you soon!`,
+                        salon.calling_code || '91'
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center gap-1"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>2h Reminder</span>
+                    </a>
+                    <motion.button
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => handleSeatConfirmed(b.id)}
+                      className="px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      style={{ backgroundColor: salon.primary_color }}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Verify Arrival &amp; Start Chair</span>
+                    </motion.button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await updateBookingStatus(b.id, 'cancelled');
+                        await addCashAuditEntry(salon.id, {
+                          actor_role: actorRole,
+                          action_type: 'void_session',
+                          details: `Voided appointment ${b.id} (${b.customer_name}, ${formatCurrency(b.total_price, salon)})`,
+                          amount_delta: -b.total_price,
+                        });
+                        onRefresh();
+                      }}
+                      title="Void & Log Audit Entry"
+                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

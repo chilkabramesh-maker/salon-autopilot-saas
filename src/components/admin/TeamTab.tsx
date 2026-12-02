@@ -7,6 +7,7 @@ import {
   markStaffLeft,
   updateStaffDuty,
   updateSalonConfig,
+  settleStaffSalary,
 } from '@/lib/storage';
 import {
   formatINR,
@@ -40,6 +41,7 @@ interface TeamTabProps {
   staff: Staff[];
   bookings: Booking[];
   searchQuery?: string;
+  isOwnerMaster?: boolean;
   onRefresh?: () => void;
 }
 
@@ -57,8 +59,14 @@ export const TeamTab: React.FC<TeamTabProps> = ({
   staff,
   bookings,
   searchQuery = '',
+  isOwnerMaster = true,
   onRefresh,
 }) => {
+  const [settlingStaffId, setSettlingStaffId] = useState<string | null>(null);
+  const [salaryMethod, setSalaryMethod] = useState<'Cash' | 'Bank Transfer'>('Bank Transfer');
+  const [incentiveToggle, setIncentiveToggle] = useState<Record<string, boolean>>({});
+  const [leaveDaysMap, setLeaveDaysMap] = useState<Record<string, number>>({});
+  const [salarySettledToast, setSalarySettledToast] = useState('');
   const [teamFilter, setTeamFilter] = useState<TeamFilter>('active');
   const [showAddModal, setShowAddModal] = useState(false);
   const [confirmLeaveId, setConfirmLeaveId] = useState<string | null>(null);
@@ -473,6 +481,152 @@ export const TeamTab: React.FC<TeamTabProps> = ({
               </motion.div>
             );
           })}
+        </div>
+      )}
+
+      {/* Owner-Only Manual Salary Settlement Ledger (Zero Auto-Bank Deductions) */}
+      {isOwnerMaster && activeTeam.length > 0 && (
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <IndianRupee className="w-4 h-4 text-emerald-600" />
+                <span>Owner-Only Manual Salary Settlement Ledger</span>
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Salary-based pay structure (zero auto-bank deductions). Track Normal vs. VIP chairs, revenue generated &amp; settle manually.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={salaryMethod}
+                onChange={(e) => setSalaryMethod(e.target.value as 'Cash' | 'Bank Transfer')}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800"
+              >
+                <option value="Bank Transfer">Method: Bank Transfer</option>
+                <option value="Cash">Method: Cash Drawer</option>
+              </select>
+            </div>
+          </div>
+
+          {salarySettledToast && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{salarySettledToast}</span>
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pr-3">Stylist</th>
+                  <th className="py-2 px-3">Services &amp; Chairs</th>
+                  <th className="py-2 px-3">Revenue Gen.</th>
+                  <th className="py-2 px-3">Base Salary</th>
+                  <th className="py-2 px-3">Leaves</th>
+                  <th className="py-2 px-3">Incentive %</th>
+                  <th className="py-2 pl-3 text-right">Net &amp; Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {activeTeam.map((member) => {
+                  const memberDone = bookings.filter(
+                    (b) => b.staff_id === member.id && b.status === 'completed'
+                  );
+                  const normalChairsCount = memberDone.filter((b) => b.chair_tier !== 'vip').length;
+                  const vipChairsCount = memberDone.filter((b) => b.chair_tier === 'vip').length;
+                  const revGen = memberDone.reduce((sum, b) => sum + b.total_price, 0);
+                  const baseSalary = member.base_salary_monthly ?? (member.tier === 'Senior Expert' ? 32000 : member.tier === 'Intermediate' ? 22000 : 15000);
+                  const leaves = leaveDaysMap[member.id] ?? (member.duty_status === 'full_holiday' ? 1 : 0);
+                  const leaveDed = leaves * (member.leave_deduction_per_day ?? 600);
+                  const incOn = incentiveToggle[member.id] ?? false;
+                  const incAmt = incOn ? Math.round(revGen * ((member.incentive_percent || 5) / 100)) : 0;
+                  const netPay = Math.max(0, baseSalary - leaveDed + incAmt);
+                  const monthLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+                  return (
+                    <tr key={member.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 pr-3">
+                        <div className="font-bold text-slate-900">{member.name}</div>
+                        <div className="text-[10px] text-slate-500">{member.tier} • Fixed Salary</div>
+                      </td>
+                      <td className="py-2.5 px-3 text-[11px] text-slate-700">
+                        <div>{memberDone.length} Completed</div>
+                        <div className="text-[10px] text-slate-500">
+                          {normalChairsCount} Normal • <span className="text-amber-700 font-semibold">{vipChairsCount} VIP</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 font-bold text-emerald-700">
+                        {formatINR(revGen)}
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-800">
+                        {formatINR(baseSalary)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <input
+                          type="number"
+                          min={0}
+                          max={30}
+                          value={leaves}
+                          onChange={(e) =>
+                            setLeaveDaysMap((prev) => ({ ...prev, [member.id]: Math.max(0, Number(e.target.value) || 0) }))
+                          }
+                          className="w-12 px-1.5 py-1 rounded border border-slate-200 bg-slate-50 text-center font-semibold"
+                        />
+                        <div className="text-[10px] text-rose-600">-{formatINR(leaveDed)}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <label className="inline-flex items-center gap-1 cursor-pointer text-[11px]">
+                          <input
+                            type="checkbox"
+                            checked={incOn}
+                            onChange={(e) =>
+                              setIncentiveToggle((prev) => ({ ...prev, [member.id]: e.target.checked }))
+                            }
+                            className="rounded border-slate-300 text-indigo-600"
+                          />
+                          <span>+{member.incentive_percent || 5}%</span>
+                        </label>
+                      </td>
+                      <td className="py-2.5 pl-3 text-right">
+                        <div className="font-black text-slate-900 mb-1">{formatINR(netPay)}</div>
+                        <button
+                          type="button"
+                          disabled={settlingStaffId === member.id}
+                          onClick={async () => {
+                            setSettlingStaffId(member.id);
+                            try {
+                              await settleStaffSalary(salon.id, {
+                                staff_id: member.id,
+                                staff_name: member.name,
+                                month_label: monthLabel,
+                                base_salary: baseSalary,
+                                leave_deductions: leaveDed,
+                                incentive_amount: incAmt,
+                                net_paid: netPay,
+                                revenue_generated: revGen,
+                                services_count: memberDone.length,
+                                payment_method: salaryMethod,
+                              });
+                              setSalarySettledToast(`Marked ${member.name}'s ${monthLabel} salary (${formatINR(netPay)}) settled via ${salaryMethod}!`);
+                              setTimeout(() => setSalarySettledToast(''), 4000);
+                              onRefresh?.();
+                            } finally {
+                              setSettlingStaffId(null);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold whitespace-nowrap"
+                        >
+                          {settlingStaffId === member.id ? 'Settling...' : `Mark Salary Settled (${salaryMethod})`}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

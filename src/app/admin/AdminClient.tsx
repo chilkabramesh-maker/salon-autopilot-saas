@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import * as XLSX from 'xlsx';
 import { 
   Salon, 
   Staff, 
@@ -40,6 +41,7 @@ import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { ProductSuppliersPanel } from '@/components/admin/ProductSuppliersPanel';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
+import { PineLabsConfigPanel } from '@/components/PineLabsConfigPanel';
 import { PwaInstallButton } from '@/components/admin/PwaInstallButton';
 import { ThemeSwitcher } from '@/components/ThemeProvider';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -79,7 +81,7 @@ function AdminDashboardContent() {
 
   const [isSupportMode, setIsSupportMode] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
-  const [loginRole, setLoginRole] = useState<'branch' | 'master'>('branch');
+  const [loginRole, setLoginRole] = useState<'branch' | 'master' | 'receptionist'>('branch');
   const [brandBranches, setBrandBranches] = useState<Salon[]>([]);
   const [branchScope, setBranchScope] = useState<string>('');
   const [activeTab, setActiveTab] = useState<AdminTab>('floor');
@@ -300,6 +302,7 @@ function AdminDashboardContent() {
         onUnlockWithRole={(role) => setLoginRole(role)}
         expectedPin={salon.branch_pin || salon.owner_pin || '1234'}
         masterPin={salon.owner_master_pin || '9999'}
+        receptionistPin={salon.receptionist_pin || '5678'}
         registeredPhone={salon.owner_phone || salon.whatsapp_number}
         onPinReset={async (newPin) => {
           await resetSalonOwnerPin(salon.id, newPin);
@@ -378,13 +381,14 @@ function AdminDashboardContent() {
     (l) => l.total_visits >= salon.loyalty_target_visits && !l.coupon_redeemed
   ).length;
 
+  const isReceptionist = loginRole === 'receptionist';
   const TABS: { id: AdminTab; keyHint: string; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'floor', keyHint: '1', label: 'Live Floor', shortLabel: 'Floor', icon: <Armchair className="w-4 h-4" />, badge: activeChairsCount },
-    ...(salon.feature_flags.enable_loyalty ? [{ id: 'retention' as const, keyHint: '2', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount }] : []),
-    { id: 'qr', keyHint: '3', label: 'Smart QR Kit', shortLabel: 'QR Kit', icon: <QrCode className="w-4 h-4" /> },
-    ...(salon.feature_flags.enable_staff_tiers ? [{ id: 'team' as const, keyHint: '4', label: 'Team & Tiers', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> }] : []),
-    ...(salon.feature_flags.enable_inventory ? [{ id: 'stock' as const, keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount }] : []),
-    { id: 'settings', keyHint: '6', label: 'Menu & Settings', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> },
+    ...(!isReceptionist && salon.feature_flags.enable_loyalty ? [{ id: 'retention' as const, keyHint: '2', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount }] : []),
+    ...(!isReceptionist ? [{ id: 'qr' as const, keyHint: '3', label: 'Smart QR Kit', shortLabel: 'QR Kit', icon: <QrCode className="w-4 h-4" /> }] : []),
+    ...(salon.feature_flags.enable_staff_tiers ? [{ id: 'team' as const, keyHint: '4', label: isReceptionist ? 'Staff Attendance' : 'Team & Salary', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> }] : []),
+    ...(!isReceptionist && salon.feature_flags.enable_inventory ? [{ id: 'stock' as const, keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount }] : []),
+    ...(!isReceptionist ? [{ id: 'settings' as const, keyHint: '6', label: 'Menu & Settings', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> }] : []),
   ];
 
   const handleTogglePauseBookings = async () => {
@@ -701,7 +705,9 @@ function AdminDashboardContent() {
               Today&apos;s Pipeline
             </span>
             <div className="flex items-baseline justify-between mt-1">
-              <span className="text-2xl font-bold text-slate-900">{formatINR(todayRevenue)}</span>
+              <span className="text-2xl font-bold text-slate-900">
+                {isReceptionist ? '••• (Owner PIN)' : formatINR(todayRevenue)}
+              </span>
               <TrendingUp className="w-4 h-4 text-emerald-600" />
             </div>
           </div>
@@ -781,6 +787,7 @@ function AdminDashboardContent() {
                 bookings={bookings}
                 logs={logs}
                 searchQuery={searchQuery}
+                actorRole={loginRole}
                 onRefresh={loadAll}
               />
             )}
@@ -799,6 +806,7 @@ function AdminDashboardContent() {
                 staff={staff}
                 bookings={bookings}
                 searchQuery={searchQuery}
+                isOwnerMaster={!isReceptionist}
                 onRefresh={loadAll}
               />
             )}
@@ -968,6 +976,87 @@ function AdminDashboardContent() {
                   inventory={inventory}
                   onRefresh={loadAll}
                 />
+
+                {/* Pine Labs Online (Plural) Gateway Settings */}
+                <PineLabsConfigPanel
+                  salon={salon}
+                  onChange={(upd) => handleUpdateSalonSettings(upd)}
+                />
+
+                {/* Receptionist PIN, Excel Tax Export & Un-Deletable Cash Drawer Audit Log */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-indigo-600" />
+                      <span>Two-Tier PIN Lock &amp; Excel Tax Export</span>
+                    </h3>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Front-Desk Receptionist PIN (Floor &amp; Attendance Only)
+                      </label>
+                      <input
+                        type="tel"
+                        maxLength={4}
+                        value={salon.receptionist_pin || '5678'}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '').slice(0, 4);
+                          if (d.length === 4) handleUpdateSalonSettings({ receptionist_pin: d });
+                        }}
+                        className="w-28 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-mono font-bold text-sm text-slate-900"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const wb = XLSX.utils.book_new();
+                        const rows = bookings.map((b) => ({
+                          Booking_ID: b.id,
+                          Date: b.booking_date,
+                          Time: b.booking_time,
+                          Customer: b.customer_name,
+                          Phone: b.customer_phone,
+                          Services: b.service_names.join(', '),
+                          Chair: b.chair_number,
+                          Total_Amount: b.total_price,
+                          Payment_Status: b.payment_status || 'pay_at_salon',
+                          Status: b.status,
+                        }));
+                        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Bookings_Tax_Ledger');
+                        XLSX.writeFile(wb, `${salon.slug}-bookings-tax-export.xlsx`);
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2"
+                    >
+                      <span>Export Bookings &amp; Tax Ledger (.xlsx)</span>
+                    </button>
+                  </div>
+
+                  <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Un-Deletable Cash Drawer &amp; Void Audit Log ({(salon.audit_logs_json || []).length})
+                    </h3>
+                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 text-xs">
+                      {(salon.audit_logs_json || []).length === 0 ? (
+                        <p className="text-slate-400 py-4 text-center">
+                          No voids, price overrides, or salary settlements logged yet.
+                        </p>
+                      ) : (
+                        (salon.audit_logs_json || []).map((entry) => (
+                          <div key={entry.id} className="py-2 flex items-start justify-between gap-2">
+                            <div>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold mr-1.5">
+                                {entry.actor_role.toUpperCase()}
+                              </span>
+                              <span className="text-slate-800 font-medium">{entry.details}</span>
+                            </div>
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                              {new Date(entry.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </motion.div>

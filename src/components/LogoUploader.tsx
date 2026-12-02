@@ -48,6 +48,52 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
           width = maxWidth;
         }
 
+        // Auto-trim empty white/transparent margins on upload
+        const rawCanvas = document.createElement('canvas');
+        rawCanvas.width = img.width;
+        rawCanvas.height = img.height;
+        const rawCtx = rawCanvas.getContext('2d');
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (rawCtx) {
+          rawCtx.drawImage(img, 0, 0);
+          try {
+            const imgData = rawCtx.getImageData(0, 0, img.width, img.height).data;
+            let minX = img.width, minY = img.height, maxX = 0, maxY = 0;
+            for (let y = 0; y < img.height; y++) {
+              for (let x = 0; x < img.width; x++) {
+                const idx = (y * img.width + x) * 4;
+                const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2], a = imgData[idx + 3];
+                const isNearWhite = r > 246 && g > 246 && b > 246;
+                if (a > 12 && !isNearWhite) {
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+            if (maxX > minX && maxY > minY) {
+              const pad = 4;
+              sx = Math.max(0, minX - pad);
+              sy = Math.max(0, minY - pad);
+              sw = Math.min(img.width - sx, maxX - minX + 1 + pad * 2);
+              sh = Math.min(img.height - sy, maxY - minY + 1 + pad * 2);
+              width = sw;
+              height = sh;
+              if (height > maxHeight) {
+                width = Math.round((width * maxHeight) / height);
+                height = maxHeight;
+              }
+              if (width > maxWidth) {
+                height = Math.round((height * maxWidth) / width);
+                width = maxWidth;
+              }
+            }
+          } catch {
+            // ignore tainted canvas errors
+          }
+        }
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -56,7 +102,7 @@ async function optimizeImageToDataUrl(file: File): Promise<string> {
           resolve(String(e.target?.result || ''));
           return;
         }
-        ctx.drawImage(img, 0, 0, width, height);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
         let dataUrl = canvas.toDataURL('image/webp', 0.82);
         if (dataUrl.length > 32000) {
           dataUrl = canvas.toDataURL('image/webp', 0.65);
@@ -118,7 +164,7 @@ export const SalonMonogram: React.FC<{
           alt={salon.name}
           onError={() => setLogoError(true)}
           className={`${logoHeightClass} object-contain ${
-            shouldBlend ? 'mix-blend-multiply' : 'rounded-lg'
+            shouldBlend ? 'mix-blend-multiply dark:mix-blend-normal dark:bg-white/95 dark:p-1 dark:rounded-lg' : 'rounded-lg'
           }`}
         />
       </div>

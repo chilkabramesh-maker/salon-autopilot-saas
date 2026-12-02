@@ -23,9 +23,10 @@ import { SalonMonogram } from '@/components/LogoUploader';
 interface AdminPinGateProps {
   salon: Salon;
   onUnlock: () => void;
-  onUnlockWithRole?: (role: 'branch' | 'master') => void;
+  onUnlockWithRole?: (role: 'branch' | 'master' | 'receptionist') => void;
   expectedPin?: string;
   masterPin?: string;
+  receptionistPin?: string;
   registeredPhone?: string;
   onPinReset?: (newPin: string) => Promise<void> | void;
   title?: string;
@@ -42,6 +43,7 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
   onUnlockWithRole,
   expectedPin = '1234',
   masterPin,
+  receptionistPin,
   registeredPhone,
   onPinReset,
   title,
@@ -101,6 +103,10 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
     if (masterPin && !isSuperAdmin && candidate === masterPin) {
       setWrongAttempts(0);
       onUnlockWithRole?.('master');
+      onUnlock();
+    } else if (receptionistPin && !isSuperAdmin && candidate === receptionistPin) {
+      setWrongAttempts(0);
+      onUnlockWithRole?.('receptionist');
       onUnlock();
     } else if (candidate === expectedPin) {
       setWrongAttempts(0);

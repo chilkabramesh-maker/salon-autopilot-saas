@@ -24,11 +24,14 @@ import {
   updateBrandSubscription,
   deleteSalonBrand,
   deleteSalonBranch,
-  syncBranchFull
+  syncBranchFull,
+  cloneSalonBlueprint,
+  bulkImportMenuAndStock
 } from '@/lib/storage';
 import { mockStore } from '@/lib/mockStore';
 import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
+import { LUXURY_SHADE_PALETTES } from '@/lib/palettes';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import { normalizeSalon, PLAN_CATALOG, migratePlanTier, GLOBAL_COUNTRY_PRESETS, CountryPresetKey } from '@/lib/normalize';
 import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
@@ -38,6 +41,9 @@ import { LogoUploader, SalonMonogram } from '@/components/LogoUploader';
 import { ThemeSwitcher } from '@/components/ThemeProvider';
 import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { StockTab } from '@/components/admin/StockTab';
+import { BulkImporterPanel } from '@/components/BulkImporterPanel';
+import { PineLabsConfigPanel } from '@/components/PineLabsConfigPanel';
+import { DemoVideoModal } from '@/components/DemoVideoModal';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -70,7 +76,9 @@ import {
   Plus,
   AlertTriangle,
   Trash2,
-  Loader2
+  Loader2,
+  Film,
+  CopyPlus
 } from 'lucide-react';
 
 const ACCENT_SWATCHES = [
@@ -123,7 +131,22 @@ function SuperAdminContent() {
   const [pitchCity, setPitchCity] = useState('Hyderabad');
   const [pitchWa, setPitchWa] = useState('9876543210');
   const [pitchChairs, setPitchChairs] = useState(6);
-  const [pitchColor, setPitchColor] = useState('#9333ea');
+  const [pitchColor, setPitchColor] = useState('#18181b');
+  const [pitchSecondaryColor, setPitchSecondaryColor] = useState('#d4af37');
+  const [pitchShadePalette, setPitchShadePalette] = useState('obsidian-gold');
+  const [pitchLaunchMode, setPitchLaunchMode] = useState<'demo' | 'production'>('demo');
+  const [pitchCustomDomain, setPitchCustomDomain] = useState('');
+  const [pitchExpiryDate, setPitchExpiryDate] = useState('');
+  const [pitchServicesOverride, setPitchServicesOverride] = useState<Omit<Service, 'id' | 'salon_id'>[]>([]);
+  const [pitchInventoryOverride, setPitchInventoryOverride] = useState<Omit<ProductInventory, 'id' | 'salon_id'>[]>([]);
+  const [pitchPineLabs, setPitchPineLabs] = useState<Partial<Salon>>({
+    pinelabs_enabled: false,
+    pinelabs_payment_mode: 'pay_at_salon',
+    pinelabs_advance_type: 'flat',
+    pinelabs_advance_amount: 199,
+    pinelabs_fee_rule: 'absorb',
+  });
+  const [videoModalSalon, setVideoModalSalon] = useState<Salon | null>(null);
   const [pitchLogoUrl, setPitchLogoUrl] = useState('');
   const [pitchBlendWhite, setPitchBlendWhite] = useState(true);
   const [pitchCountry, setPitchCountry] = useState<CountryPresetKey>('IN');
@@ -382,6 +405,20 @@ function SuperAdminContent() {
         tax_label: cp.tax_label,
         min_loyalty_bill_inr: cp.min_loyalty_spend,
         primary_color: pitchColor,
+        secondary_color: pitchSecondaryColor,
+        shade_palette: pitchShadePalette,
+        launch_mode: pitchLaunchMode,
+        custom_domain: pitchCustomDomain.trim() || undefined,
+        subscription_expires_at: pitchExpiryDate || undefined,
+        pinelabs_enabled: pitchPineLabs.pinelabs_enabled,
+        pinelabs_payment_mode: pitchPineLabs.pinelabs_payment_mode,
+        pinelabs_advance_type: pitchPineLabs.pinelabs_advance_type,
+        pinelabs_advance_amount: pitchPineLabs.pinelabs_advance_amount,
+        pinelabs_fee_rule: pitchPineLabs.pinelabs_fee_rule,
+        pinelabs_merchant_id: pitchPineLabs.pinelabs_merchant_id,
+        pinelabs_client_id: pitchPineLabs.pinelabs_client_id,
+        services_override: pitchServicesOverride.length > 0 ? pitchServicesOverride : undefined,
+        inventory_override: pitchInventoryOverride.length > 0 ? pitchInventoryOverride : undefined,
         logo_url: pitchLogoUrl,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
@@ -430,6 +467,20 @@ function SuperAdminContent() {
         tax_label: cp.tax_label,
         min_loyalty_bill_inr: cp.min_loyalty_spend,
         primary_color: pitchColor,
+        secondary_color: pitchSecondaryColor,
+        shade_palette: pitchShadePalette,
+        launch_mode: pitchLaunchMode,
+        custom_domain: pitchCustomDomain.trim() || undefined,
+        subscription_expires_at: pitchExpiryDate || undefined,
+        pinelabs_enabled: pitchPineLabs.pinelabs_enabled,
+        pinelabs_payment_mode: pitchPineLabs.pinelabs_payment_mode,
+        pinelabs_advance_type: pitchPineLabs.pinelabs_advance_type,
+        pinelabs_advance_amount: pitchPineLabs.pinelabs_advance_amount,
+        pinelabs_fee_rule: pitchPineLabs.pinelabs_fee_rule,
+        pinelabs_merchant_id: pitchPineLabs.pinelabs_merchant_id,
+        pinelabs_client_id: pitchPineLabs.pinelabs_client_id,
+        services_override: pitchServicesOverride.length > 0 ? pitchServicesOverride : undefined,
+        inventory_override: pitchInventoryOverride.length > 0 ? pitchInventoryOverride : undefined,
         logo_url: pitchLogoUrl,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
@@ -838,6 +889,67 @@ function SuperAdminContent() {
                 onSubmit={handleLaunchDemo}
                 className="lg:w-7/12 bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4"
               >
+                {/* Mode Switch: Demo Pitch Mode vs. Live Production Client */}
+                <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      Factory Launch Mode
+                    </span>
+                    <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setPitchLaunchMode('demo')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                          pitchLaunchMode === 'demo'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Demo Pitch Mode
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPitchLaunchMode('production')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                          pitchLaunchMode === 'production'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Live Production Client
+                      </button>
+                    </div>
+                  </div>
+
+                  {pitchLaunchMode === 'production' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Custom Domain (SSL Auto-Active)
+                        </label>
+                        <input
+                          type="text"
+                          value={pitchCustomDomain}
+                          onChange={(e) => setPitchCustomDomain(e.target.value)}
+                          placeholder="e.g. www.gresyasalon.in"
+                          className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Subscription Expiry Date (3-day grace)
+                        </label>
+                        <input
+                          type="date"
+                          value={pitchExpiryDate}
+                          onChange={(e) => setPitchExpiryDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">
                     1-Click City &amp; Regional Menu Preset
@@ -974,28 +1086,60 @@ function SuperAdminContent() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Brand Accent Color
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      8 Luxury Shade Palettes + Custom #HEX
                     </label>
-                    <div className="flex items-center gap-2 pt-1">
-                      {ACCENT_SWATCHES.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          onClick={() => setPitchColor(hex)}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                            pitchColor === hex ? 'border-slate-900 scale-110' : 'border-white shadow-sm'
-                          }`}
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
+                      {LUXURY_SHADE_PALETTES.map((pal) => {
+                        const isSel = pitchShadePalette === pal.id;
+                        return (
+                          <button
+                            key={pal.id}
+                            type="button"
+                            onClick={() => {
+                              setPitchShadePalette(pal.id);
+                              setPitchColor(pal.primary);
+                              setPitchSecondaryColor(pal.secondary);
+                            }}
+                            className={`p-2 rounded-xl border text-left transition-all ${
+                              isSel
+                                ? 'border-slate-900 bg-white ring-2 ring-indigo-500 shadow-xs'
+                                : 'border-slate-200 bg-white/80 hover:bg-white'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <span
+                                className="w-4 h-4 rounded-full border border-white shadow-xs"
+                                style={{ backgroundColor: pal.primary }}
+                              />
+                              <span
+                                className="w-3 h-3 rounded-full border border-white shadow-xs"
+                                style={{ backgroundColor: pal.secondary }}
+                              />
+                            </div>
+                            <div className="text-[10px] font-bold text-slate-900 leading-tight">
+                              {pal.name}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-2">
                       <input
                         type="color"
                         value={pitchColor}
                         onChange={(e) => setPitchColor(e.target.value)}
                         className="w-8 h-8 rounded cursor-pointer bg-transparent border-0"
                       />
+                      <input
+                        type="text"
+                        value={pitchColor}
+                        onChange={(e) => setPitchColor(e.target.value)}
+                        placeholder="#18181b"
+                        className="w-28 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono font-bold text-slate-900"
+                      />
+                      <span className="text-[11px] text-slate-500">Custom #HEX Override</span>
                     </div>
                   </div>
                 </div>
@@ -1066,6 +1210,27 @@ function SuperAdminContent() {
                   onToggleBlendWhite={setPitchBlendWhite}
                   onChange={setPitchLogoUrl}
                   compact
+                />
+
+                <BulkImporterPanel
+                  onApplyImport={(srv, stk, _replace, starterPaletteId) => {
+                    setPitchServicesOverride(srv);
+                    setPitchInventoryOverride(stk);
+                    if (starterPaletteId) {
+                      const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === starterPaletteId);
+                      if (pal) {
+                        setPitchShadePalette(pal.id);
+                        setPitchColor(pal.primary);
+                        setPitchSecondaryColor(pal.secondary);
+                      }
+                    }
+                  }}
+                />
+
+                <PineLabsConfigPanel
+                  salon={pitchPineLabs}
+                  originUrl={liveOrigin}
+                  onChange={(upd) => setPitchPineLabs((prev) => ({ ...prev, ...upd }))}
                 />
 
                 <motion.button
@@ -1139,6 +1304,15 @@ function SuperAdminContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-200/70">
+                      <button
+                        type="button"
+                        onClick={() => setVideoModalSalon(launchedSalon)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                      >
+                        <Film className="w-3.5 h-3.5 text-amber-400" />
+                        <span>🎬 Generate Branded Demo Video</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => handleCopyDemoLink(launchedSalon)}
@@ -1309,6 +1483,60 @@ function SuperAdminContent() {
               </p>
             </div>
 
+            {/* Multi-Currency SaaS Revenue & Renewal Radar */}
+            {(() => {
+              const totalsByCurr: Record<string, { symbol: string; amount: number; count: number }> = {
+                INR: { symbol: '₹', amount: 0, count: 0 },
+                AED: { symbol: 'AED ', amount: 0, count: 0 },
+                GBP: { symbol: '£', amount: 0, count: 0 },
+                USD: { symbol: '$', amount: 0, count: 0 },
+              };
+              let expiringSoonCount = 0;
+              brandGroups.forEach(({ primary }) => {
+                const code = primary.currency_code || 'INR';
+                if (!totalsByCurr[code]) {
+                  totalsByCurr[code] = { symbol: primary.currency_symbol || `${code} `, amount: 0, count: 0 };
+                }
+                const amt = primary.plan_amount ?? PLAN_CATALOG[migratePlanTier(primary.plan_tier)].prices[primary.plan_billing || 'Quarterly'];
+                totalsByCurr[code].amount += amt;
+                totalsByCurr[code].count += 1;
+                const st = getSubscriptionStatus(primary);
+                if (st.status === 'expiring_soon' || st.status === 'grace_buffer' || st.status === 'expired') {
+                  expiringSoonCount += 1;
+                }
+              });
+
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  {(['INR', 'AED', 'GBP', 'USD'] as const).map((code) => (
+                    <div key={code} className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {code} SaaS ARR/Cycle
+                      </div>
+                      <div className="text-lg font-black text-slate-900 mt-0.5">
+                        {totalsByCurr[code].symbol}
+                        {totalsByCurr[code].amount.toLocaleString('en-US')}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {totalsByCurr[code].count} {totalsByCurr[code].count === 1 ? 'Brand' : 'Brands'}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 shadow-2xs col-span-2 sm:col-span-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                      Renewal Radar
+                    </div>
+                    <div className="text-lg font-black text-amber-900 mt-0.5">
+                      {expiringSoonCount} Due
+                    </div>
+                    <div className="text-[11px] text-amber-700">
+                      3-Day Grace Active
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 gap-4">
               {brandGroups.map(({ brandId, primary: s, branches }) => {
                 const sub = getSubscriptionStatus(s);
@@ -1364,7 +1592,12 @@ function SuperAdminContent() {
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold flex items-center gap-1">
                             <Globe className="w-3 h-3 text-slate-400" />
-                            {s.domain || `${s.slug}.salonos.in`}
+                            {s.custom_domain || s.domain || `${s.slug}.salonos.in`}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                            s.custom_domain ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}>
+                            SSL: {s.custom_domain ? 'Active' : s.ssl_status || 'Custom'}
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-3">
@@ -1395,6 +1628,28 @@ function SuperAdminContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVideoModalSalon(s)}
+                        className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5"
+                      >
+                        <Film className="w-3.5 h-3.5 text-amber-400" />
+                        <span>🎬 Generate Branded Demo Video</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const cloneName = `${s.name} Copy`;
+                          await cloneSalonBlueprint(s.id, cloneName, s.city);
+                          await loadSalons();
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <CopyPlus className="w-3.5 h-3.5" />
+                        <span>Clone Blueprint</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={async () => {
@@ -2002,6 +2257,35 @@ function SuperAdminContent() {
                           onRefresh={() => loadCustomizationForSalon(targetBranch.id)}
                         />
 
+                        {/* 4B. Bulk Importer & Niche Starter Packs */}
+                        <BulkImporterPanel
+                          onApplyImport={async (srv, stk, replaceExisting, starterPaletteId) => {
+                            await bulkImportMenuAndStock(targetBranch.id, srv, stk, replaceExisting);
+                            if (starterPaletteId) {
+                              const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === starterPaletteId);
+                              if (pal) {
+                                await updateSalonConfig(targetBranch.id, {
+                                  shade_palette: pal.id,
+                                  primary_color: pal.primary,
+                                  secondary_color: pal.secondary,
+                                });
+                              }
+                            }
+                            await loadSalons();
+                            await loadCustomizationForSalon(targetBranch.id);
+                          }}
+                        />
+
+                        {/* 4C. Pine Labs Online (Plural) Gateway Settings */}
+                        <PineLabsConfigPanel
+                          salon={targetBranch}
+                          originUrl={liveOrigin}
+                          onChange={async (upd) => {
+                            await updateSalonConfig(targetBranch.id, upd);
+                            await loadSalons();
+                          }}
+                        />
+
                         {/* 5. Sticky Bottom Action Bar */}
                         <div className="sticky bottom-3 z-30 p-3 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-white">
                           <div className="flex items-center gap-2 text-xs">
@@ -2513,6 +2797,11 @@ function SuperAdminContent() {
           </div>
         </div>
       )}
+      <DemoVideoModal
+        salon={videoModalSalon}
+        demoUrl={videoModalSalon ? getFullDemoUrl(videoModalSalon) : ''}
+        onClose={() => setVideoModalSalon(null)}
+      />
     </div>
   );
 }
