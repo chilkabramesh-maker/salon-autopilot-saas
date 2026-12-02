@@ -333,18 +333,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <p className="text-sm text-stone-600 max-w-md mx-auto">
               {salon.pause_reason || `${salon.name} has temporarily paused online slot bookings today.`}
             </p>
-            <a
-              href={buildWhatsAppUrl(
-                salon.whatsapp_number,
-                `Hi ${salon.name}, I saw online bookings are paused today. Can I check availability directly?`
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md"
-            >
-              <MessageCircle className="w-4 h-4 fill-white" />
-              <span>Message Salon on WhatsApp</span>
-            </a>
+            {(() => {
+              const waPauseUrl = buildWhatsAppUrl(
+                salon.branch_manager_whatsapp || salon.whatsapp_number,
+                `Hi ${salon.name}, I saw online bookings are paused today. Can I check availability directly?`,
+                salon.calling_code || '91'
+              );
+              return waPauseUrl ? (
+                <a
+                  href={waPauseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md"
+                >
+                  <MessageCircle className="w-4 h-4 fill-white" />
+                  <span>Message Salon on WhatsApp</span>
+                </a>
+              ) : (
+                <span
+                  title="Branch WhatsApp not configured yet"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-stone-200 text-stone-500 font-bold text-sm cursor-not-allowed"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Branch WhatsApp not configured yet</span>
+                </span>
+              );
+            })()}
           </div>
         ) : completedBooking ? (
           <div className="p-4 sm:p-6 overflow-y-auto">
@@ -498,30 +512,50 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setChairTier('normal')}
-                          className={`p-2.5 rounded-xl border text-left transition-all ${
+                          className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
                             chairTier === 'normal'
                               ? 'bg-stone-900 text-white border-stone-900'
                               : 'bg-white text-stone-800 border-stone-200'
                           }`}
                         >
-                          <span className="text-xs font-bold block">Normal Styling Chair</span>
-                          <span className="text-[10px] opacity-80">Standard Rate</span>
+                          {salon.normal_chair_image_url && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={salon.normal_chair_image_url}
+                              alt="Normal Chair"
+                              className="w-10 h-10 rounded-lg object-cover border border-white/20 flex-shrink-0"
+                            />
+                          )}
+                          <div>
+                            <span className="text-xs font-bold block">Normal Styling Chair</span>
+                            <span className="text-[10px] opacity-80">Standard Rate</span>
+                          </div>
                         </button>
                         <button
                           type="button"
                           onClick={() => setChairTier('vip')}
-                          className={`p-2.5 rounded-xl border text-left transition-all ${
+                          className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
                             chairTier === 'vip'
                               ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
                               : 'bg-white text-stone-800 border-amber-300'
                           }`}
                         >
-                          <span className="text-xs font-bold block">👑 {vipChairLabel}</span>
-                          <span className="text-[10px] opacity-90">
-                            {(salon.vip_chair_surcharge ?? 200) > 0
-                              ? `+${formatCurrency(salon.vip_chair_surcharge ?? 200, salon)}`
-                              : 'Complimentary'}
-                          </span>
+                          {salon.vip_chair_image_url && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={salon.vip_chair_image_url}
+                              alt={vipChairLabel}
+                              className="w-10 h-10 rounded-lg object-cover border border-amber-300 flex-shrink-0"
+                            />
+                          )}
+                          <div>
+                            <span className="text-xs font-bold block">👑 {vipChairLabel}</span>
+                            <span className="text-[10px] opacity-90">
+                              {(salon.vip_chair_surcharge ?? 200) > 0
+                                ? `+${formatCurrency(salon.vip_chair_surcharge ?? 200, salon)}`
+                                : 'Complimentary'}
+                            </span>
+                          </div>
                         </button>
                       </div>
                     </div>

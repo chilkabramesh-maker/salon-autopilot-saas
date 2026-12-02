@@ -14,6 +14,8 @@ interface AdminPageProps {
     chairs?: string;
     color?: string;
     wa?: string;
+    bmwa?: string;
+    maps?: string;
   };
 }
 

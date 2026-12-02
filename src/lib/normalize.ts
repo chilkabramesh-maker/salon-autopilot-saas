@@ -297,17 +297,26 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     staff_salary_json: Array.isArray(r.staff_salary_json) ? r.staff_salary_json : [],
     consent_waivers_json: Array.isArray(r.consent_waivers_json) ? r.consent_waivers_json : [],
     wallet_balances_json: Array.isArray(r.wallet_balances_json) ? r.wallet_balances_json : [],
+    owner_whatsapp: typeof r.owner_whatsapp === 'string' ? r.owner_whatsapp : (typeof r.owner_phone === 'string' ? r.owner_phone : ''),
+    branch_manager_whatsapp: typeof r.branch_manager_whatsapp === 'string' ? r.branch_manager_whatsapp : (typeof r.whatsapp_number === 'string' ? r.whatsapp_number : ''),
+    google_maps_url: typeof r.google_maps_url === 'string' ? r.google_maps_url : '',
+    hide_stock_lookbook: Boolean(r.hide_stock_lookbook),
+    normal_chair_image_url: typeof r.normal_chair_image_url === 'string' ? r.normal_chair_image_url : '',
+    vip_chair_image_url: typeof r.vip_chair_image_url === 'string' ? r.vip_chair_image_url : '',
+    branches_json: Array.isArray(r.branches_json) ? r.branches_json : undefined,
   };
 }
 
 /**
- * Strips server/admin secrets and PINs before serializing Salon into public `/` HTML/RSC props.
+ * Strips server/admin secrets, private owner numbers, and PINs before serializing Salon into public `/` HTML/RSC props.
  */
 export function sanitizePublicSalon(salon: Salon): Salon {
   return {
     ...salon,
     pinelabs_client_secret_enc: undefined,
     pinelabs_webhook_secret_enc: undefined,
+    owner_whatsapp: undefined,
+    owner_phone: undefined,
     owner_pin: undefined,
     branch_pin: undefined,
     owner_master_pin: undefined,

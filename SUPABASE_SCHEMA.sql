@@ -267,6 +267,13 @@ alter table public.salons add column if not exists audit_logs_json jsonb;
 alter table public.salons add column if not exists staff_salary_json jsonb;
 alter table public.salons add column if not exists consent_waivers_json jsonb;
 alter table public.salons add column if not exists wallet_balances_json jsonb;
+alter table public.salons add column if not exists owner_whatsapp text;
+alter table public.salons add column if not exists branch_manager_whatsapp text;
+alter table public.salons add column if not exists google_maps_url text;
+alter table public.salons add column if not exists hide_stock_lookbook boolean default false;
+alter table public.salons add column if not exists normal_chair_image_url text;
+alter table public.salons add column if not exists vip_chair_image_url text;
+alter table public.salons add column if not exists branches_json jsonb;
 
 -- Pine Labs Replay Lock Table (Unique payment_id / pine_order_id enforcement)
 create table if not exists public.payment_transactions (

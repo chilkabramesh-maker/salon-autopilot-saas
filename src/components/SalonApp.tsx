@@ -37,7 +37,10 @@ import {
   Calendar,
   Gift,
   Scissors,
-  PauseCircle
+  PauseCircle,
+  Armchair,
+  Crown,
+  ExternalLink
 } from 'lucide-react';
 
 interface SalonAppProps {
@@ -99,6 +102,9 @@ export const SalonApp: React.FC<SalonAppProps> = ({
           chairs: params.get('chairs') ? parseInt(params.get('chairs')!, 10) : undefined,
           color: params.get('color') || undefined,
           wa: params.get('wa') || undefined,
+          bmwa: params.get('bmwa') || undefined,
+          maps: params.get('maps') || undefined,
+          logo: params.get('logo') || undefined,
         }
       : undefined;
 
@@ -272,18 +278,32 @@ export const SalonApp: React.FC<SalonAppProps> = ({
               <Phone className="w-4 h-4" />
               <span>Call {salon.phone}</span>
             </a>
-            <a
-              href={buildWhatsAppUrl(
-                salon.whatsapp_number,
-                `Hi ${salon.name}, I would like to book an appointment directly with reception.`
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2"
-            >
-              <MessageCircle className="w-4 h-4 fill-white" />
-              <span>WhatsApp Reception</span>
-            </a>
+            {(() => {
+              const waRecUrl = buildWhatsAppUrl(
+                salon.branch_manager_whatsapp || salon.whatsapp_number,
+                `Hi ${salon.name}, I would like to book an appointment directly with reception.`,
+                salon.calling_code || '91'
+              );
+              return waRecUrl ? (
+                <a
+                  href={waRecUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4 fill-white" />
+                  <span>WhatsApp Reception</span>
+                </a>
+              ) : (
+                <span
+                  title="Branch WhatsApp not configured yet"
+                  className="px-5 py-3 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold flex items-center justify-center gap-2 cursor-not-allowed"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Branch WhatsApp not configured yet</span>
+                </span>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -358,6 +378,78 @@ export const SalonApp: React.FC<SalonAppProps> = ({
           onLoyaltyClick={() => setIsLoyaltyOpen(true)}
         />
 
+        {/* Live Chair Floor Preview (Custom Client Chair Designs) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Normal Styling Chairs Card */}
+            <div className="p-4 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center gap-4">
+              {salon.normal_chair_image_url ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={salon.normal_chair_image_url}
+                  alt="Normal Styling Chairs"
+                  className="w-20 h-20 rounded-xl object-cover border border-stone-200 flex-shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700 flex-shrink-0">
+                  <Armchair className="w-8 h-8" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                    Main Styling Floor
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                    {salon.normal_chairs_count ?? salon.total_chairs ?? 5} Chairs Live
+                  </span>
+                </div>
+                <h3 className="font-bold text-sm sm:text-base text-stone-900 mt-0.5">
+                  Signature Styling Stations
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Standard Menu Pricing • Instant Slot Allocation
+                </p>
+              </div>
+            </div>
+
+            {/* VIP Chair / Private Suite Card */}
+            {(salon.vip_chairs_count ?? 0) > 0 && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 via-white to-amber-50/40 border border-amber-300 shadow-sm flex items-center gap-4">
+                {salon.vip_chair_image_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={salon.vip_chair_image_url}
+                    alt={salon.vip_chair_label || 'VIP Chair'}
+                    className="w-20 h-20 rounded-xl object-cover border-2 border-amber-400 shadow-xs flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-700 flex-shrink-0">
+                    <Crown className="w-8 h-8" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+                      <Crown className="w-3 h-3" />
+                      {salon.vip_chair_label || 'VIP Chair'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                      {salon.vip_chairs_count} Private {salon.vip_chairs_count === 1 ? 'Suite' : 'Suites'}
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-sm sm:text-base text-stone-900 mt-0.5">
+                    Luxury VIP Experience
+                  </h3>
+                  <p className="text-xs text-amber-800 font-medium">
+                    + {salon.currency_symbol || '₹'}{salon.vip_chair_surcharge ?? 200} Suite Upgrade • Priority Service
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* AI Style & Skin Advisor */}
         {salon.feature_flags.enable_ai_advisor !== false && (
           <AIStyleAdvisor
@@ -383,8 +475,11 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         <LookbookAndPackages
           salon={salon}
           services={visibleServices}
-          onBookLook={(cat) => {
-            const match = visibleServices.find((s) => s.category === cat) || visibleServices[0];
+          onBookLook={(serviceIdOrCat) => {
+            const match =
+              visibleServices.find((s) => s.id === serviceIdOrCat) ||
+              visibleServices.find((s) => s.category === serviceIdOrCat) ||
+              visibleServices[0];
             if (match) setSelectedServiceIds([match.id]);
             setIsBookingOpen(true);
           }}
@@ -396,6 +491,48 @@ export const SalonApp: React.FC<SalonAppProps> = ({
 
         {/* Instagram Showcase (Reels) */}
         <InstagramShowcase salon={salon} reels={reels} />
+
+        {/* Per-Branch Google Maps Location Pin Card */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-10">
+          <div className="p-5 rounded-2xl bg-white border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-white flex-shrink-0"
+                style={{ backgroundColor: salon.primary_color }}
+              >
+                <MapPin className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  {salon.branch_label || `Branch • ${salon.city}`}
+                </div>
+                <h3 className="font-bold text-sm sm:text-base text-stone-900">
+                  {salon.name} — {salon.city}
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5">{salon.address}</p>
+              </div>
+            </div>
+
+            {(() => {
+              const mapsHref =
+                salon.google_maps_url?.trim() ||
+                `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                  `${salon.name} ${salon.address} ${salon.city}`
+                )}`;
+              return (
+                <a
+                  href={mapsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm flex-shrink-0"
+                >
+                  <span>📍 View Location &amp; Directions (Google Maps)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              );
+            })()}
+          </div>
+        </section>
       </main>
 
       {/* Salon Footer */}
@@ -438,15 +575,32 @@ export const SalonApp: React.FC<SalonAppProps> = ({
             <div className="space-y-3">
               <h4 className="font-bold text-stone-100 text-sm">Direct Contact</h4>
               <div className="flex flex-col gap-2">
-                <a
-                  href={buildWhatsAppUrl(salon.whatsapp_number)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-semibold"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>WhatsApp Concierge</span>
-                </a>
+                {(() => {
+                  const waFooterUrl = buildWhatsAppUrl(
+                    salon.branch_manager_whatsapp || salon.whatsapp_number,
+                    `Hi ${salon.name}, I would like to enquire about an appointment.`,
+                    salon.calling_code || '91'
+                  );
+                  return waFooterUrl ? (
+                    <a
+                      href={waFooterUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-semibold"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>WhatsApp Concierge</span>
+                    </a>
+                  ) : (
+                    <span
+                      title="Branch WhatsApp not configured yet"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-stone-800 text-stone-500 text-xs font-semibold cursor-not-allowed"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      <span>Branch WhatsApp not configured yet</span>
+                    </span>
+                  );
+                })()}
 
                 <button
                   onClick={() => setIsLoyaltyOpen(true)}
@@ -536,18 +690,32 @@ export const SalonApp: React.FC<SalonAppProps> = ({
             <span>Rewards</span>
           </button>
         )}
-        <a
-          href={buildWhatsAppUrl(
-            salon.whatsapp_number,
-            `Hi ${salon.name}, I would like to book an appointment.`
-          )}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-emerald-700"
-        >
-          <MessageCircle className="w-4 h-4" />
-          <span>WhatsApp</span>
-        </a>
+        {(() => {
+          const waBottomUrl = buildWhatsAppUrl(
+            salon.branch_manager_whatsapp || salon.whatsapp_number,
+            `Hi ${salon.name}, I would like to book an appointment.`,
+            salon.calling_code || '91'
+          );
+          return waBottomUrl ? (
+            <a
+              href={waBottomUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-emerald-700"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>WhatsApp</span>
+            </a>
+          ) : (
+            <span
+              title="Branch WhatsApp not configured yet"
+              className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-400 cursor-not-allowed"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>WhatsApp</span>
+            </span>
+          );
+        })()}
       </nav>
     </div>
   );

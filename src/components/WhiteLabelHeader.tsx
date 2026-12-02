@@ -61,16 +61,33 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
             </button>
           )}
 
-          <a
-            href={buildWhatsAppUrl(salon.whatsapp_number, `Hi ${salon.name}, I would like to enquire about appointment availability.`, salon.calling_code || '91')}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors flex items-center gap-1.5 text-xs font-medium"
-            title="Chat on WhatsApp"
-          >
-            <MessageCircle className="w-4 h-4 fill-emerald-600 text-emerald-600" />
-            <span className="hidden sm:inline">WhatsApp</span>
-          </a>
+          {(() => {
+            const waUrl = buildWhatsAppUrl(
+              salon.branch_manager_whatsapp || salon.whatsapp_number,
+              `Hi ${salon.name}, I would like to enquire about appointment availability.`,
+              salon.calling_code || '91'
+            );
+            return waUrl ? (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors flex items-center gap-1.5 text-xs font-medium"
+                title="Chat on WhatsApp"
+              >
+                <MessageCircle className="w-4 h-4 fill-emerald-600 text-emerald-600" />
+                <span className="hidden sm:inline">WhatsApp</span>
+              </a>
+            ) : (
+              <span
+                title="Branch WhatsApp not configured yet"
+                className="p-1.5 sm:px-3 sm:py-1.5 rounded-full bg-stone-100 text-stone-400 border border-stone-200 flex items-center gap-1.5 text-xs font-medium cursor-not-allowed"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span className="hidden sm:inline">WhatsApp</span>
+              </span>
+            );
+          })()}
 
           <a
             href={`tel:${salon.phone}`}

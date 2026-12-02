@@ -101,6 +101,13 @@ export interface Salon {
   staff_salary_json?: StaffSalarySettlement[];
   consent_waivers_json?: ConsentWaiverRecord[];
   wallet_balances_json?: CustomerWallet[];
+  owner_whatsapp?: string;
+  branch_manager_whatsapp?: string;
+  google_maps_url?: string;
+  hide_stock_lookbook?: boolean;
+  normal_chair_image_url?: string;
+  vip_chair_image_url?: string;
+  branches_json?: Record<string, unknown>[];
 }
 
 export interface SalonPackage {

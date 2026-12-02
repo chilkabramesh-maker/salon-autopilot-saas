@@ -17,6 +17,8 @@ interface PageProps {
     chairs?: string;
     color?: string;
     wa?: string;
+    bmwa?: string;
+    maps?: string;
     logo?: string;
   };
 }
@@ -79,6 +81,8 @@ export default async function Home({ searchParams }: PageProps) {
         chairs: searchParams.chairs ? parseInt(searchParams.chairs, 10) : undefined,
         color: searchParams.color,
         wa: searchParams.wa,
+        bmwa: searchParams.bmwa,
+        maps: searchParams.maps,
         logo: searchParams.logo,
       }
     : undefined;

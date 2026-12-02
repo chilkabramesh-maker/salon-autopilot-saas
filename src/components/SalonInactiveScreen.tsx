@@ -26,8 +26,8 @@ export const SalonInactiveScreen: React.FC<SalonInactiveScreenProps> = ({ slug }
     }
   }, [slug]);
 
-  const waHref = `https://wa.me/919823045678?text=${encodeURIComponent(
-    `Hi Bravik Labs Support, I need assistance regarding salon portal${slug ? ` (${slug})` : ''}.`
+  const supportHref = `mailto:braviklabs@gmail.com?subject=${encodeURIComponent(
+    `Salon Portal Assistance${slug ? ` (${slug})` : ''}`
   )}`;
 
   return (
@@ -51,13 +51,11 @@ export const SalonInactiveScreen: React.FC<SalonInactiveScreenProps> = ({ slug }
         </div>
 
         <a
-          href={waHref}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={supportHref}
           className="w-full py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
         >
           <MessageCircle className="w-4 h-4" />
-          <span>Contact Bravik Labs</span>
+          <span>Contact Bravik Labs (braviklabs@gmail.com)</span>
         </a>
 
         <p className="text-[10px] text-slate-400 font-medium">

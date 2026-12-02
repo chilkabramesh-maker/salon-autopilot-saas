@@ -44,6 +44,8 @@ import { StockTab } from '@/components/admin/StockTab';
 import { BulkImporterPanel } from '@/components/BulkImporterPanel';
 import { PineLabsConfigPanel } from '@/components/PineLabsConfigPanel';
 import { DemoVideoModal } from '@/components/DemoVideoModal';
+import { LookbookManager } from '@/components/LookbookManager';
+import { ChairPhotoUploader } from '@/components/ChairPhotoUploader';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -130,6 +132,10 @@ function SuperAdminContent() {
   const [pitchName, setPitchName] = useState('RV Salons');
   const [pitchCity, setPitchCity] = useState('Hyderabad');
   const [pitchWa, setPitchWa] = useState('9876543210');
+  const [pitchOwnerWa, setPitchOwnerWa] = useState('');
+  const [pitchGoogleMapsUrl, setPitchGoogleMapsUrl] = useState('');
+  const [pitchNormalChairUrl, setPitchNormalChairUrl] = useState('');
+  const [pitchVipChairUrl, setPitchVipChairUrl] = useState('');
   const [pitchChairs, setPitchChairs] = useState(6);
   const [pitchColor, setPitchColor] = useState('#18181b');
   const [pitchSecondaryColor, setPitchSecondaryColor] = useState('#d4af37');
@@ -229,6 +235,13 @@ function SuperAdminContent() {
           total_chairs: (branch.normal_chairs_count || 5) + (branch.vip_chairs_count || 0),
           logo_url: branch.logo_url,
           logo_blend_white: branch.logo_blend_white,
+          branch_manager_whatsapp: branch.branch_manager_whatsapp || branch.whatsapp_number,
+          owner_whatsapp: branch.owner_whatsapp,
+          google_maps_url: branch.google_maps_url,
+          normal_chair_image_url: branch.normal_chair_image_url,
+          vip_chair_image_url: branch.vip_chair_image_url,
+          lookbook_json: branch.lookbook_json,
+          hide_stock_lookbook: branch.hide_stock_lookbook,
           services_json: currentServices,
           inventory_json: currentInventory,
           staff_json: currentStaff,
@@ -261,6 +274,9 @@ function SuperAdminContent() {
     if (s.logo_url && s.logo_url.length < 2000) {
       params.set('logo', s.logo_url);
     }
+    const bmwa = s.branch_manager_whatsapp || s.whatsapp_number;
+    if (bmwa) params.set('bmwa', bmwa);
+    if (s.google_maps_url) params.set('maps', s.google_maps_url);
     return `?${params.toString()}`;
   };
 
@@ -392,6 +408,11 @@ function SuperAdminContent() {
         name: pitchName.trim(),
         city: pitchCity,
         whatsapp_number: pitchWa,
+        branch_manager_whatsapp: pitchWa,
+        owner_whatsapp: pitchOwnerWa.trim() || undefined,
+        google_maps_url: pitchGoogleMapsUrl.trim() || undefined,
+        normal_chair_image_url: pitchNormalChairUrl || undefined,
+        vip_chair_image_url: pitchVipChairUrl || undefined,
         total_chairs: pitchNormalChairs + pitchVipChairs,
         normal_chairs_count: pitchNormalChairs,
         vip_chairs_count: pitchVipChairs,
@@ -992,18 +1013,46 @@ function SuperAdminContent() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Owner WhatsApp (10-digit) *
+                    <label className="block text-xs font-semibold text-emerald-800 mb-1">
+                      Branch Manager WhatsApp (Customer Bookings) *
                     </label>
                     <input
                       type="tel"
                       inputMode="numeric"
-                      maxLength={10}
+                      maxLength={12}
                       required
                       value={pitchWa}
                       onChange={(e) => setPitchWa(e.target.value.replace(/\D/g, ''))}
-                      placeholder="9876543210"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="e.g. 9876543210"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-indigo-800 mb-1">
+                      Owner Private WhatsApp (Nightly Reports Only)
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={12}
+                      value={pitchOwnerWa}
+                      onChange={(e) => setPitchOwnerWa(e.target.value.replace(/\D/g, ''))}
+                      placeholder="Optional private owner number"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-indigo-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Google Maps Location Pin URL
+                    </label>
+                    <input
+                      type="url"
+                      value={pitchGoogleMapsUrl}
+                      onChange={(e) => setPitchGoogleMapsUrl(e.target.value)}
+                      placeholder="https://maps.google.com/?q=..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
@@ -1210,6 +1259,14 @@ function SuperAdminContent() {
                   onToggleBlendWhite={setPitchBlendWhite}
                   onChange={setPitchLogoUrl}
                   compact
+                />
+
+                <ChairPhotoUploader
+                  normalChairUrl={pitchNormalChairUrl}
+                  vipChairUrl={pitchVipChairUrl}
+                  vipLabel={pitchVipLabel || 'VIP Chair'}
+                  onChangeNormal={setPitchNormalChairUrl}
+                  onChangeVip={setPitchVipChairUrl}
                 />
 
                 <BulkImporterPanel
@@ -2147,6 +2204,71 @@ function SuperAdminContent() {
                             const st = getCloudSyncStatus();
                             setBranchSyncMsg(st.message);
                             setTimeout(() => setBranchSyncMsg(''), 4000);
+                            await loadSalons();
+                          }}
+                        />
+
+                        {/* 1B. Branch Manager WhatsApp & Google Maps Pin */}
+                        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                              Branch Manager WhatsApp (Customer Bookings)
+                            </label>
+                            <input
+                              type="tel"
+                              value={targetBranch.branch_manager_whatsapp || targetBranch.whatsapp_number || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, {
+                                  branch_manager_whatsapp: e.target.value,
+                                  whatsapp_number: e.target.value,
+                                });
+                                await loadSalons();
+                              }}
+                              placeholder="e.g. 9198XXXXXXXX"
+                              className="w-full px-3 py-2 rounded-xl bg-emerald-50/40 border border-emerald-200 text-xs font-semibold text-slate-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Google Maps Location Pin URL
+                            </label>
+                            <input
+                              type="url"
+                              value={targetBranch.google_maps_url || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, { google_maps_url: e.target.value });
+                                await loadSalons();
+                              }}
+                              placeholder="https://maps.google.com/?q=..."
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                            />
+                          </div>
+                        </div>
+
+                        {/* 1C. Custom Client Chair Designs */}
+                        <ChairPhotoUploader
+                          normalChairUrl={targetBranch.normal_chair_image_url}
+                          vipChairUrl={targetBranch.vip_chair_image_url}
+                          vipLabel={targetBranch.vip_chair_label || 'VIP Chair'}
+                          onChangeNormal={async (url) => {
+                            await updateSalonConfig(targetBranch.id, { normal_chair_image_url: url });
+                            await loadSalons();
+                          }}
+                          onChangeVip={async (url) => {
+                            await updateSalonConfig(targetBranch.id, { vip_chair_image_url: url });
+                            await loadSalons();
+                          }}
+                        />
+
+                        {/* 1D. Real Before & After Lookbook Photo Manager */}
+                        <LookbookManager
+                          salon={targetBranch}
+                          services={customServices}
+                          onSaveLookbook={async (lookbook, hideStock) => {
+                            await updateSalonConfig(targetBranch.id, {
+                              lookbook_json: lookbook,
+                              hide_stock_lookbook: hideStock,
+                            });
                             await loadSalons();
                           }}
                         />

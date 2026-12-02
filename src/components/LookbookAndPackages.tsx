@@ -19,7 +19,12 @@ export const LookbookAndPackages: React.FC<LookbookAndPackagesProps> = ({
   onBookLook,
   onRefreshSalon,
 }) => {
-  const lookbook = salon.lookbook_json && salon.lookbook_json.length > 0
+  const realLooks = (salon.lookbook_json || []).filter(
+    (l) => !l.id.startsWith('look-1') && !l.id.startsWith('look-2') && !l.id.startsWith('look-3')
+  );
+  const lookbook = salon.hide_stock_lookbook
+    ? realLooks
+    : salon.lookbook_json && salon.lookbook_json.length > 0
     ? salon.lookbook_json
     : DEFAULT_LOOKBOOK_ITEMS;
   const packages: SalonPackage[] = salon.packages_json && salon.packages_json.length > 0
@@ -116,7 +121,7 @@ export const LookbookAndPackages: React.FC<LookbookAndPackagesProps> = ({
                     <span className="font-black text-base text-stone-900">{item.price_label}</span>
                     <button
                       type="button"
-                      onClick={() => onBookLook(item.category)}
+                      onClick={() => onBookLook(item.service_id || item.category)}
                       className="px-3.5 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 shadow-xs"
                       style={{ backgroundColor: salon.primary_color }}
                     >

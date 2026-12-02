@@ -13,6 +13,8 @@ export function buildCrossDeviceQuery(s: {
   total_chairs: number;
   primary_color: string;
   logo_url?: string;
+  branch_manager_whatsapp?: string;
+  google_maps_url?: string;
 }): string {
   const params = new URLSearchParams({
     salon: s.slug,
@@ -23,6 +25,12 @@ export function buildCrossDeviceQuery(s: {
   });
   if (s.logo_url && s.logo_url.length < 2000) {
     params.set('logo', s.logo_url);
+  }
+  if (s.branch_manager_whatsapp) {
+    params.set('bmwa', s.branch_manager_whatsapp);
+  }
+  if (s.google_maps_url) {
+    params.set('maps', s.google_maps_url);
   }
   return `?${params.toString()}`;
 }
@@ -97,23 +105,37 @@ export function formatISTTimeOnly(iso?: string): string {
 }
 
 /**
- * Normalizes any phone number to 91XXXXXXXXXX for wa.me links
+ * Strips +, spaces, dashes, and leading 0s, prepending callingCode if not present.
+ * Returns '' if rawPhone is empty (never falls back to a hardcoded stranger number).
+ */
+export function formatWhatsAppDigits(
+  rawPhone?: string | null,
+  callingCode: string = '91'
+): string {
+  if (!rawPhone) return '';
+  let digits = String(rawPhone).replace(/\D/g, '').replace(/^0+/, '');
+  if (!digits) return '';
+  const code = (callingCode || '91').replace(/\D/g, '') || '91';
+  if (digits.startsWith(code) && digits.length >= code.length + 7) {
+    return digits;
+  }
+  if (digits.length <= 10) {
+    return `${code}${digits}`;
+  }
+  return digits;
+}
+
+/**
+ * Builds a wa.me link using formatWhatsAppDigits.
+ * Returns '' if phone is empty so UI can cleanly disable/hide the button.
  */
 export function buildWhatsAppUrl(
-  phone: string,
+  phone?: string | null,
   text?: string,
   callingCode: string = '91'
 ): string {
-  const digits = (phone || '').replace(/\D/g, '');
-  const code = (callingCode || '91').replace(/\D/g, '') || '91';
-  let normalized = digits;
-  if (!digits) {
-    normalized = `${code}9876543210`;
-  } else if (digits.startsWith(code) && digits.length >= 10) {
-    normalized = digits;
-  } else if (digits.length === 10 || digits.length <= 10) {
-    normalized = `${code}${digits}`;
-  }
+  const normalized = formatWhatsAppDigits(phone, callingCode);
+  if (!normalized) return '';
   const base = `https://wa.me/${normalized}`;
   return text ? `${base}?text=${encodeURIComponent(text)}` : base;
 }

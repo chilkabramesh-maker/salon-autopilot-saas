@@ -29,6 +29,8 @@ export interface PitchQueryParams {
   chairs?: number;
   color?: string;
   wa?: string;
+  bmwa?: string;
+  maps?: string;
   logo?: string;
 }
 
@@ -272,6 +274,12 @@ export async function createCustomSalon(input: {
   pinelabs_client_id?: string;
   services_override?: Omit<Service, 'id' | 'salon_id'>[];
   inventory_override?: Omit<ProductInventory, 'id' | 'salon_id'>[];
+  owner_whatsapp?: string;
+  branch_manager_whatsapp?: string;
+  google_maps_url?: string;
+  normal_chair_image_url?: string;
+  vip_chair_image_url?: string;
+  hide_stock_lookbook?: boolean;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
   mockStore.clearDeletedTombstone(created.slug);

@@ -46,7 +46,11 @@ export const BookingPass: React.FC<BookingPassProps> = ({
     `\nHello! I have booked my appointment through your online portal. Looking forward to my visit!`,
   ].join('\n');
 
-  const waLink = buildWhatsAppUrl(salon.whatsapp_number, whatsappMessage, salon.calling_code || '91');
+  const waLink = buildWhatsAppUrl(
+    salon.branch_manager_whatsapp || salon.whatsapp_number,
+    whatsappMessage,
+    salon.calling_code || '91'
+  );
 
   return (
     <div className="w-full max-w-md mx-auto my-2 animate-fadeIn">
@@ -191,15 +195,25 @@ export const BookingPass: React.FC<BookingPassProps> = ({
           </div>
 
           {/* 1-Tap Send Confirmation on WhatsApp Button */}
-          <a
-            href={waLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2.5 px-5 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-sm sm:text-base shadow-lg shadow-emerald-600/30 transition-all text-center"
-          >
-            <MessageCircle className="w-5 h-5 fill-white text-white" />
-            <span>Send Confirmation on WhatsApp</span>
-          </a>
+          {waLink ? (
+            <a
+              href={waLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-center gap-2.5 px-5 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-sm sm:text-base shadow-lg shadow-emerald-600/30 transition-all text-center"
+            >
+              <MessageCircle className="w-5 h-5 fill-white text-white" />
+              <span>Send Confirmation on WhatsApp</span>
+            </a>
+          ) : (
+            <div
+              title="Branch WhatsApp not configured yet"
+              className="w-full flex items-center justify-center gap-2.5 px-5 py-4 rounded-2xl bg-stone-200 text-stone-500 font-bold text-sm cursor-not-allowed text-center"
+            >
+              <MessageCircle className="w-5 h-5" />
+              <span>Branch WhatsApp not configured yet</span>
+            </div>
+          )}
 
           <p className="text-center text-[11px] text-stone-400">
             Pre-fills full appointment slip to {salon.name}&apos;s verified number

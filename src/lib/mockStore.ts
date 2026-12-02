@@ -295,6 +295,8 @@ class MockStore {
       chairs?: number;
       color?: string;
       wa?: string;
+      bmwa?: string;
+      maps?: string;
       logo?: string;
     }
   ): Salon {
@@ -304,10 +306,20 @@ class MockStore {
       (s) => s.slug === normalized || s.id === normalized || (normalized === 'demo' && s.slug === 'aura')
     );
     if (found) {
+      let changed = false;
       if (fallbackParams?.logo && (!found.logo_url || found.logo_url === '')) {
         found.logo_url = fallbackParams.logo;
-        this.saveToLocalStorage();
+        changed = true;
       }
+      if (fallbackParams?.bmwa && !found.branch_manager_whatsapp) {
+        found.branch_manager_whatsapp = fallbackParams.bmwa;
+        changed = true;
+      }
+      if (fallbackParams?.maps && !found.google_maps_url) {
+        found.google_maps_url = fallbackParams.maps;
+        changed = true;
+      }
+      if (changed) this.saveToLocalStorage();
       return normalizeSalon(found);
     }
 
@@ -315,7 +327,9 @@ class MockStore {
       return this.createCustomSalon({
         name: fallbackParams?.name || 'Hyderabad Luxe Salon & Spa',
         city: fallbackParams?.city || 'Hyderabad',
-        whatsapp_number: fallbackParams?.wa || '9876543210',
+        whatsapp_number: fallbackParams?.bmwa || fallbackParams?.wa || '',
+        branch_manager_whatsapp: fallbackParams?.bmwa || fallbackParams?.wa || '',
+        google_maps_url: fallbackParams?.maps || '',
         total_chairs: fallbackParams?.chairs || 6,
         primary_color: fallbackParams?.color || '#9333ea',
         logo_url: fallbackParams?.logo || (fallbackParams?.name ? undefined : ''),
@@ -327,7 +341,9 @@ class MockStore {
       return this.createCustomSalon({
         name: fallbackParams?.name || 'Vizag Glow & Mane Studio',
         city: fallbackParams?.city || 'Visakhapatnam',
-        whatsapp_number: fallbackParams?.wa || '9876543210',
+        whatsapp_number: fallbackParams?.bmwa || fallbackParams?.wa || '',
+        branch_manager_whatsapp: fallbackParams?.bmwa || fallbackParams?.wa || '',
+        google_maps_url: fallbackParams?.maps || '',
         total_chairs: fallbackParams?.chairs || 5,
         primary_color: fallbackParams?.color || '#0284c7',
         logo_url: fallbackParams?.logo || (fallbackParams?.name ? undefined : ''),
@@ -339,7 +355,9 @@ class MockStore {
       return this.createCustomSalon({
         name: fallbackParams.name,
         city: fallbackParams.city || 'Hyderabad',
-        whatsapp_number: fallbackParams.wa || '9876543210',
+        whatsapp_number: fallbackParams.bmwa || fallbackParams.wa || '',
+        branch_manager_whatsapp: fallbackParams.bmwa || fallbackParams.wa || '',
+        google_maps_url: fallbackParams.maps || '',
         total_chairs: fallbackParams.chairs || 5,
         primary_color: fallbackParams.color || '#9333ea',
         logo_url: fallbackParams.logo || '',
@@ -743,6 +761,12 @@ class MockStore {
     pinelabs_client_id?: string;
     services_override?: Omit<Service, 'id' | 'salon_id'>[];
     inventory_override?: Omit<ProductInventory, 'id' | 'salon_id'>[];
+    owner_whatsapp?: string;
+    branch_manager_whatsapp?: string;
+    google_maps_url?: string;
+    normal_chair_image_url?: string;
+    vip_chair_image_url?: string;
+    hide_stock_lookbook?: boolean;
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -761,8 +785,15 @@ class MockStore {
 
     const preset = REGIONAL_PRESETS[input.city] || REGIONAL_PRESETS['Hyderabad'];
     const callingCode = input.calling_code || '91';
-    const cleanPhone = input.whatsapp_number.replace(/\D/g, '').slice(-10) || '9876543210';
-    const fullWa = `${callingCode}${cleanPhone}`;
+    const cleanBranchDigits = (input.branch_manager_whatsapp || input.whatsapp_number || '').replace(/\D/g, '').replace(/^0+/, '');
+    const cleanOwnerDigits = (input.owner_whatsapp || '').replace(/\D/g, '').replace(/^0+/, '');
+    const fullBranchWa = cleanBranchDigits
+      ? (cleanBranchDigits.startsWith(callingCode) ? cleanBranchDigits : `${callingCode}${cleanBranchDigits.slice(-10)}`)
+      : '';
+    const fullOwnerWa = cleanOwnerDigits
+      ? (cleanOwnerDigits.startsWith(callingCode) ? cleanOwnerDigits : `${callingCode}${cleanOwnerDigits.slice(-10)}`)
+      : '';
+    const clean10 = cleanBranchDigits.slice(-10);
     const salonId = `salon-${slug}-${Date.now().toString().slice(-4)}`;
     this.clearDeletedTombstone(salonId);
     const normalChairs = input.normal_chairs_count ?? input.total_chairs ?? 5;
@@ -777,8 +808,13 @@ class MockStore {
       existing.name = input.name;
       existing.city = preset.city;
       existing.address = preset.address;
-      existing.whatsapp_number = fullWa;
-      existing.phone = `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`;
+      existing.whatsapp_number = fullBranchWa;
+      existing.branch_manager_whatsapp = fullBranchWa;
+      if (fullOwnerWa) existing.owner_whatsapp = fullOwnerWa;
+      if (input.google_maps_url !== undefined) existing.google_maps_url = input.google_maps_url;
+      if (input.normal_chair_image_url !== undefined) existing.normal_chair_image_url = input.normal_chair_image_url;
+      if (input.vip_chair_image_url !== undefined) existing.vip_chair_image_url = input.vip_chair_image_url;
+      existing.phone = clean10 ? `+${callingCode} ${clean10.slice(0, 5)} ${clean10.slice(5)}` : '';
       existing.normal_chairs_count = normalChairs;
       existing.vip_chairs_count = vipChairs;
       existing.total_chairs = normalChairs + vipChairs;
@@ -799,8 +835,14 @@ class MockStore {
       tagline: `Premier Hair, Skin & Wellness Studio in ${preset.locality}`,
       city: preset.city,
       address: preset.address,
-      phone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
-      whatsapp_number: fullWa,
+      phone: clean10 ? `+${callingCode} ${clean10.slice(0, 5)} ${clean10.slice(5)}` : '',
+      whatsapp_number: fullBranchWa,
+      branch_manager_whatsapp: fullBranchWa,
+      owner_whatsapp: fullOwnerWa,
+      google_maps_url: input.google_maps_url || '',
+      normal_chair_image_url: input.normal_chair_image_url || '',
+      vip_chair_image_url: input.vip_chair_image_url || '',
+      hide_stock_lookbook: Boolean(input.hide_stock_lookbook),
       primary_color: input.primary_color || preset.defaultColor,
       secondary_color: input.secondary_color || '#d97706',
       shade_palette: input.shade_palette || 'obsidian-gold',
