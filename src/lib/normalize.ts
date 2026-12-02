@@ -299,3 +299,18 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     wallet_balances_json: Array.isArray(r.wallet_balances_json) ? r.wallet_balances_json : [],
   };
 }
+
+/**
+ * Strips server/admin secrets and PINs before serializing Salon into public `/` HTML/RSC props.
+ */
+export function sanitizePublicSalon(salon: Salon): Salon {
+  return {
+    ...salon,
+    pinelabs_client_secret_enc: undefined,
+    pinelabs_webhook_secret_enc: undefined,
+    owner_pin: undefined,
+    branch_pin: undefined,
+    owner_master_pin: undefined,
+    receptionist_pin: undefined,
+  };
+}

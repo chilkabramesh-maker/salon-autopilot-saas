@@ -5,7 +5,7 @@ import { SalonInactiveScreen } from '@/components/SalonInactiveScreen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { mockStore } from '@/lib/mockStore';
 import { getSalonDataStrict } from '@/lib/storage';
-import { normalizeSalon } from '@/lib/normalize';
+import { normalizeSalon, sanitizePublicSalon } from '@/lib/normalize';
 
 interface PageProps {
   searchParams?: {
@@ -88,7 +88,7 @@ export default async function Home({ searchParams }: PageProps) {
     return <SalonInactiveScreen slug={salonSlug} />;
   }
 
-  const salon = normalizeSalon(strictSalon);
+  const salon = sanitizePublicSalon(normalizeSalon(strictSalon));
   const staff = mockStore.getStaff(salon.id);
   const services = mockStore.getServices(salon.id);
   const reels = mockStore.getReels(salon.id);
