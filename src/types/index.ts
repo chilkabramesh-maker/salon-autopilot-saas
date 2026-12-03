@@ -6,7 +6,14 @@ export type StaffDutyStatus =
   | 'second_half_present'
   | 'full_holiday';
 
-export type PlanTier = 'Silver' | 'Gold' | 'Platinum';
+export type PlanTier = 'Autopilot Growth Partner' | 'Brand Empire Partner';
+
+export type ArchitectSkin =
+  | 'editorial_vogue'
+  | 'warm_atelier'
+  | 'botanical_organic'
+  | 'architectural_noir'
+  | 'royal_bridal';
 
 export type PlanBilling = 'Monthly' | 'Quarterly' | 'Yearly';
 
@@ -21,6 +28,7 @@ export interface SalonFeatureFlags {
 
 export interface Salon {
   id: string;
+  tenant_uuid?: string;
   slug: string;
   name: string;
   tagline: string;
@@ -85,6 +93,7 @@ export interface Salon {
   custom_domain?: string;
   ssl_status?: 'Active' | 'Pending' | 'Custom';
   shade_palette?: string;
+  architect_skin?: ArchitectSkin;
   pinelabs_enabled?: boolean;
   pinelabs_payment_mode?: 'pay_at_salon' | 'booking_advance' | 'full_prepayment';
   pinelabs_advance_type?: 'flat' | 'percent';

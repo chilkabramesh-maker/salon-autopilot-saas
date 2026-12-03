@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { Salon, SalonFeatureFlags, PlanTier, PlanBilling, InstagramReel, Service, ProductInventory, AutopilotLog, SuperAdminConfig } from '@/types';
+import { Salon, SalonFeatureFlags, PlanTier, PlanBilling, InstagramReel, Service, ProductInventory, AutopilotLog, SuperAdminConfig, ArchitectSkin } from '@/types';
 import { 
   getAllSalons, 
   createCustomSalon, 
@@ -33,7 +33,7 @@ import { SEED_SALONS } from '@/lib/seedData';
 import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
 import { LUXURY_SHADE_PALETTES } from '@/lib/palettes';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
-import { normalizeSalon, PLAN_CATALOG, migratePlanTier, GLOBAL_COUNTRY_PRESETS, CountryPresetKey } from '@/lib/normalize';
+import { normalizeSalon, PLAN_CATALOG, migratePlanTier, GLOBAL_COUNTRY_PRESETS, CountryPresetKey, getPlanAnnualLabel } from '@/lib/normalize';
 import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -96,13 +96,28 @@ const ACCENT_SWATCHES = [
   '#4f46e5', // Indigo
 ];
 
-const PLAN_TIERS: PlanTier[] = ['Silver', 'Gold', 'Platinum'];
+const PLAN_TIERS: PlanTier[] = ['Autopilot Growth Partner', 'Brand Empire Partner'];
 
 const TIER_STYLES: Record<PlanTier, string> = {
-  Silver: 'bg-slate-100 text-slate-800 border-slate-300',
-  Gold: 'bg-amber-50 text-amber-800 border-amber-300',
-  Platinum: 'bg-indigo-50 text-indigo-800 border-indigo-300',
+  'Autopilot Growth Partner': 'bg-amber-50 text-amber-800 border-amber-300',
+  'Brand Empire Partner': 'bg-indigo-50 text-indigo-800 border-indigo-300',
 };
+
+const ARCHITECT_SKINS: { id: ArchitectSkin; label: string; subtitle: string; swatch: string }[] = [
+  { id: 'editorial_vogue', label: 'Editorial Vogue Minimal', subtitle: 'Crisp alabaster & high-fashion typography', swatch: '#18181b' },
+  { id: 'warm_atelier', label: 'Warm Atelier & Champagne', subtitle: 'Sunlit limestone & champagne accents', swatch: '#b45309' },
+  { id: 'botanical_organic', label: 'Botanical Organic Spa', subtitle: 'Eucalyptus stone & serene wellness', swatch: '#0f766e' },
+  { id: 'architectural_noir', label: 'Architectural Noir', subtitle: 'Obsidian monolith & gallery lighting', swatch: '#09090b' },
+  { id: 'royal_bridal', label: 'Royal Bridal Couture', subtitle: 'Regal crimson, silk & 24K gold', swatch: '#9f1239' },
+];
+
+const AI_PIPELINE_STAGES = [
+  'Analyzing Salon Niche, City & Branch Structure',
+  'Extracting Transparent Logo & Interior Color Palette',
+  'Crafting Bespoke Storefront Aesthetic (2D Editorial / 3D Spatial)',
+  'Structuring Menu Categories, Variable Quotes & Member Discounts',
+  'Auditing Links, Branch Manager Numbers & Publishing',
+];
 
 type SuperTab = 'pitch' | 'salons' | 'seo' | 'security';
 
@@ -135,7 +150,7 @@ function SuperAdminContent() {
   // Pitch Mode Form
   const [pitchName, setPitchName] = useState('RV Salons');
   const [pitchCity, setPitchCity] = useState('Hyderabad');
-  const [pitchWa, setPitchWa] = useState('9876543210');
+  const [pitchWa, setPitchWa] = useState('');
   const [pitchOwnerWa, setPitchOwnerWa] = useState('');
   const [pitchGoogleMapsUrl, setPitchGoogleMapsUrl] = useState('');
   const [pitchNormalChairUrl, setPitchNormalChairUrl] = useState('');
@@ -161,6 +176,7 @@ function SuperAdminContent() {
   const [pitchPwaIconUrl, setPitchPwaIconUrl] = useState('');
   const [pitchBlendWhite, setPitchBlendWhite] = useState(true);
   const [pitchStorefrontMode, setPitchStorefrontMode] = useState<'editorial_2d' | 'spatial_3d'>('editorial_2d');
+  const [pitchArchitectSkin, setPitchArchitectSkin] = useState<ArchitectSkin>('editorial_vogue');
   const [pitchInteriorPhotoUrl, setPitchInteriorPhotoUrl] = useState('');
   const [pitchMemberDiscount, setPitchMemberDiscount] = useState(0);
   const [pitchGstPercent, setPitchGstPercent] = useState(0);
@@ -170,6 +186,7 @@ function SuperAdminContent() {
   const [pitchAddress, setPitchAddress] = useState('');
   const [aiBrief, setAiBrief] = useState('');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [aiStage, setAiStage] = useState<number>(0);
   const [aiArchitectMessage, setAiArchitectMessage] = useState('');
   const [isExtractingInterior, setIsExtractingInterior] = useState(false);
   const [pitchCountry, setPitchCountry] = useState<CountryPresetKey>('IN');
@@ -177,9 +194,9 @@ function SuperAdminContent() {
   const [pitchVipChairs, setPitchVipChairs] = useState(1);
   const [pitchVipLabel, setPitchVipLabel] = useState('VIP Chair');
   const [pitchVipSurcharge, setPitchVipSurcharge] = useState(200);
-  const [pitchPlanTier, setPitchPlanTier] = useState<PlanTier>('Gold');
-  const [pitchBilling, setPitchBilling] = useState<PlanBilling>('Quarterly');
-  const [pitchAmount, setPitchAmount] = useState<number>(PLAN_CATALOG.Gold.prices.Quarterly);
+  const [pitchPlanTier, setPitchPlanTier] = useState<PlanTier>('Autopilot Growth Partner');
+  const [pitchBilling, setPitchBilling] = useState<PlanBilling>('Yearly');
+  const [pitchAmount, setPitchAmount] = useState<number>(PLAN_CATALOG['Autopilot Growth Partner'].prices.Yearly);
   const [isLaunchingDemo, setIsLaunchingDemo] = useState(false);
   const [launchedSalon, setLaunchedSalon] = useState<Salon | null>(null);
   const [copiedDemoLink, setCopiedDemoLink] = useState(false);
@@ -427,6 +444,10 @@ function SuperAdminContent() {
     if (!aiBrief.trim() || isGeneratingAi) return;
     setIsGeneratingAi(true);
     setAiArchitectMessage('');
+    setAiStage(1);
+    const stageTimer = setInterval(() => {
+      setAiStage((prev) => (prev < 4 ? prev + 1 : prev));
+    }, 350);
     try {
       const res = await fetch('/api/ai/salon-architect', {
         method: 'POST',
@@ -455,20 +476,30 @@ function SuperAdminContent() {
         if (bp.opening_time || bp.openingTime) setPitchOpeningTime(bp.opening_time || bp.openingTime);
         if (bp.closing_time || bp.closingTime) setPitchClosingTime(bp.closing_time || bp.closingTime);
         if (bp.storefront_mode || bp.storefrontMode) setPitchStorefrontMode(bp.storefront_mode || bp.storefrontMode);
+        if (bp.architect_skin) setPitchArchitectSkin(bp.architect_skin);
         if (bp.shade_palette || bp.shadePalette) setPitchShadePalette(bp.shade_palette || bp.shadePalette);
         if (bp.primary_color || bp.primaryColor) setPitchColor(bp.primary_color || bp.primaryColor);
         if (bp.secondary_color || bp.secondaryColor) setPitchSecondaryColor(bp.secondary_color || bp.secondaryColor);
-        if (bp.plan_tier || bp.planTier) setPitchPlanTier(bp.plan_tier || bp.planTier);
+        if (bp.plan_tier || bp.planTier) {
+          const nextTier = migratePlanTier(bp.plan_tier || bp.planTier);
+          setPitchPlanTier(nextTier);
+          setPitchAmount(PLAN_CATALOG[nextTier].prices[pitchBilling]);
+        }
         if (Array.isArray(bp.starterServices) && bp.starterServices.length > 0 && pitchServicesOverride.length === 0) {
           setPitchServicesOverride(bp.starterServices);
         }
+        setAiStage(5);
+        const engineLabel =
+          bp.engine === 'ollama' ? 'Local Ollama' : bp.engine === 'gemini' ? 'Gemini Pro' : 'Smart Rule Engine';
         setAiArchitectMessage(
-          `AI Architect (${bp.engine === 'gemini' ? 'Gemini Pro' : 'Smart Rule Engine'}) configured ${resolvedName || bp.city} • ${resolvedNormal} Normal + ${resolvedVip} VIP Chairs${resolvedDiscount ? ` • ${resolvedDiscount}% Member Off` : ''}${resolvedGst ? ` • ${resolvedGst}% GST` : ''}`
+          `AI Architect (${engineLabel}) configured ${resolvedName || bp.city} • ${resolvedNormal} Normal + ${resolvedVip} VIP Chairs${resolvedDiscount ? ` • ${resolvedDiscount}% Member Off` : ''}${resolvedGst ? ` • ${resolvedGst}% GST` : ''}`
         );
       }
     } catch {
+      setAiStage(0);
       setAiArchitectMessage('AI Architect could not parse brief — please fill fields below.');
     } finally {
+      clearInterval(stageTimer);
       setIsGeneratingAi(false);
     }
   };
@@ -536,6 +567,7 @@ function SuperAdminContent() {
         logo_is_dark_ink: pitchLogoIsDarkInk,
         pwa_icon_url: pitchPwaIconUrl || undefined,
         storefront_mode: pitchStorefrontMode,
+        architect_skin: pitchArchitectSkin,
         interior_photo_url: pitchInteriorPhotoUrl || undefined,
         member_discount_percent: pitchMemberDiscount,
         gst_percent: pitchGstPercent,
@@ -608,6 +640,7 @@ function SuperAdminContent() {
         logo_is_dark_ink: pitchLogoIsDarkInk,
         pwa_icon_url: pitchPwaIconUrl || undefined,
         storefront_mode: pitchStorefrontMode,
+        architect_skin: pitchArchitectSkin,
         interior_photo_url: pitchInteriorPhotoUrl || undefined,
         member_discount_percent: pitchMemberDiscount,
         gst_percent: pitchGstPercent,
@@ -653,19 +686,11 @@ function SuperAdminContent() {
   const handleOpenAddBranch = (primarySalon: Salon, existingCount: number) => {
     const tier = migratePlanTier(primarySalon.plan_tier);
     const brandId = primarySalon.brand_id || primarySalon.id;
-    if (tier === 'Silver' && existingCount >= 1) {
+    if (tier === 'Autopilot Growth Partner' && existingCount >= 3) {
       setUpgradePrompt({
         brandId,
-        nextTier: 'Gold',
-        reason: 'Silver plan supports 1 Salon Branch. Upgrade to Gold (up to 2 branches) to add Branch 2.',
-      });
-      return;
-    }
-    if (tier === 'Gold' && existingCount >= 2) {
-      setUpgradePrompt({
-        brandId,
-        nextTier: 'Platinum',
-        reason: 'Gold plan supports up to 2 Salon Branches. Upgrade to Platinum (₹40,000/yr) for 3+ branches.',
+        nextTier: 'Brand Empire Partner',
+        reason: 'Autopilot Growth Partner supports 1–3 Branches. Upgrade to Brand Empire Partner (₹64,999/yr) for 4+ branches.',
       });
       return;
     }
@@ -1000,6 +1025,30 @@ function SuperAdminContent() {
                 placeholder="e.g. Create Grace of the Salon in Hyderabad with 5 normal chairs and 2 VIP cabins, 20% member discount, 18% GST, open 10am to 9pm, obsidian gold 3D spatial storefront"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-indigo-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
+              {aiStage > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 pt-1">
+                  {AI_PIPELINE_STAGES.map((label, idx) => {
+                    const stepNum = idx + 1;
+                    const done = aiStage > stepNum || (aiStage === 5 && !isGeneratingAi);
+                    const active = aiStage === stepNum && isGeneratingAi;
+                    return (
+                      <div
+                        key={label}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1.5 transition-all ${
+                          done
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : active
+                            ? 'bg-indigo-600 border-indigo-600 text-white animate-pulse'
+                            : 'bg-white/70 border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        {done ? <Check className="w-3 h-3 shrink-0" /> : <span className="font-mono">{stepNum}.</span>}
+                        <span className="truncate">{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               {aiArchitectMessage && (
                 <p className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1378,7 +1427,7 @@ function SuperAdminContent() {
                     >
                       {PLAN_TIERS.map((pt) => (
                         <option key={pt} value={pt}>
-                          {PLAN_CATALOG[pt].badgeLabel}
+                          {pt} — {getPlanAnnualLabel(pt, GLOBAL_COUNTRY_PRESETS[pitchCountry].currency_code)} ({PLAN_CATALOG[pt].branchLimit})
                         </option>
                       ))}
                     </select>
@@ -1466,6 +1515,27 @@ function SuperAdminContent() {
                         3D Spatial Interactive
                       </button>
                     </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ARCHITECT_SKINS.map((skin) => (
+                      <button
+                        key={skin.id}
+                        type="button"
+                        onClick={() => setPitchArchitectSkin(skin.id)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
+                          pitchArchitectSkin === skin.id
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                        }`}
+                        title={skin.subtitle}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/40"
+                          style={{ backgroundColor: skin.swatch }}
+                        />
+                        <span>{skin.label}</span>
+                      </button>
+                    ))}
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 text-[11px] font-bold text-slate-700 cursor-pointer">
@@ -3295,7 +3365,7 @@ function SuperAdminContent() {
               <button
                 type="button"
                 onClick={async () => {
-                  const billing: PlanBilling = upgradePrompt.nextTier === 'Platinum' ? 'Yearly' : 'Quarterly';
+                  const billing: PlanBilling = 'Yearly';
                   await handlePlanChange(upgradePrompt.brandId, upgradePrompt.nextTier, billing);
                   await updateBrandSubscription(upgradePrompt.brandId, { plan_billing: billing });
                   setUpgradePrompt(null);

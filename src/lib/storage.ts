@@ -17,7 +17,8 @@ import {
   CashAuditEntry,
   StaffSalarySettlement,
   ConsentWaiverRecord,
-  CustomerWallet
+  CustomerWallet,
+  ArchitectSkin
 } from '@/types';
 import { mockStore } from './mockStore';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
@@ -292,6 +293,7 @@ export async function createCustomSalon(input: {
   address?: string;
   branch_label?: string;
   branch_pin?: string;
+  architect_skin?: ArchitectSkin;
 }): Promise<Salon> {
   const created = mockStore.createCustomSalon(input);
   mockStore.clearDeletedTombstone(created.slug);

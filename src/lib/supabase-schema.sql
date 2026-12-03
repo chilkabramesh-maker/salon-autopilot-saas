@@ -176,6 +176,8 @@ alter table public.salons add column if not exists hide_stock_lookbook boolean d
 alter table public.salons add column if not exists normal_chair_image_url text;
 alter table public.salons add column if not exists vip_chair_image_url text;
 alter table public.salons add column if not exists branches_json jsonb;
+alter table public.salons add column if not exists tenant_uuid text;
+alter table public.salons add column if not exists architect_skin text default 'editorial_vogue';
 alter table public.salons add column if not exists storefront_mode text default 'editorial_2d';
 alter table public.salons add column if not exists interior_photo_url text;
 alter table public.salons add column if not exists member_discount_percent integer default 0;

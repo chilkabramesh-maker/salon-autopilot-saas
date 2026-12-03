@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { LUXURY_SHADE_PALETTES } from '@/lib/palettes';
+import { ArchitectSkin, PlanTier } from '@/types';
 
 export interface ArchitectBranchSpec {
   branch_number: number;
@@ -17,10 +18,12 @@ export interface SalonArchitectBlueprint {
   member_discount_percent: number;
   gst_percent: number;
   shade_palette: string;
+  architect_skin: ArchitectSkin;
+  plan_tier: PlanTier;
   primary_color: string;
   secondary_color: string;
   storefront_mode: 'editorial_2d' | 'spatial_3d';
-  engine: 'gemini' | 'deterministic';
+  engine: 'ollama' | 'gemini' | 'deterministic';
 }
 
 function runDeterministicArchitect(prompt: string): SalonArchitectBlueprint {
@@ -99,9 +102,23 @@ function runDeterministicArchitect(prompt: string): SalonArchitectBlueprint {
   else if (lower.includes('mocha') || lower.includes('espresso')) pal = LUXURY_SHADE_PALETTES.find((p) => p.id === 'espresso-mocha') || pal;
   else if (lower.includes('slate') || lower.includes('graphite')) pal = LUXURY_SHADE_PALETTES.find((p) => p.id === 'graphite-slate') || pal;
 
-  // Extract brand name if specified ("create <Name>", "for <Name>", or "named <Name>")
+  // Extract brand name if specified ("create <Name>", "for <Name>", or "named <Name>"),
+  // never mistaking phrases like "3 branches" for a salon name
   const nameMatch = prompt.match(/(?:create|for|named|brand)\s+["']?([A-Za-z0-9 &'.-]+?)["']?(?:\s+in\s+|\s+with\s+|$|,|\.)/i);
-  const brandName = nameMatch ? nameMatch[1].trim() : `${city} Luxury Salon`;
+  const candidateName = nameMatch ? nameMatch[1].trim() : '';
+  const isInvalidBranchPhrase =
+    !candidateName ||
+    /^\d+\s*branch/i.test(candidateName) ||
+    /^(?:a|an|the|new|salon|branch|branches)$/i.test(candidateName);
+  const brandName = isInvalidBranchPhrase ? '' : candidateName;
+
+  let architectSkin: ArchitectSkin = 'editorial_vogue';
+  if (lower.includes('atelier') || lower.includes('champagne') || lower.includes('warm')) architectSkin = 'warm_atelier';
+  else if (lower.includes('botanical') || lower.includes('organic') || lower.includes('emerald')) architectSkin = 'botanical_organic';
+  else if (lower.includes('noir') || lower.includes('dark') || lower.includes('black')) architectSkin = 'architectural_noir';
+  else if (lower.includes('bridal') || lower.includes('royal') || lower.includes('couture')) architectSkin = 'royal_bridal';
+
+  const planTier: PlanTier = requestedCount >= 4 ? 'Brand Empire Partner' : 'Autopilot Growth Partner';
 
   return {
     brand_name: brandName,
@@ -111,6 +128,8 @@ function runDeterministicArchitect(prompt: string): SalonArchitectBlueprint {
     member_discount_percent: discMatch ? parseInt(discMatch[1], 10) : 0,
     gst_percent: gstMatch ? parseInt(gstMatch[1], 10) : 0,
     shade_palette: pal.id,
+    architect_skin: architectSkin,
+    plan_tier: planTier,
     primary_color: pal.primary,
     secondary_color: pal.secondary,
     storefront_mode: lower.includes('3d') || lower.includes('spatial') ? 'spatial_3d' : 'editorial_2d',
@@ -125,6 +144,48 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Prompt brief is required' }, { status: 400 });
     }
 
+    const baseDeterministic = runDeterministicArchitect(prompt);
+    const systemPrompt = `Parse this salon setup brief into strict JSON with keys: brand_name (empty string if not explicitly named, NEVER a branch count like "3 branches"), city, branches (array of {branch_number, branch_label, city, normal_chairs_count, vip_chairs_count}), enable_women_men_menu (boolean), member_discount_percent (number), gst_percent (number), shade_palette (one of: obsidian-gold, royal-plum, emerald-botanical, bordeaux-burgundy, midnight-sapphire, terracotta-clay, espresso-mocha, graphite-slate), architect_skin (one of: editorial_vogue, warm_atelier, botanical_organic, architectural_noir, royal_bridal), storefront_mode (editorial_2d or spatial_3d). Brief: ${prompt}`;
+
+    // 1. Zero-Limit Local Ollama Hybrid Engine (runs when Ollama is active on user PC)
+    const ollamaUrl = process.env.OLLAMA_URL || 'http://localhost:11434';
+    const ollamaModel = process.env.OLLAMA_MODEL || 'qwen2.5:7b';
+    try {
+      const ollamaRes = await fetch(`${ollamaUrl}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: ollamaModel,
+          prompt: systemPrompt,
+          format: 'json',
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(2500),
+      });
+      if (ollamaRes.ok) {
+        const oData = await ollamaRes.json();
+        if (oData?.response) {
+          const parsed = JSON.parse(oData.response);
+          const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === parsed.shade_palette) || LUXURY_SHADE_PALETTES[0];
+          const safeName = parsed.brand_name && !/^\d+\s*branch/i.test(String(parsed.brand_name)) ? parsed.brand_name : baseDeterministic.brand_name;
+          return NextResponse.json({
+            ok: true,
+            blueprint: {
+              ...baseDeterministic,
+              ...parsed,
+              brand_name: safeName,
+              primary_color: pal.primary,
+              secondary_color: pal.secondary,
+              engine: 'ollama',
+            },
+          });
+        }
+      }
+    } catch {
+      // Ollama not running locally — fall through to Gemini / deterministic engine
+    }
+
+    // 2. Cloud Gemini Hybrid Fallback
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
       try {
@@ -134,15 +195,7 @@ export async function POST(req: NextRequest) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `Parse this salon setup brief into strict JSON with keys: brand_name, city, branches (array of {branch_number, branch_label, city, normal_chairs_count, vip_chairs_count}), enable_women_men_menu (boolean), member_discount_percent (number), gst_percent (number), shade_palette (one of: obsidian-gold, royal-plum, emerald-botanical, bordeaux-burgundy, midnight-sapphire, terracotta-clay, espresso-mocha, graphite-slate), storefront_mode (editorial_2d or spatial_3d). Brief: ${prompt}`,
-                    },
-                  ],
-                },
-              ],
+              contents: [{ parts: [{ text: systemPrompt }] }],
               generationConfig: { responseMimeType: 'application/json' },
             }),
           }
@@ -153,11 +206,13 @@ export async function POST(req: NextRequest) {
           if (text) {
             const parsed = JSON.parse(text);
             const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === parsed.shade_palette) || LUXURY_SHADE_PALETTES[0];
+            const safeName = parsed.brand_name && !/^\d+\s*branch/i.test(String(parsed.brand_name)) ? parsed.brand_name : baseDeterministic.brand_name;
             return NextResponse.json({
               ok: true,
               blueprint: {
-                ...runDeterministicArchitect(prompt),
+                ...baseDeterministic,
                 ...parsed,
+                brand_name: safeName,
                 primary_color: pal.primary,
                 secondary_color: pal.secondary,
                 engine: 'gemini',
@@ -170,8 +225,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const blueprint = runDeterministicArchitect(prompt);
-    return NextResponse.json({ ok: true, blueprint });
+    return NextResponse.json({ ok: true, blueprint: baseDeterministic });
   } catch (err) {
     return NextResponse.json(
       { error: (err as Error)?.message || 'AI Salon Architect failed' },

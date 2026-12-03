@@ -7,43 +7,44 @@ export const PLAN_CATALOG: Record<
     tier: PlanTier;
     badgeLabel: string;
     branchLimit: string;
+    annualPricesByCurrency: Record<string, string>;
     prices: Record<PlanBilling, number>;
     features: SalonFeatureFlags;
   }
 > = {
-  Silver: {
-    tier: 'Silver',
-    badgeLabel: 'SILVER • 1 Salon',
-    branchLimit: '1 Salon Branch',
-    prices: { Monthly: 1999, Quarterly: 5499, Yearly: 17999 },
-    features: {
-      enable_chairs: true,
-      enable_staff_tiers: true,
-      enable_loyalty: true,
-      enable_inventory: false,
-      enable_ai_advisor: false,
-      enable_instagram: false,
+  'Autopilot Growth Partner': {
+    tier: 'Autopilot Growth Partner',
+    badgeLabel: 'Autopilot Growth Partner • 1–3 Branches',
+    branchLimit: '1–3 Branches',
+    annualPricesByCurrency: {
+      INR: '₹42,999 / year',
+      AED: 'AED 4,399 / year',
+      GBP: '£3,499 / year',
+      USD: '$4,499 / year',
+      AUD: 'A$6,499 / year',
     },
-  },
-  Gold: {
-    tier: 'Gold',
-    badgeLabel: 'GOLD • Up to 2 Salons',
-    branchLimit: 'Up to 2 Salon Branches',
-    prices: { Monthly: 3299, Quarterly: 8999, Yearly: 28999 },
+    prices: { Monthly: 3999, Quarterly: 11499, Yearly: 42999 },
     features: {
       enable_chairs: true,
       enable_staff_tiers: true,
       enable_loyalty: true,
       enable_inventory: true,
       enable_ai_advisor: true,
-      enable_instagram: false,
+      enable_instagram: true,
     },
   },
-  Platinum: {
-    tier: 'Platinum',
-    badgeLabel: 'PLATINUM • 3+ Salons',
-    branchLimit: '3+ Salon Branches',
-    prices: { Monthly: 4999, Quarterly: 12999, Yearly: 40000 },
+  'Brand Empire Partner': {
+    tier: 'Brand Empire Partner',
+    badgeLabel: 'Brand Empire Partner • 4+ Branches',
+    branchLimit: '4+ Branches',
+    annualPricesByCurrency: {
+      INR: '₹64,999 / year',
+      AED: 'AED 6,499 / year',
+      GBP: '£5,299 / year',
+      USD: '$6,499 / year',
+      AUD: 'A$9,499 / year',
+    },
+    prices: { Monthly: 5999, Quarterly: 16999, Yearly: 64999 },
     features: {
       enable_chairs: true,
       enable_staff_tiers: true,
@@ -55,10 +56,14 @@ export const PLAN_CATALOG: Record<
   },
 };
 
+export function getPlanAnnualLabel(tier: PlanTier, currencyCode = 'INR'): string {
+  const entry = PLAN_CATALOG[tier];
+  return entry.annualPricesByCurrency[currencyCode] || entry.annualPricesByCurrency.INR;
+}
+
 export const TIER_MAX_BRANCHES: Record<PlanTier, number | null> = {
-  Silver: 1,
-  Gold: 2,
-  Platinum: null,
+  'Autopilot Growth Partner': 3,
+  'Brand Empire Partner': null,
 };
 
 export type CountryPresetKey = 'IN' | 'AE' | 'GB' | 'US' | 'AU';
@@ -141,12 +146,12 @@ export const GLOBAL_COUNTRY_PRESETS: Record<
 };
 
 export function migratePlanTier(raw?: string | null): PlanTier {
-  if (!raw) return 'Platinum';
+  if (!raw) return 'Autopilot Growth Partner';
   const lower = raw.toLowerCase();
-  if (lower.startsWith('silver') || lower.startsWith('starter')) return 'Silver';
-  if (lower.startsWith('gold') || lower.startsWith('growth')) return 'Gold';
-  if (lower.startsWith('platinum') || lower.startsWith('pro brand')) return 'Platinum';
-  return 'Platinum';
+  if (lower.includes('empire') || lower.startsWith('platinum') || lower.startsWith('pro brand')) {
+    return 'Brand Empire Partner';
+  }
+  return 'Autopilot Growth Partner';
 }
 
 export function safeArray<T>(val: unknown): T[] {
@@ -160,10 +165,10 @@ export function isValidDateStr(d?: string): boolean {
 }
 
 export function normalizeIndianPhone10(phone?: string): string {
-  if (!phone) return '9823045678';
+  if (!phone) return '';
   const digits = phone.replace(/\D/g, '');
   if (digits.length >= 10) return digits.slice(-10);
-  return '9823045678';
+  return '';
 }
 
 /**
@@ -262,11 +267,12 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
         : 30,
     domain: r.domain || `${(r.slug || 'salon').replace(/[^a-z0-9]/gi, '')}.in`,
     plan_tier: migratePlanTier(r.plan_tier),
-    plan_billing: r.plan_billing || 'Quarterly',
-    plan_amount: typeof r.plan_amount === 'number' ? r.plan_amount : 4999,
+    plan_billing: r.plan_billing || 'Yearly',
+    plan_amount: typeof r.plan_amount === 'number' ? r.plan_amount : 42999,
+    tenant_uuid: typeof r.tenant_uuid === 'string' && r.tenant_uuid ? r.tenant_uuid : `tn-${r.id || r.slug || 'salon'}`,
     subscription_expires_at: validExpiry,
     grace_buffer_days: typeof r.grace_buffer_days === 'number' ? r.grace_buffer_days : 5,
-    agency_whatsapp: r.agency_whatsapp || '919823045678',
+    agency_whatsapp: r.agency_whatsapp || '',
     renewal_date: r.renewal_date || validExpiry,
     meta_title: r.meta_title || `${r.name || 'Salon'} | ${r.city || 'India'}`,
     meta_description: r.meta_description || r.tagline || 'Luxury Hair, Skin & Wellness Experience',
@@ -281,6 +287,7 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     custom_domain: r.custom_domain || '',
     ssl_status: r.ssl_status || (r.custom_domain ? 'Active' : 'Custom'),
     shade_palette: r.shade_palette || 'obsidian-gold',
+    architect_skin: r.architect_skin || 'editorial_vogue',
     pinelabs_enabled: Boolean(r.pinelabs_enabled),
     pinelabs_payment_mode: r.pinelabs_payment_mode || 'pay_at_salon',
     pinelabs_advance_type: r.pinelabs_advance_type || 'flat',

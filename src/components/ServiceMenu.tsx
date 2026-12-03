@@ -46,6 +46,11 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [sectionFilter, setSectionFilter] = useState<'ALL' | 'WOMEN' | 'MEN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+
+  const isMegaMenu = services.length >= 121;
+  const isCompactCards = services.length >= 36 && services.length <= 120;
+  const PAGE_SIZE = 24;
 
   const hasGenderSections =
     services.length >= 40 ||
@@ -149,15 +154,18 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
         </div>
       )}
 
-      {/* Category Pills (Mobile horizontal scrollable) */}
+      {/* Category Pills (Full-color visual Carousel in Mega-Menu mode, clean pills otherwise) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6 no-scrollbar">
-        {categories.map((cat) => {
+        {categories.map((cat, cIdx) => {
           const isActive = activeCategory === cat.label;
           return (
             <button
               key={cat.label}
-              onClick={() => setActiveCategory(cat.label)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all border ${
+              onClick={() => {
+                setActiveCategory(cat.label);
+                setPage(1);
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all border ${
                 isActive
                   ? 'text-white border-transparent shadow-sm'
                   : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
@@ -166,15 +174,118 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                 backgroundColor: isActive ? salon.primary_color : undefined,
               }}
             >
-              {cat.icon}
+              {isMegaMenu && cat.label !== 'All' ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={getCategoryVisualUrl(cat.label, sectionFilter === 'ALL' ? 'UNISEX' : sectionFilter, cIdx)}
+                  alt={cat.label}
+                  className="w-5 h-5 rounded-full object-cover border border-white/50"
+                />
+              ) : (
+                cat.icon
+              )}
               <span>{cat.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Services Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+      {/* Services Rendering: Mega-Menu (121-500+ paginated compact rows) vs Card Grid (1-120) */}
+      {isMegaMenu ? (
+        <div className="space-y-4">
+          {(() => {
+            const totalPages = Math.max(1, Math.ceil(filteredServices.length / PAGE_SIZE));
+            const safePage = Math.min(page, totalPages);
+            const slice = filteredServices.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+            return (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {slice.map((service, idx) => {
+                    const isSelected = selectedServiceIds.includes(service.id);
+                    const cardImg =
+                      service.image_url ||
+                      getCategoryVisualUrl(service.category, service.section || 'UNISEX', (safePage - 1) * PAGE_SIZE + idx);
+                    const isVariablePrice = service.pricing_type === 'variable' || service.price <= 0;
+                    const displayPrice = isVariablePrice
+                      ? service.price_label || 'Quote on Consultation'
+                      : formatCurrency(service.price, salon);
+
+                    return (
+                      <div
+                        key={service.id}
+                        className={`flex items-center gap-3 p-3 rounded-2xl bg-white border transition-all ${
+                          isSelected
+                            ? 'border-stone-900 ring-2 ring-stone-900/10 shadow-sm'
+                            : 'border-stone-200 hover:border-stone-300'
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={cardImg}
+                          alt={service.name}
+                          onError={handleImageFallback}
+                          className="w-16 h-16 rounded-xl object-cover flex-shrink-0 bg-stone-100"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                              {service.category}
+                            </span>
+                            <span className="text-[10px] text-stone-400">• {service.duration_minutes}m</span>
+                          </div>
+                          <h3 className="font-bold text-sm text-stone-900 truncate">{service.name}</h3>
+                          <p className="text-[11px] text-stone-500 truncate">{service.description}</p>
+                        </div>
+                        <div className="text-right flex-shrink-0 space-y-1">
+                          <div className={`font-black ${isVariablePrice ? 'text-[11px] text-amber-700' : 'text-sm text-stone-900'}`}>
+                            {displayPrice}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onToggleService(service)}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-bold ${
+                              isSelected ? 'bg-emerald-600 text-white' : 'bg-stone-900 text-white hover:bg-stone-800'
+                            }`}
+                          >
+                            {isSelected ? 'Selected' : '+ Add'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between pt-2 text-xs text-stone-600">
+                    <span>
+                      Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredServices.length)} of {filteredServices.length} services
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-stone-200 font-semibold disabled:opacity-40"
+                      >
+                        Prev
+                      </button>
+                      <span className="font-bold">Page {safePage} / {totalPages}</span>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-stone-200 font-semibold disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </div>
+      ) : (
+      <div className={`grid grid-cols-1 md:grid-cols-2 ${isCompactCards ? 'lg:grid-cols-4 gap-3.5' : 'lg:grid-cols-3 gap-4 sm:gap-6'}`}>
         {filteredServices.map((service, idx) => {
           const isSelected = selectedServiceIds.includes(service.id);
           const cardImg = service.image_url || getCategoryVisualUrl(service.category, service.section || 'UNISEX', idx);
@@ -306,6 +417,7 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
           );
         })}
       </div>
+      )}
 
       {filteredServices.length === 0 && (
         <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-stone-300">

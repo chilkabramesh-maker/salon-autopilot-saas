@@ -37,7 +37,7 @@ export const SEED_SALONS: Salon[] = [
     pause_reason: '',
     slot_interval_minutes: 30,
     domain: 'aurasalon.in',
-    plan_tier: 'Platinum',
+    plan_tier: 'Brand Empire Partner',
     plan_billing: 'Quarterly',
     plan_amount: 8499,
     subscription_expires_at: '2027-02-15',
@@ -79,7 +79,7 @@ export const SEED_SALONS: Salon[] = [
     closing_time: '20:30',
     slot_interval_minutes: 30,
     domain: 'velvetmane.in',
-    plan_tier: 'Gold',
+    plan_tier: 'Autopilot Growth Partner',
     plan_billing: 'Quarterly',
     plan_amount: 4999,
     subscription_expires_at: '2026-11-28', // Expiring Soon (2 days left!) for immediate live demo

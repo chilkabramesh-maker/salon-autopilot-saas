@@ -100,7 +100,7 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
           max_units: Math.max(qty + 10, 30),
           low_stock_threshold: Math.max(1, Number(r['Low_Stock_Alert'] || 5) || 5),
           unit_cost_inr: Math.max(0, Number(r['Unit_Cost'] || 350) || 350),
-          supplier_whatsapp: String(r['Supplier_WhatsApp'] || '919823045678').replace(/\D/g, '') || '919823045678',
+          supplier_whatsapp: String(r['Supplier_WhatsApp'] || '').replace(/\D/g, ''),
           linked_service_ids: [],
         };
       });

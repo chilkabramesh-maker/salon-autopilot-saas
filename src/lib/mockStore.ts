@@ -17,7 +17,8 @@ import {
   CashAuditEntry,
   StaffSalarySettlement,
   ConsentWaiverRecord,
-  CustomerWallet
+  CustomerWallet,
+  ArchitectSkin
 } from '@/types';
 import { DEFAULT_LOOKBOOK_ITEMS, DEFAULT_SALON_PACKAGES } from './palettes';
 import { 
@@ -32,7 +33,7 @@ import {
 } from './seedData';
 import { REGIONAL_PRESETS } from './regionalPresets';
 import { getISTDateString } from './utils';
-import { normalizeSalon, safeArray, normalizeIndianPhone10 } from './normalize';
+import { normalizeSalon, safeArray, normalizeIndianPhone10, migratePlanTier } from './normalize';
 
 const STORAGE_KEY = 'salon_white_label_state_v3';
 
@@ -493,6 +494,20 @@ class MockStore {
       `Permanently deleted ${brandName} (${deletedIds.length} branch${deletedIds.length === 1 ? '' : 'es'})`,
       'security'
     );
+    if (typeof window !== 'undefined') {
+      try {
+        deletedIds.forEach((id) => {
+          localStorage.removeItem(`salon_logo_${id}`);
+          localStorage.removeItem(`admin_unlocked_${id}`);
+        });
+        deletedSlugs.forEach((sl) => {
+          localStorage.removeItem(`salon_logo_${sl}`);
+          localStorage.removeItem(`active_salon_${sl}`);
+        });
+      } catch {
+        // ignore
+      }
+    }
     this.saveToLocalStorage();
     return { deletedIds, deletedSlugs, brandName };
   }
@@ -637,21 +652,13 @@ class MockStore {
     if (!parent) return {};
     const brandId = parent.brand_id || parent.id;
     const existingBranches = this.getBranchesForBrand(brandId);
-    const tier = normalizeSalon(parent).plan_tier || 'Platinum';
+    const tier = migratePlanTier(normalizeSalon(parent).plan_tier);
 
-    if (tier === 'Silver' && existingBranches.length >= 1) {
+    if (tier === 'Autopilot Growth Partner' && existingBranches.length >= 3) {
       return {
         upgradeRequired: {
-          nextTier: 'Gold',
-          reason: 'Silver plan supports 1 Salon Branch. Upgrade to Gold (up to 2 branches) to add Branch 2.',
-        },
-      };
-    }
-    if (tier === 'Gold' && existingBranches.length >= 2) {
-      return {
-        upgradeRequired: {
-          nextTier: 'Platinum',
-          reason: 'Gold plan supports up to 2 Salon Branches. Upgrade to Platinum (₹40,000/yr) for 3+ branches.',
+          nextTier: 'Brand Empire Partner',
+          reason: 'Autopilot Growth Partner supports 1–3 Branches. Upgrade to Brand Empire Partner (₹64,999/yr) for 4+ branches.',
         },
       };
     }
@@ -679,6 +686,10 @@ class MockStore {
     const newBranch: Salon = {
       ...normParent,
       id: branchId,
+      tenant_uuid:
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `tn-${branchId}-${Math.random().toString(36).slice(2, 8)}`,
       slug,
       brand_id: brandId,
       parent_slug: parentSlug,
@@ -807,6 +818,7 @@ class MockStore {
     address?: string;
     branch_label?: string;
     branch_pin?: string;
+    architect_skin?: ArchitectSkin;
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -885,6 +897,10 @@ class MockStore {
 
     const newSalon: Salon = {
       id: salonId,
+      tenant_uuid:
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `tn-${salonId}-${Math.random().toString(36).slice(2, 8)}`,
       slug,
       name: input.name,
       tagline: `Premier Hair, Skin & Wellness Studio in ${preset.locality}`,
@@ -909,6 +925,7 @@ class MockStore {
       primary_color: input.primary_color || preset.defaultColor,
       secondary_color: input.secondary_color || '#d97706',
       shade_palette: input.shade_palette || 'obsidian-gold',
+      architect_skin: input.architect_skin || 'editorial_vogue',
       launch_mode: input.launch_mode || 'demo',
       custom_domain: input.custom_domain || '',
       ssl_status: input.custom_domain ? 'Active' : 'Custom',
@@ -948,13 +965,13 @@ class MockStore {
       weekly_off_day: input.weekly_off_day || '',
       slot_interval_minutes: 30,
       domain: `${slug.replace(/-/g, '')}.in`,
-      plan_tier: input.plan_tier || 'Platinum',
-      plan_billing: input.plan_billing || 'Quarterly',
-      plan_amount: input.plan_amount ?? 12999,
+      plan_tier: input.plan_tier || 'Autopilot Growth Partner',
+      plan_billing: input.plan_billing || 'Yearly',
+      plan_amount: input.plan_amount ?? 42999,
       subscription_expires_at:
         input.subscription_expires_at || getISTDateString(new Date(Date.now() + 90 * 86400000)),
       grace_buffer_days: 5,
-      agency_whatsapp: '919823045678',
+      agency_whatsapp: '',
       renewal_date:
         input.subscription_expires_at || getISTDateString(new Date(Date.now() + 90 * 86400000)),
       logo_blend_white: true,
