@@ -114,7 +114,7 @@ export function formatWhatsAppDigits(
 ): string {
   if (!rawPhone) return '';
   const digits = String(rawPhone).replace(/\D/g, '').replace(/^0+/, '');
-  if (!digits) return '';
+  if (!digits || digits.length < 7) return '';
   const code = (callingCode || '91').replace(/\D/g, '') || '91';
   if (digits.startsWith(code) && digits.length > 10) {
     return digits;
