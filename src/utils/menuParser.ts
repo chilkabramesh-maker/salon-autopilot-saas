@@ -143,8 +143,11 @@ export function parseDelimitedMenuText(rawText: string): ParsedMenuResult {
     /^(section|gender|category|service|service name|price|rate|pricing type)/i.test(c)
   );
 
+  const startsWithSection = /^(women|men|unisex|ladies|gents)$/i.test(firstCols[0] || '');
   const headers = hasHeader
     ? firstCols
+    : startsWithSection
+    ? ['Section', 'Category', 'Service Name', 'Price', 'Duration_Mins', 'Notes']
     : ['Service Name', 'Category', 'Price', 'Duration_Mins', 'Popular'];
   const dataLines = hasHeader ? lines.slice(1) : lines;
 

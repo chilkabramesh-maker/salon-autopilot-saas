@@ -1231,16 +1231,15 @@ function SuperAdminContent() {
 
                   <div>
                     <label className="block text-xs font-semibold text-emerald-800 mb-1">
-                      Branch Manager WhatsApp (Customer Bookings) *
+                      Branch Manager WhatsApp (Customer Bookings)
                     </label>
                     <input
                       type="tel"
                       inputMode="numeric"
                       maxLength={12}
-                      required
                       value={pitchWa}
                       onChange={(e) => setPitchWa(e.target.value.replace(/\D/g, ''))}
-                      placeholder="e.g. 9876543210"
+                      placeholder="e.g. 98XXXXXXXX (optional)"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
