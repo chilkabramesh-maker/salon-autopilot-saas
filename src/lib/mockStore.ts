@@ -1764,6 +1764,22 @@ class MockStore {
     return slots;
   }
 
+  public upsertLocalBookings(salonId: string, remoteBookings: Booking[]): Booking[] {
+    const existingMap = new Map<string, Booking>();
+    this.state.bookings.forEach((b) => existingMap.set(b.id, b));
+    remoteBookings.forEach((rb) => {
+      const prev = existingMap.get(rb.id);
+      if (!prev) {
+        existingMap.set(rb.id, rb);
+      } else {
+        existingMap.set(rb.id, { ...prev, ...rb });
+      }
+    });
+    this.state.bookings = Array.from(existingMap.values());
+    this.saveToLocalStorage();
+    return this.getAllBookings(salonId);
+  }
+
   public createBooking(
     bookingData: Omit<Booking, 'id' | 'created_at' | 'chair_number'> & { chair_number?: number }
   ): Booking {
@@ -1773,10 +1789,29 @@ class MockStore {
       bookingData.booking_date,
       bookingData.booking_time
     );
+    const liveInChairNumbers = new Set(
+      this.state.bookings
+        .filter((b) => b.salon_id === bookingData.salon_id && b.status === 'in_chair')
+        .map((b) => b.chair_number)
+    );
+    const slotOccupiedSet = new Set([...occupancy.occupiedChairs, ...Array.from(liveInChairNumbers)]);
+    const totalChairs = salon.total_chairs || 5;
+    const normalChairsCount = salon.normal_chairs_count ?? totalChairs;
 
-    let assignedChair = bookingData.chair_number;
-    if (!assignedChair || assignedChair < 1) {
-      assignedChair = occupancy.availableChairs[0] || 1;
+    let assignedChair: number = bookingData.chair_number ?? 0;
+    const isRequestedUnavailable =
+      !assignedChair || assignedChair < 1 || slotOccupiedSet.has(assignedChair);
+
+    if (isRequestedUnavailable) {
+      const allChairs = Array.from({ length: totalChairs }, (_, i) => i + 1);
+      const freeChairs = allChairs.filter((c) => !slotOccupiedSet.has(c));
+      if (bookingData.chair_tier === 'vip') {
+        const freeVip = freeChairs.filter((c) => c > normalChairsCount);
+        assignedChair = freeVip[0] ?? freeChairs[0] ?? occupancy.availableChairs[0] ?? 1;
+      } else {
+        const freeNormal = freeChairs.filter((c) => c <= normalChairsCount);
+        assignedChair = freeNormal[0] ?? freeChairs[0] ?? occupancy.availableChairs[0] ?? 1;
+      }
     }
 
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);

@@ -551,6 +551,20 @@ export async function getSalonBookings(salonId: string, date?: string): Promise<
 }
 
 export async function getAllSalonBookings(salonId: string): Promise<Booking[]> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('salon_id', salonId)
+        .order('created_at', { ascending: false });
+      if (!error && data && data.length > 0) {
+        return mockStore.upsertLocalBookings(salonId, data as Booking[]);
+      }
+    } catch {
+      // fallback
+    }
+  }
   return mockStore.getAllBookings(salonId);
 }
 
@@ -614,10 +628,27 @@ export async function completeChairAutopilot(bookingId: string): Promise<Booking
   const updated = mockStore.completeChairAutopilot(bookingId);
   if (isSupabaseConfigured && supabase && updated) {
     try {
-      await supabase
-        .from('appointments')
-        .update({ status: 'completed', timer_end_at: updated.timer_end_at })
-        .eq('id', bookingId);
+      const cleanPhone = updated.customer_phone.replace(/\D/g, '').slice(-10);
+      const loyaltyRec = mockStore
+        .getAllLoyalty(updated.salon_id)
+        .find((l) => l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone);
+      const invList = mockStore.getInventory(updated.salon_id);
+      await Promise.allSettled([
+        supabase
+          .from('appointments')
+          .update({
+            status: 'completed',
+            completed_at: updated.completed_at,
+            timer_end_at: updated.timer_end_at,
+          })
+          .eq('id', bookingId),
+        ...(loyaltyRec
+          ? [supabase.from('customers').upsert([loyaltyRec], { onConflict: 'id' })]
+          : []),
+        ...(invList.length > 0
+          ? [supabase.from('inventory').upsert(invList, { onConflict: 'id' })]
+          : []),
+      ]);
     } catch {
       // fallback
     }
