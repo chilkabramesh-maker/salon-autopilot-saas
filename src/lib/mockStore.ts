@@ -1845,10 +1845,23 @@ class MockStore {
       fraudFlag = 'Audit Check: Multi-Phone on Same Device';
     }
 
+    const activeStaffList = this.getStaff(salon.id).filter(
+      (st) => st.employment_status !== 'left' && st.duty_status !== 'full_holiday'
+    );
+    const resolvedStaff =
+      (bookingData.staff_id
+        ? activeStaffList.find((st) => st.id === bookingData.staff_id)
+        : undefined) ||
+      activeStaffList.find((st) => st.chair_number === assignedChair) ||
+      activeStaffList[0];
+
     const newBooking: Booking = {
       ...bookingData,
       id: `BK-${prefix}-${randomSuffix}`,
       chair_number: assignedChair,
+      staff_id: bookingData.staff_id || resolvedStaff?.id,
+      staff_name: bookingData.staff_name || resolvedStaff?.name,
+      staff_tier: bookingData.staff_tier || resolvedStaff?.tier,
       arrival_verified: bookingData.is_walkin ? true : false,
       fraud_flag: fraudFlag,
       created_at: new Date(now).toISOString(),

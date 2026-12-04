@@ -415,9 +415,9 @@ export async function deleteSalonBrand(brandIdOrSalonId: string): Promise<{
         supabase.from('staff').delete().in('salon_id', res.deletedIds),
         supabase.from('inventory').delete().in('salon_id', res.deletedIds),
         supabase.from('customers').delete().in('salon_id', res.deletedIds),
-        supabase.from('loyalty_records').delete().in('salon_id', res.deletedIds),
+        supabase.from('loyalty_wallets').delete().in('salon_id', res.deletedIds),
         supabase.from('coupons').delete().in('salon_id', res.deletedIds),
-        supabase.from('instagram_reels').delete().in('salon_id', res.deletedIds),
+        supabase.from('audit_logs').delete().in('salon_id', res.deletedIds),
       ]);
       await supabase.from('salons').delete().in('id', res.deletedIds);
       if (res.deletedSlugs && res.deletedSlugs.length > 0) {
@@ -445,9 +445,9 @@ export async function deleteSalonBranch(branchId: string): Promise<{
         supabase.from('staff').delete().eq('salon_id', res.deletedId),
         supabase.from('inventory').delete().eq('salon_id', res.deletedId),
         supabase.from('customers').delete().eq('salon_id', res.deletedId),
-        supabase.from('loyalty_records').delete().eq('salon_id', res.deletedId),
+        supabase.from('loyalty_wallets').delete().eq('salon_id', res.deletedId),
         supabase.from('coupons').delete().eq('salon_id', res.deletedId),
-        supabase.from('instagram_reels').delete().eq('salon_id', res.deletedId),
+        supabase.from('audit_logs').delete().eq('salon_id', res.deletedId),
       ]);
       await supabase.from('salons').delete().eq('id', res.deletedId);
       if (res.deletedSlug) {

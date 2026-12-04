@@ -190,6 +190,16 @@ function AdminDashboardContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [salonSlug]);
 
+  // Live 5s Floor Radar sync from Supabase so mobile bookings appear without manual reload
+  useEffect(() => {
+    if (!unlocked || activeTab !== 'floor' || !salon.id || branchScope === 'all') return;
+    const interval = setInterval(async () => {
+      const latestBookings = await getSalonBookings(salon.id);
+      setBookings(safeArray(latestBookings));
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [unlocked, activeTab, salon.id, branchScope]);
+
   // Dynamic title & favicon for /admin (MUST be before any early returns to prevent React #310)
   useEffect(() => {
     if (typeof document !== 'undefined') {
