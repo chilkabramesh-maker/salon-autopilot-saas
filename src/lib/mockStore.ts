@@ -640,6 +640,7 @@ class MockStore {
       vip_chairs_count?: number;
       whatsapp_number?: string;
       branch_manager_whatsapp?: string;
+      branch_email?: string;
       branch_pin?: string;
       opening_time?: string;
       closing_time?: string;
@@ -702,6 +703,7 @@ class MockStore {
       total_chairs: normalChairs + vipChairs,
       whatsapp_number: fullBranchWa,
       branch_manager_whatsapp: fullBranchWa,
+      branch_email: branchInput.branch_email?.trim() || '',
       phone: cleanPhone ? `+${callingCode} ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : '',
       opening_time: branchInput.opening_time || normParent.opening_time || '09:30',
       closing_time: branchInput.closing_time || normParent.closing_time || '21:00',
@@ -817,6 +819,7 @@ class MockStore {
     weekly_off_day?: string;
     address?: string;
     branch_label?: string;
+    branch_email?: string;
     branch_pin?: string;
     architect_skin?: ArchitectSkin;
   }): Salon {
@@ -905,8 +908,9 @@ class MockStore {
       name: input.name,
       tagline: `Premier Hair, Skin & Wellness Studio in ${preset.locality}`,
       city: preset.city,
-      address: input.address?.trim() || preset.address,
+      address: input.address?.trim() || '',
       branch_label: input.branch_label?.trim() || `Branch 1 • ${preset.city}`,
+      branch_email: input.branch_email?.trim() || '',
       branch_pin: input.branch_pin || '1234',
       phone: clean10 ? `+${callingCode} ${clean10.slice(0, 5)} ${clean10.slice(5)}` : '',
       whatsapp_number: fullBranchWa,
@@ -959,7 +963,7 @@ class MockStore {
       tax_label: input.tax_label || 'Includes GST',
       loyalty_target_visits: 5,
       loyalty_reward_text: '1 Free Hair Spa or Hydra Clean-Up',
-      min_loyalty_bill_inr: input.min_loyalty_bill_inr ?? 300,
+      min_loyalty_bill_inr: input.min_loyalty_bill_inr ?? 499,
       opening_time: input.opening_time || '09:30',
       closing_time: input.closing_time || '21:00',
       weekly_off_day: input.weekly_off_day || '',
@@ -1275,11 +1279,36 @@ class MockStore {
       is_available: true,
       employment_status: 'active',
       joined_date: staffData.joined_date || getISTDateString(),
+      salary_amount: staffData.salary_amount ?? staffData.base_salary_monthly ?? 18000,
+      base_salary_monthly: staffData.salary_amount ?? staffData.base_salary_monthly ?? 18000,
+      pay_cycle: staffData.pay_cycle || 'Monthly',
+      payout_day: staffData.payout_day || '5th',
     };
     this.state.staff.unshift(newMember);
+    const parentSalon = this.state.salons.find((s) => s.id === salonId);
+    if (parentSalon) {
+      parentSalon.staff_json = this.getStaff(salonId);
+    }
     this.addLog(salonId, `New staff joined: ${newMember.name} (${newMember.tier})`, 'completion');
     this.saveToLocalStorage();
     return newMember;
+  }
+
+  public updateStaffMember(staffId: string, updates: Partial<Staff>): Staff | null {
+    const member = this.state.staff.find((s) => s.id === staffId);
+    if (!member) return null;
+    Object.assign(member, updates);
+    if (typeof updates.salary_amount === 'number') {
+      member.base_salary_monthly = updates.salary_amount;
+    } else if (typeof updates.base_salary_monthly === 'number') {
+      member.salary_amount = updates.base_salary_monthly;
+    }
+    const parentSalon = this.state.salons.find((s) => s.id === member.salon_id);
+    if (parentSalon) {
+      parentSalon.staff_json = this.getStaff(member.salon_id);
+    }
+    this.saveToLocalStorage();
+    return member;
   }
 
   public markStaffLeft(staffId: string): Staff | null {
@@ -1423,8 +1452,8 @@ class MockStore {
       return booking;
     }
 
-    // 3. Record qualifying loyalty visit (checks ₹300 min bill & 24h cooldown)
-    const minBill = salon.min_loyalty_bill_inr ?? 300;
+    // 3. Record qualifying loyalty visit (checks ₹499 min bill & 24h cooldown)
+    const minBill = salon.min_loyalty_bill_inr ?? 499;
     const loyaltyRes = this.recordLoyaltyVisit(
       booking.salon_id,
       booking.customer_phone,
@@ -1432,7 +1461,8 @@ class MockStore {
       booking.total_price,
       salon.loyalty_target_visits,
       minBill,
-      booking.id
+      booking.id,
+      booking.service_names.join(', ')
     );
 
     let loyaltyMsg = '';
@@ -1463,17 +1493,76 @@ class MockStore {
     return booking;
   }
 
+  public validateReferralCode(
+    salonId: string,
+    code: string,
+    customerPhone: string,
+    spendAmount: number,
+    deviceId?: string
+  ): { valid: boolean; discount: number; reason?: string } {
+    const cleanCode = code.trim().toUpperCase();
+    if (!cleanCode) return { valid: false, discount: 0, reason: 'Enter a referral code' };
+    const cleanPhone = customerPhone.replace(/\D/g, '').slice(-10);
+    const brandIds = this.getBrandSalonIds(salonId);
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    const minRefBill = salon?.min_referral_bill_inr ?? 799;
+
+    // Gate 1: First-time visitor lock (no prior visits or non-cancelled bookings on phone or device)
+    const hasPriorLoyalty = this.state.loyalty.some(
+      (l) => brandIds.includes(l.salon_id) && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone && l.total_visits > 0
+    );
+    const hasPriorBooking = this.state.bookings.some(
+      (b) =>
+        brandIds.includes(b.salon_id) &&
+        b.status !== 'cancelled' &&
+        (b.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone || (deviceId && b.device_id === deviceId))
+    );
+    if (hasPriorLoyalty || hasPriorBooking) {
+      return {
+        valid: false,
+        discount: 0,
+        reason: 'Anti-Scam Gate 1: Referral passes are valid for first-time clients/devices only.',
+      };
+    }
+
+    // Gate 2: Minimum Referral Bill (default ₹799+)
+    if (spendAmount < minRefBill) {
+      return {
+        valid: false,
+        discount: 0,
+        reason: `Anti-Scam Gate 2: Minimum bill of ₹${minRefBill} required for ₹200 Referral Pass.`,
+      };
+    }
+
+    const referrerExists =
+      cleanCode.startsWith('REF-') &&
+      (this.state.loyalty.some((l) => brandIds.includes(l.salon_id) && l.referral_code === cleanCode) ||
+        cleanCode.length >= 8);
+    if (!referrerExists) {
+      return { valid: false, discount: 0, reason: 'Invalid referral pass code.' };
+    }
+    return { valid: true, discount: 200 };
+  }
+
   public recordLoyaltyVisit(
     salonId: string,
     phone: string,
     name: string,
     spendAmount = 0,
     targetVisits = 5,
-    minBillThreshold = 300,
-    bookingId = `BK-${Date.now()}`
+    minBillThreshold = 499,
+    bookingId = `BK-${Date.now()}`,
+    treatmentName = 'Salon Service'
   ): { record: LoyaltyRecord; unlockedNewCoupon: boolean; blockedReason?: string } {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const todayIST = getISTDateString();
+    const tLower = treatmentName.toLowerCase();
+    const regrowthDays = /(keratin|color|botox|smoothen|balayage)/i.test(tLower)
+      ? 60
+      : /(facial|wax|clean)/i.test(tLower)
+      ? 28
+      : 18;
+    const nextNudgeDate = getISTDateString(new Date(Date.now() + regrowthDays * 86400000));
 
     const brandIds = this.getBrandSalonIds(salonId);
     let record = this.state.loyalty.find(
@@ -1530,6 +1619,10 @@ class MockStore {
       record.total_spend = (record.total_spend || 0) + spendAmount;
       record.last_visit_date = todayIST;
       record.last_qualifying_visit_at = new Date().toISOString();
+      record.last_treatment = treatmentName;
+      record.next_nudge_date = nextNudgeDate;
+      record.nudge_status = 'Scheduled';
+      record.referral_code = record.referral_code || `REF-${cleanPhone.slice(-4)}`;
       record.qualifying_visits_audit = [...(record.qualifying_visits_audit || []), auditEntry].slice(-5);
 
       if (record.total_visits >= targetVisits && !record.coupon_code) {
@@ -1552,6 +1645,10 @@ class MockStore {
         total_spend: spendAmount,
         last_visit_date: todayIST,
         last_qualifying_visit_at: new Date().toISOString(),
+        last_treatment: treatmentName,
+        next_nudge_date: nextNudgeDate,
+        nudge_status: 'Scheduled',
+        referral_code: `REF-${cleanPhone.slice(-4)}`,
         rewards_claimed: 0,
         qualifying_visits_audit: [auditEntry],
       };

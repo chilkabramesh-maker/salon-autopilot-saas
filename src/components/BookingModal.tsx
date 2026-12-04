@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Salon, Staff, Service, Booking, TimeSlot } from '@/types';
 import { formatINR, formatCurrency, getISTDateString, getISTTimeString, getOrCreateDeviceId, buildWhatsAppUrl, getStaffDutyDisplay, isStaffOnDutyAtTime, handleImageFallback } from '@/lib/utils';
 import { createNewBooking, getTimeSlots, countActiveUnpaidBookings, recordConsentWaiver } from '@/lib/storage';
+import { mockStore } from '@/lib/mockStore';
 import { BookingPass } from './BookingPass';
 import confetti from 'canvas-confetti';
 import { 
@@ -56,6 +57,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [consentAgreed, setConsentAgreed] = useState(false);
   const [allergyNote, setAllergyNote] = useState('');
   const [isVipMember, setIsVipMember] = useState(false);
+  const [referralCode, setReferralCode] = useState('');
+  const [referralDiscount, setReferralDiscount] = useState(0);
+  const [referralMsg, setReferralMsg] = useState('');
 
   // Booking result state
   const [completedBooking, setCompletedBooking] = useState<Booking | null>(null);
@@ -131,7 +135,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const gstPct = salon.gst_percent ?? 0;
   const vipChairLabel = salon.vip_chair_label || 'VIP Chair';
   const vipChairSurcharge = chairTier === 'vip' && vipChairsCount > 0 ? (salon.vip_chair_surcharge ?? 200) : 0;
-  const discountedBase = Math.max(0, rawSubtotal - memberDiscountAmount) + staffSurcharge + vipChairSurcharge;
+  const discountedBase = Math.max(0, rawSubtotal - memberDiscountAmount - referralDiscount) + staffSurcharge + vipChairSurcharge;
   const gstAmount = gstPct > 0 ? Math.round((discountedBase * gstPct) / 100) : 0;
   const totalPrice = discountedBase + gstAmount;
   const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration_minutes, 0);
@@ -881,6 +885,46 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         <span className="font-semibold text-stone-700">+{formatCurrency(gstAmount, salon)}</span>
                       </div>
                     )}
+
+                    {/* Referral Pass (Anti-Scam Gates 1 & 2) */}
+                    <div className="pt-2 border-t border-stone-200/70 space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={referralCode}
+                          onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                          placeholder="Friend Referral Code (e.g. REF-3210)"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-mono text-stone-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = mockStore.validateReferralCode(
+                              salon.id,
+                              referralCode,
+                              customerPhone,
+                              rawSubtotal,
+                              getOrCreateDeviceId()
+                            );
+                            if (res.valid) {
+                              setReferralDiscount(res.discount);
+                              setReferralMsg(`Applied -₹${res.discount} First-Time Friend Pass!`);
+                            } else {
+                              setReferralDiscount(0);
+                              setReferralMsg(res.reason || 'Invalid referral code');
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-[11px] font-bold"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                      {referralMsg && (
+                        <p className={`text-[10px] font-semibold ${referralDiscount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                          {referralMsg}
+                        </p>
+                      )}
+                    </div>
 
                     <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-sm">
                       <span className="font-bold text-stone-700">

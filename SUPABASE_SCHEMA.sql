@@ -282,6 +282,13 @@ alter table public.salons add column if not exists member_discount_percent integ
 alter table public.salons add column if not exists gst_percent integer default 0;
 alter table public.salons add column if not exists logo_is_dark_ink boolean default true;
 alter table public.salons add column if not exists pwa_icon_url text;
+alter table public.salons add column if not exists branch_email text;
+alter table public.salons add column if not exists whatsapp_business_number text;
+alter table public.salons add column if not exists whatsapp_phone_number_id text;
+alter table public.salons add column if not exists whatsapp_access_token_enc text;
+alter table public.salons add column if not exists n8n_retention_webhook_url text;
+alter table public.salons add column if not exists retention_auto_enabled boolean default false;
+alter table public.salons add column if not exists min_referral_bill_inr integer default 799;
 
 -- Pine Labs Replay Lock Table (Unique payment_id / pine_order_id enforcement)
 create table if not exists public.payment_transactions (

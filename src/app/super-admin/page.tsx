@@ -184,6 +184,7 @@ function SuperAdminContent() {
   const [pitchClosingTime, setPitchClosingTime] = useState('21:00');
   const [pitchWeeklyOff, setPitchWeeklyOff] = useState('');
   const [pitchAddress, setPitchAddress] = useState('');
+  const [pitchBranchEmail, setPitchBranchEmail] = useState('');
   const [aiBrief, setAiBrief] = useState('');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiStage, setAiStage] = useState<number>(0);
@@ -233,6 +234,7 @@ function SuperAdminContent() {
   const [branchClosingInput, setBranchClosingInput] = useState('21:00');
   const [branchWeeklyOffInput, setBranchWeeklyOffInput] = useState('');
   const [branchMapsInput, setBranchMapsInput] = useState('');
+  const [branchEmailInput, setBranchEmailInput] = useState('');
   const [branchCloneMenuInput, setBranchCloneMenuInput] = useState(true);
   const [branchPinInput, setBranchPinInput] = useState('1234');
   const [upgradePrompt, setUpgradePrompt] = useState<{
@@ -575,6 +577,7 @@ function SuperAdminContent() {
         closing_time: pitchClosingTime,
         weekly_off_day: pitchWeeklyOff,
         address: pitchAddress.trim() || undefined,
+        branch_email: pitchBranchEmail.trim() || undefined,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
         plan_amount: pitchAmount,
@@ -648,6 +651,7 @@ function SuperAdminContent() {
         closing_time: pitchClosingTime,
         weekly_off_day: pitchWeeklyOff,
         address: pitchAddress.trim() || undefined,
+        branch_email: pitchBranchEmail.trim() || undefined,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
         plan_amount: pitchAmount,
@@ -727,6 +731,7 @@ function SuperAdminContent() {
         closing_time: branchClosingInput,
         weekly_off_day: branchWeeklyOffInput,
         google_maps_url: branchMapsInput.trim() || undefined,
+        branch_email: branchEmailInput.trim() || undefined,
         clone_parent_menu: branchCloneMenuInput,
         branch_pin: branchPinInput,
       });
@@ -1268,6 +1273,32 @@ function SuperAdminContent() {
                       value={pitchGoogleMapsUrl}
                       onChange={(e) => setPitchGoogleMapsUrl(e.target.value)}
                       placeholder="https://maps.google.com/?q=..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Branch Street Address
+                    </label>
+                    <input
+                      type="text"
+                      value={pitchAddress}
+                      onChange={(e) => setPitchAddress(e.target.value)}
+                      placeholder="e.g. Road No. 12, Banjara Hills"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Branch Email (Optional)
+                    </label>
+                    <input
+                      type="email"
+                      value={pitchBranchEmail}
+                      onChange={(e) => setPitchBranchEmail(e.target.value)}
+                      placeholder="e.g. hello@salon.in"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -2680,7 +2711,7 @@ function SuperAdminContent() {
                           </div>
                         </div>
 
-                        {/* 1B. Branch Manager WhatsApp & Google Maps Pin */}
+                        {/* 1B. Branch Manager WhatsApp, Email, Address & Google Maps Pin */}
                         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="block text-[11px] font-bold text-emerald-800 mb-1">
@@ -2713,6 +2744,93 @@ function SuperAdminContent() {
                               }}
                               placeholder="https://maps.google.com/?q=..."
                               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Branch Street Address
+                            </label>
+                            <input
+                              type="text"
+                              value={targetBranch.address || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, { address: e.target.value });
+                                await loadSalons();
+                              }}
+                              placeholder="Exact street address"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Branch Email (Optional)
+                            </label>
+                            <input
+                              type="email"
+                              value={targetBranch.branch_email || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, { branch_email: e.target.value });
+                                await loadSalons();
+                              }}
+                              placeholder="e.g. hello@salon.in"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                            />
+                          </div>
+                        </div>
+
+                        {/* 1B-2. Automated WhatsApp Business Retention */}
+                        <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-indigo-950">
+                              WhatsApp Business Automation Connection
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await updateSalonConfig(targetBranch.id, {
+                                  retention_auto_enabled: !targetBranch.retention_auto_enabled,
+                                });
+                                await loadSalons();
+                              }}
+                              className={`px-3 py-1 rounded-lg text-[11px] font-bold border ${
+                                targetBranch.retention_auto_enabled
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-slate-700 border-slate-300'
+                              }`}
+                            >
+                              Automated WhatsApp Retention: {targetBranch.retention_auto_enabled ? 'ON' : 'OFF'}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input
+                              type="tel"
+                              placeholder="WhatsApp Business Number"
+                              value={targetBranch.whatsapp_business_number || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, { whatsapp_business_number: e.target.value });
+                                await loadSalons();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Meta Phone Number ID"
+                              value={targetBranch.whatsapp_phone_number_id || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, { whatsapp_phone_number_id: e.target.value });
+                                await loadSalons();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900"
+                            />
+                            <input
+                              type="url"
+                              placeholder="n8n Retention Webhook URL"
+                              value={targetBranch.n8n_retention_webhook_url || ''}
+                              onChange={async (e) => {
+                                await updateSalonConfig(targetBranch.id, { n8n_retention_webhook_url: e.target.value });
+                                await loadSalons();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900"
                             />
                           </div>
                         </div>
@@ -3307,6 +3425,16 @@ function SuperAdminContent() {
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Branch Email (Optional)</label>
+                <input
+                  type="email"
+                  value={branchEmailInput}
+                  onChange={(e) => setBranchEmailInput(e.target.value)}
+                  placeholder="e.g. branch@salon.in"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                />
               </div>
               <div className="grid grid-cols-3 gap-2.5">
                 <div>

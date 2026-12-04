@@ -112,6 +112,7 @@ export interface Salon {
   wallet_balances_json?: CustomerWallet[];
   owner_whatsapp?: string;
   branch_manager_whatsapp?: string;
+  branch_email?: string;
   google_maps_url?: string;
   hide_stock_lookbook?: boolean;
   normal_chair_image_url?: string;
@@ -123,6 +124,12 @@ export interface Salon {
   gst_percent?: number;
   logo_is_dark_ink?: boolean;
   pwa_icon_url?: string;
+  whatsapp_business_number?: string;
+  whatsapp_phone_number_id?: string;
+  whatsapp_access_token_enc?: string;
+  n8n_retention_webhook_url?: string;
+  retention_auto_enabled?: boolean;
+  min_referral_bill_inr?: number;
 }
 
 export interface SalonPackage {
@@ -216,7 +223,10 @@ export interface Staff {
   joined_date?: string;
   phone?: string;
   pay_model?: 'salary' | 'salary_plus_incentive';
+  salary_amount?: number;
   base_salary_monthly?: number;
+  pay_cycle?: 'Monthly' | 'Weekly';
+  payout_day?: string;
   incentive_percent?: number;
   leave_deduction_per_day?: number;
 }
@@ -311,6 +321,15 @@ export interface LoyaltyRecord {
   coupon_redeemed_at?: string;
   qualifying_visits_audit?: LoyaltyAuditEntry[];
   fraud_flag?: string;
+  last_treatment?: string;
+  next_nudge_date?: string;
+  nudge_status?: 'Scheduled' | 'Auto-Sent via WhatsApp Business ✓' | 'Delivered';
+  last_nudged_at?: string;
+  feedback_status?: 'loved_it' | 'needs_tweaking';
+  feedback_note?: string;
+  referral_code?: string;
+  referred_by_code?: string;
+  referral_bonus_unlocked?: boolean;
 }
 
 export interface ProductInventory {

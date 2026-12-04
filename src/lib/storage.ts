@@ -292,6 +292,7 @@ export async function createCustomSalon(input: {
   weekly_off_day?: string;
   address?: string;
   branch_label?: string;
+  branch_email?: string;
   branch_pin?: string;
   architect_skin?: ArchitectSkin;
 }): Promise<Salon> {
@@ -873,6 +874,7 @@ export async function addBranchToBrand(
     vip_chairs_count?: number;
     whatsapp_number?: string;
     branch_manager_whatsapp?: string;
+    branch_email?: string;
     branch_pin?: string;
     opening_time?: string;
     closing_time?: string;
@@ -926,6 +928,10 @@ export async function addStaff(
   staffData: Omit<Staff, 'id' | 'salon_id' | 'rating' | 'experience_years' | 'avatar_url' | 'specialties' | 'is_available' | 'employment_status'>
 ): Promise<Staff> {
   const created = mockStore.addStaff(salonId, staffData);
+  const salon = mockStore.getSalons().find((s) => s.id === salonId);
+  if (salon) {
+    lastCloudSyncStatus = await syncSalonToSupabase(salon);
+  }
   if (isSupabaseConfigured && supabase) {
     try {
       await supabase.from('staff').insert([created]);
@@ -934,6 +940,24 @@ export async function addStaff(
     }
   }
   return created;
+}
+
+export async function updateStaffMember(staffId: string, updates: Partial<Staff>): Promise<Staff | null> {
+  const updated = mockStore.updateStaffMember(staffId, updates);
+  if (updated) {
+    const salon = mockStore.getSalons().find((s) => s.id === updated.salon_id);
+    if (salon) {
+      lastCloudSyncStatus = await syncSalonToSupabase(salon);
+    }
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('staff').update(updates).eq('id', staffId);
+      } catch {
+        // fallback
+      }
+    }
+  }
+  return updated;
 }
 
 export async function markStaffLeft(staffId: string): Promise<Staff | null> {

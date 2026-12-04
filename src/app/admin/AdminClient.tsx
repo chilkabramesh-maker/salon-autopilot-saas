@@ -482,16 +482,19 @@ function AdminDashboardContent() {
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <SalonMonogram
-              salon={salon}
-              sizeClass="w-9 h-9"
-              logoHeightClass="h-10 w-auto max-w-[140px]"
-            />
+            {salon.logo_url ? (
+              <SalonMonogram
+                salon={salon}
+                sizeClass="w-9 h-9"
+                logoHeightClass="h-10 w-auto max-w-[160px]"
+              />
+            ) : (
+              <h1 className="font-bold text-sm sm:text-base tracking-tight text-slate-900 truncate">
+                {salon.name}
+              </h1>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-bold text-sm sm:text-base tracking-tight text-slate-900 truncate">
-                  {salon.name}
-                </h1>
                 <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200">
                   AI Autopilot ON
                 </span>
@@ -1088,6 +1091,111 @@ function AdminDashboardContent() {
                         placeholder="https://maps.google.com/?q=..."
                         className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
                       />
+                    </div>
+                  </div>
+
+                  {/* Branch Email & Address */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Branch Email (Optional)
+                      </label>
+                      <input
+                        type="email"
+                        value={salon.branch_email || ''}
+                        onChange={(e) => handleUpdateSalonSettings({ branch_email: e.target.value })}
+                        placeholder="e.g. hello@yoursalon.com"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Branch Street Address
+                      </label>
+                      <input
+                        type="text"
+                        value={salon.address || ''}
+                        onChange={(e) => handleUpdateSalonSettings({ address: e.target.value })}
+                        placeholder="Exact branch address"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Hands-Free WhatsApp Business Automation Connection */}
+                  <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold text-indigo-950">
+                          WhatsApp Business Automation Connection (Hands-Free 3-Touch Retention)
+                        </h4>
+                        <p className="text-[11px] text-indigo-700">
+                          Connect Meta WhatsApp Cloud API or n8n webhook so automated regrowth &amp; 7-day expiry nudges run daily via /api/cron/retention-nudges.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSalonSettings({ retention_auto_enabled: !salon.retention_auto_enabled })
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                          salon.retention_auto_enabled
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-slate-300'
+                        }`}
+                      >
+                        Automated WhatsApp Retention: {salon.retention_auto_enabled ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-700 mb-0.5">
+                          WhatsApp Business Number
+                        </label>
+                        <input
+                          type="tel"
+                          value={salon.whatsapp_business_number || ''}
+                          onChange={(e) => handleUpdateSalonSettings({ whatsapp_business_number: e.target.value })}
+                          placeholder="e.g. 9198XXXXXXXX"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-700 mb-0.5">
+                          Meta Phone Number ID
+                        </label>
+                        <input
+                          type="text"
+                          value={salon.whatsapp_phone_number_id || ''}
+                          onChange={(e) => handleUpdateSalonSettings({ whatsapp_phone_number_id: e.target.value })}
+                          placeholder="e.g. 104298374615"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-700 mb-0.5">
+                          Cloud API Access Token
+                        </label>
+                        <input
+                          type="password"
+                          value={salon.whatsapp_access_token_enc || ''}
+                          onChange={(e) => handleUpdateSalonSettings({ whatsapp_access_token_enc: e.target.value })}
+                          placeholder="EAA..."
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-700 mb-0.5">
+                          n8n Retention Webhook URL
+                        </label>
+                        <input
+                          type="url"
+                          value={salon.n8n_retention_webhook_url || ''}
+                          onChange={(e) => handleUpdateSalonSettings({ n8n_retention_webhook_url: e.target.value })}
+                          placeholder="https://n8n.yourdomain.com/webhook/..."
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900"
+                        />
+                      </div>
                     </div>
                   </div>
 

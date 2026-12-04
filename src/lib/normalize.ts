@@ -217,7 +217,7 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     name: r.name || 'Aura Unisex Salon & Spa',
     tagline: r.tagline || 'Luxury Hair, Skin & Wellness Experience',
     city: r.city || 'Solapur',
-    address: r.address || 'Main Road, City Center',
+    address: typeof r.address === 'string' ? r.address : '',
     phone: r.phone || (waDigits ? `+${r.calling_code || countryPreset.calling_code} ${waDigits.slice(0, 5)} ${waDigits.slice(5)}` : ''),
     whatsapp_number: r.whatsapp_number || (waDigits ? `${r.calling_code || countryPreset.calling_code}${waDigits}` : ''),
     owner_phone: normalizeIndianPhone10(r.owner_phone || r.whatsapp_number || r.phone),
@@ -306,6 +306,7 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     wallet_balances_json: Array.isArray(r.wallet_balances_json) ? r.wallet_balances_json : [],
     owner_whatsapp: typeof r.owner_whatsapp === 'string' ? r.owner_whatsapp : (typeof r.owner_phone === 'string' ? r.owner_phone : ''),
     branch_manager_whatsapp: typeof r.branch_manager_whatsapp === 'string' ? r.branch_manager_whatsapp : (typeof r.whatsapp_number === 'string' ? r.whatsapp_number : ''),
+    branch_email: typeof r.branch_email === 'string' ? r.branch_email : '',
     google_maps_url: typeof r.google_maps_url === 'string' ? r.google_maps_url : '',
     hide_stock_lookbook: Boolean(r.hide_stock_lookbook),
     normal_chair_image_url: typeof r.normal_chair_image_url === 'string' ? r.normal_chair_image_url : '',
@@ -317,6 +318,12 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     gst_percent: typeof r.gst_percent === 'number' ? r.gst_percent : 0,
     logo_is_dark_ink: r.logo_is_dark_ink !== false,
     pwa_icon_url: typeof r.pwa_icon_url === 'string' ? r.pwa_icon_url : '',
+    whatsapp_business_number: typeof r.whatsapp_business_number === 'string' ? r.whatsapp_business_number : '',
+    whatsapp_phone_number_id: typeof r.whatsapp_phone_number_id === 'string' ? r.whatsapp_phone_number_id : '',
+    whatsapp_access_token_enc: typeof r.whatsapp_access_token_enc === 'string' ? r.whatsapp_access_token_enc : '',
+    n8n_retention_webhook_url: typeof r.n8n_retention_webhook_url === 'string' ? r.n8n_retention_webhook_url : '',
+    retention_auto_enabled: Boolean(r.retention_auto_enabled),
+    min_referral_bill_inr: typeof r.min_referral_bill_inr === 'number' ? r.min_referral_bill_inr : 799,
   };
 }
 
@@ -328,6 +335,7 @@ export function sanitizePublicSalon(salon: Salon): Salon {
     ...salon,
     pinelabs_client_secret_enc: undefined,
     pinelabs_webhook_secret_enc: undefined,
+    whatsapp_access_token_enc: undefined,
     owner_whatsapp: undefined,
     owner_phone: undefined,
     owner_pin: undefined,

@@ -21,29 +21,36 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200/80 shadow-sm transition-all">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        {/* Salon Identity */}
+        {/* Salon Identity (Single-Logo Rule: Logo ONLY when uploaded, Text Name ONLY when empty) */}
         <div className="flex items-center gap-3 min-w-0">
-          <SalonMonogram
-            salon={salon}
-            sizeClass="w-10 h-10"
-            logoHeightClass="h-11 sm:h-12 w-auto max-w-[165px]"
-          />
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-stone-900 text-sm sm:text-base tracking-tight truncate max-w-[170px] sm:max-w-none">
-                {salon.name}
-              </span>
-              <span title="Verified White-Label Partner">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          {salon.logo_url ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <SalonMonogram
+                salon={salon}
+                sizeClass="w-10 h-10"
+                logoHeightClass="h-11 sm:h-12 w-auto max-w-[180px]"
+              />
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-stone-500">
+                <MapPin className="w-3 h-3 text-stone-400" />
+                <span>{salon.city}</span>
               </span>
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-stone-500">
-              <MapPin className="w-3 h-3 text-stone-400" />
-              <span>{salon.city}</span>
-              <span className="text-stone-300">•</span>
-              <span className="text-emerald-700 font-medium">Open Now</span>
+          ) : (
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-stone-900 text-sm sm:text-base tracking-tight truncate max-w-[170px] sm:max-w-none">
+                  {salon.name}
+                </span>
+                <span title="Verified White-Label Partner">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                </span>
+              </div>
+              <div className="flex items-center gap-1 text-[11px] text-stone-500">
+                <MapPin className="w-3 h-3 text-stone-400" />
+                <span>{salon.city}</span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Action Controls */}

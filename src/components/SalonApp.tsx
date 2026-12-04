@@ -40,7 +40,8 @@ import {
   PauseCircle,
   Armchair,
   Crown,
-  ExternalLink
+  ExternalLink,
+  Mail
 } from 'lucide-react';
 
 interface SalonAppProps {
@@ -581,14 +582,22 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       <footer className="bg-stone-900 text-white border-t border-stone-800 pt-12 pb-24 sm:pb-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
-            {/* Salon Info */}
+            {/* Salon Info (Single-Logo Rule: Logo ONLY when uploaded, Text Name ONLY when empty) */}
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <SalonMonogram salon={salon} sizeClass="w-9 h-9 rounded-full" onDarkBg />
-                <h3 className="font-bold text-lg text-white">{salon.name}</h3>
+                {salon.logo_url ? (
+                  <SalonMonogram
+                    salon={salon}
+                    sizeClass="w-10 h-10"
+                    logoHeightClass="h-11 w-auto max-w-[180px]"
+                    onDarkBg
+                  />
+                ) : (
+                  <h3 className="font-bold text-lg text-white">{salon.name}</h3>
+                )}
               </div>
               <p className="text-xs text-stone-400 leading-relaxed">
-                {salon.tagline}. High-end hair styling, facial therapies, and bridal couture in {salon.city}.
+                {salon.tagline ? `${salon.tagline} • ` : ''}{salon.city}
               </p>
               <div className="flex items-center gap-2 text-xs text-amber-400 font-semibold">
                 <Award className="w-4 h-4" />
@@ -596,7 +605,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
               </div>
             </div>
 
-            {/* Timings & Address */}
+            {/* Timings & Address (100% Real Branch Data — Hide Blank Optional Fields) */}
             <div className="space-y-2 text-xs text-stone-300">
               <h4 className="font-bold text-stone-100 text-sm mb-2">Location &amp; Hours</h4>
               {salon.address && (
@@ -605,19 +614,42 @@ export const SalonApp: React.FC<SalonAppProps> = ({
                   <span>{salon.address}</span>
                 </p>
               )}
-              <p className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                <span>
-                  {salon.weekly_off_day && salon.weekly_off_day.toLowerCase() !== 'none'
-                    ? `Closed ${salon.weekly_off_day} • `
-                    : 'Open All 7 Days: '}
-                  {formatTime12h(salon.opening_time)} - {formatTime12h(salon.closing_time)}
-                </span>
-              </p>
+              {salon.opening_time && salon.closing_time && (
+                <p className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <span>
+                    {salon.weekly_off_day && salon.weekly_off_day.toLowerCase() !== 'none'
+                      ? `Closed ${salon.weekly_off_day} • `
+                      : 'Open All 7 Days: '}
+                    {formatTime12h(salon.opening_time)} - {formatTime12h(salon.closing_time)}
+                  </span>
+                </p>
+              )}
               {salon.phone && (
                 <p className="flex items-center gap-2">
                   <Phone className="w-4 h-4 text-amber-400 flex-shrink-0" />
                   <span>Direct Desk: {salon.phone}</span>
+                </p>
+              )}
+              {salon.branch_email && (
+                <p className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <a href={`mailto:${salon.branch_email}`} className="hover:underline">
+                    {salon.branch_email}
+                  </a>
+                </p>
+              )}
+              {salon.google_maps_url && (
+                <p className="pt-1">
+                  <a
+                    href={salon.google_maps_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-amber-300 hover:text-amber-200 font-semibold underline"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>View Location &amp; Directions (Google Maps)</span>
+                  </a>
                 </p>
               )}
             </div>
