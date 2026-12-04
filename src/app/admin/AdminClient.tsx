@@ -1007,7 +1007,7 @@ function AdminDashboardContent() {
                       {salon.on_time_bonus_enabled && (
                         <input
                           type="text"
-                          value={salon.on_time_bonus_text ?? 'Complimentary 10-Min Scalp Massage'}
+                          value={salon.on_time_bonus_text ?? ''}
                           onChange={(e) => handleUpdateSalonSettings({ on_time_bonus_text: e.target.value })}
                           placeholder="e.g. Complimentary 10-Min Scalp Massage"
                           className="w-full px-3 py-2 rounded-xl bg-emerald-50/50 border border-emerald-200 text-xs font-semibold text-slate-900"

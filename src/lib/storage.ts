@@ -529,7 +529,7 @@ export async function createNewBooking(
     try {
       await Promise.race([
         supabase.from('appointments').insert([newBooking]),
-        new Promise((resolve) => setTimeout(resolve, 1500)),
+        new Promise((resolve) => setTimeout(resolve, 800)),
       ]);
     } catch (err) {
       console.warn('Supabase appointment sync warning:', err);
