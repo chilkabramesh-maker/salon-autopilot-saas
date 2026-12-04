@@ -290,6 +290,20 @@ alter table public.salons add column if not exists n8n_retention_webhook_url tex
 alter table public.salons add column if not exists retention_auto_enabled boolean default false;
 alter table public.salons add column if not exists min_referral_bill_inr integer default 799;
 
+alter table public.staff add column if not exists salary_amount integer default 18000;
+alter table public.staff add column if not exists base_salary_monthly integer default 18000;
+alter table public.staff add column if not exists pay_cycle text default 'Monthly';
+alter table public.staff add column if not exists payout_day text default '5th';
+alter table public.staff add column if not exists pay_model text default 'salary';
+alter table public.staff add column if not exists incentive_percent integer default 5;
+alter table public.staff add column if not exists leave_deduction_per_day integer default 600;
+alter table public.staff add column if not exists duty_status text;
+alter table public.staff add column if not exists half_day_cutoff text;
+alter table public.staff add column if not exists holiday_note text;
+alter table public.staff add column if not exists employment_status text default 'active';
+alter table public.staff add column if not exists joined_date text;
+alter table public.staff add column if not exists phone text;
+
 -- Pine Labs Replay Lock Table (Unique payment_id / pine_order_id enforcement)
 create table if not exists public.payment_transactions (
   id text primary key,
