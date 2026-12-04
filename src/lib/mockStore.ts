@@ -906,8 +906,8 @@ class MockStore {
           : `tn-${salonId}-${Math.random().toString(36).slice(2, 8)}`,
       slug,
       name: input.name,
-      tagline: `Premier Hair, Skin & Wellness Studio in ${preset.locality}`,
-      city: preset.city,
+      tagline: `Premier Hair, Skin & Wellness Studio in ${input.address?.trim() || input.city}`,
+      city: input.city.trim() || preset.city,
       address: input.address?.trim() || '',
       branch_label: input.branch_label?.trim() || `Branch 1 • ${preset.city}`,
       branch_email: input.branch_email?.trim() || '',
@@ -1354,19 +1354,57 @@ class MockStore {
   /**
    * Auto-verify arrival when customer scans Chair Mirror QR (?chair=X)
    */
-  public verifyMirrorQR(salonId: string, chairNumber: number): Booking | null {
+  public verifyMirrorQR(salonId: string, chairNumber: number, bookingIdOrPhone?: string): Booking | null {
     const today = getISTDateString();
-    const pending = this.state.bookings.find(
-      (b) =>
-        b.salon_id === salonId &&
-        b.chair_number === chairNumber &&
-        b.booking_date === today &&
-        b.status === 'confirmed'
-    );
+    const cleanQuery = (bookingIdOrPhone || '').trim();
+    const cleanPhone = cleanQuery.replace(/\D/g, '').slice(-10);
+
+    const pending =
+      (cleanQuery
+        ? this.state.bookings.find(
+            (b) =>
+              b.salon_id === salonId &&
+              b.status === 'confirmed' &&
+              (b.id === cleanQuery || (cleanPhone.length === 10 && b.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone))
+          )
+        : undefined) ||
+      this.state.bookings.find(
+        (b) =>
+          b.salon_id === salonId &&
+          b.chair_number === chairNumber &&
+          b.booking_date === today &&
+          b.status === 'confirmed'
+      );
     if (pending) {
+      pending.chair_number = chairNumber;
       return this.verifyArrivalAndStartChair(pending.id);
     }
     return null;
+  }
+
+  public rescheduleBooking(bookingId: string, newDate: string, newTime: string): Booking | null {
+    const booking = this.state.bookings.find((b) => b.id === bookingId);
+    if (!booking || booking.status === 'completed' || booking.status === 'cancelled') return null;
+
+    const oldSlot = `${booking.booking_date} ${booking.booking_time}`;
+    const occ = this.getSlotOccupancy(booking.salon_id, newDate, newTime);
+    const assignedChair = occ.availableChairs[0] ?? booking.chair_number;
+
+    booking.rescheduled_from = oldSlot;
+    booking.rescheduled_at = new Date().toISOString();
+    booking.booking_date = newDate;
+    booking.booking_time = newTime;
+    booking.chair_number = assignedChair;
+    booking.status = 'confirmed';
+
+    this.addLog(
+      booking.salon_id,
+      `Rescheduled by Client: ${booking.customer_name} (${oldSlot} -> ${newDate} ${newTime}, Chair #${assignedChair})`,
+      'completion',
+      assignedChair
+    );
+    this.saveToLocalStorage();
+    return booking;
   }
 
   public updateBookingStatus(bookingId: string, status: BookingStatus): Booking | null {
@@ -1491,6 +1529,46 @@ class MockStore {
 
     this.saveToLocalStorage();
     return booking;
+  }
+
+  public validateUnifiedPromoCode(
+    salonId: string,
+    code: string,
+    customerPhone: string,
+    spendAmount: number,
+    deviceId?: string
+  ): { valid: boolean; type?: 'vip_coupon' | 'referral'; discount: number; loyaltyId?: string; reason?: string } {
+    const cleanCode = code.trim().toUpperCase();
+    if (!cleanCode) return { valid: false, discount: 0, reason: 'Please enter a VIP Coupon or Referral Code.' };
+    const brandIds = this.getBrandSalonIds(salonId);
+    const salon = this.state.salons.find((s) => s.id === salonId);
+    const targetVisits = salon?.loyalty_target_visits || 5;
+
+    // 1. Check VIP Loyalty Coupon first
+    const vipMatch = this.state.loyalty.find(
+      (l) => brandIds.includes(l.salon_id) && (l.coupon_code || '').toUpperCase() === cleanCode
+    );
+    if (vipMatch) {
+      if (vipMatch.coupon_redeemed) {
+        return { valid: false, discount: 0, reason: 'This VIP coupon has already been redeemed.' };
+      }
+      if ((vipMatch.total_visits || 0) < targetVisits) {
+        return { valid: false, discount: 0, reason: 'VIP coupon is not unlocked yet.' };
+      }
+      if (vipMatch.coupon_expires_at && vipMatch.coupon_expires_at < getISTDateString()) {
+        return { valid: false, discount: 0, reason: 'This VIP coupon has expired.' };
+      }
+      const cap = Math.max(200, Math.round((vipMatch.total_spend || 0) * 0.2));
+      const discount = Math.min(cap, Math.max(0, spendAmount));
+      return { valid: true, type: 'vip_coupon', discount, loyaltyId: vipMatch.id };
+    }
+
+    // 2. Otherwise validate Friend Referral Code (Anti-Scam Gates 1 & 2)
+    const refRes = this.validateReferralCode(salonId, cleanCode, customerPhone, spendAmount, deviceId);
+    return {
+      ...refRes,
+      type: refRes.valid ? 'referral' : undefined,
+    };
   }
 
   public validateReferralCode(

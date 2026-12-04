@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Salon } from '@/types';
-import { Star, Calendar, Gift, Armchair, Award, CheckCircle2, MapPin, Box } from 'lucide-react';
+import { Star, Calendar, Gift, Armchair, Award, CheckCircle2, MapPin } from 'lucide-react';
 
 interface HeroSectionProps {
   salon: Salon;
@@ -48,7 +48,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       />
 
       <div className="relative max-w-5xl mx-auto px-4 pt-10 pb-16 sm:pt-16 sm:pb-20 text-center">
-        {/* Google Rating & Spatial Badge */}
+        {/* Google Rating Badge */}
         <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs font-medium shadow-lg animate-pulse-subtle">
             <div className="flex items-center text-amber-400">
@@ -60,12 +60,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <span className="text-white/60">({salon.google_reviews_count}+ reviews)</span>
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
           </div>
-          {isSpatial3D && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/20 backdrop-blur-md border border-indigo-300/30 text-indigo-100 text-[11px] font-bold">
-              <Box className="w-3.5 h-3.5 text-amber-300" />
-              3D Spatial Studio
-            </span>
-          )}
         </div>
 
         {/* Salon Headline & Tagline */}

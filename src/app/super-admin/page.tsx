@@ -1193,31 +1193,6 @@ function SuperAdminContent() {
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">
-                    1-Click City &amp; Regional Menu Preset
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {Object.values(REGIONAL_PRESETS).map((preset) => {
-                      const active = pitchCity === preset.city;
-                      return (
-                        <button
-                          key={preset.city}
-                          type="button"
-                          onClick={() => handleCityPreset(preset.city)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                            active
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">

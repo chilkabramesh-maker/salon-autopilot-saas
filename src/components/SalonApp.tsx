@@ -21,6 +21,7 @@ import { BookingModal } from '@/components/BookingModal';
 import { LoyaltyModal } from '@/components/LoyaltyModal';
 import { LiveChairsModal } from '@/components/LiveChairsModal';
 import { BookingsDeskModal } from '@/components/BookingsDeskModal';
+import { MyBookingsModal } from '@/components/MyBookingsModal';
 import { SalonMonogram } from '@/components/LogoUploader';
 import { buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AIStyleAdvisor } from '@/components/AIStyleAdvisor';
@@ -41,7 +42,8 @@ import {
   Armchair,
   Crown,
   ExternalLink,
-  Mail
+  Mail,
+  CalendarCheck
 } from 'lucide-react';
 
 interface SalonAppProps {
@@ -51,6 +53,7 @@ interface SalonAppProps {
   initialReels: InstagramReel[];
   initialBookings: Booking[];
   initialChairNumber?: number;
+  initialBookingId?: string;
   initialMode?: string;
 }
 
@@ -61,6 +64,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   initialReels,
   initialBookings,
   initialChairNumber,
+  initialBookingId,
   initialMode,
 }) => {
   const [salon, setSalon] = useState<Salon>(initialSalon);
@@ -81,6 +85,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   const [isLoyaltyOpen, setIsLoyaltyOpen] = useState(false);
   const [isChairsOpen, setIsChairsOpen] = useState(false);
   const [isBookingsDeskOpen, setIsBookingsDeskOpen] = useState(false);
+  const [isMyBookingsOpen, setIsMyBookingsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -390,6 +395,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         salon={salon}
         onBookClick={() => setIsBookingOpen(true)}
         onLoyaltyClick={() => setIsLoyaltyOpen(true)}
+        onMyBookingsClick={() => setIsMyBookingsOpen(true)}
       />
 
       {/* Smart QR Modes: In-Chair Mirror or Reception Walk-In */}
@@ -399,6 +405,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
           salon={salon}
           bookings={bookings}
           services={services}
+          bookingIdHint={initialBookingId}
           onRefresh={refreshData}
         />
       )}
@@ -747,6 +754,13 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         onRefresh={refreshData}
       />
 
+      <MyBookingsModal
+        isOpen={isMyBookingsOpen}
+        onClose={() => setIsMyBookingsOpen(false)}
+        salon={salon}
+        onBookingUpdated={refreshData}
+      />
+
       {/* App-Like Mobile Bottom Navigation Bar (Customer-Only) */}
       <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-3 py-2 flex items-center justify-around shadow-lg">
         <a
@@ -763,6 +777,14 @@ export const SalonApp: React.FC<SalonAppProps> = ({
         >
           <Calendar className="w-4 h-4" />
           <span>Book</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsMyBookingsOpen(true)}
+          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-700"
+        >
+          <CalendarCheck className="w-4 h-4 text-indigo-600" />
+          <span>My Bookings</span>
         </button>
         {salon.feature_flags.enable_loyalty && (
           <button

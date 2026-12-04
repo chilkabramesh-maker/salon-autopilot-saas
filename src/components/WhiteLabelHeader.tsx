@@ -5,18 +5,20 @@ import { Salon } from '@/types';
 import { buildWhatsAppUrl } from '@/lib/utils';
 import { SalonMonogram } from './LogoUploader';
 import { ThemeSwitcher } from './ThemeProvider';
-import { Phone, MessageCircle, MapPin, Sparkles, ShieldCheck } from 'lucide-react';
+import { Phone, MessageCircle, MapPin, Sparkles, ShieldCheck, CalendarCheck } from 'lucide-react';
 
 interface WhiteLabelHeaderProps {
   salon: Salon;
   onBookClick: () => void;
   onLoyaltyClick: () => void;
+  onMyBookingsClick?: () => void;
 }
 
 export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
   salon,
   onBookClick,
   onLoyaltyClick,
+  onMyBookingsClick,
 }) => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200/80 shadow-sm transition-all">
@@ -58,6 +60,16 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
           <div className="hidden md:inline-flex">
             <ThemeSwitcher compact />
           </div>
+          {onMyBookingsClick && (
+            <button
+              type="button"
+              onClick={onMyBookingsClick}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-800 border border-stone-200 hover:bg-stone-200 transition-colors"
+            >
+              <CalendarCheck className="w-3.5 h-3.5 text-stone-700" />
+              <span>My Bookings</span>
+            </button>
+          )}
           {salon.feature_flags.enable_loyalty && (
             <button
               onClick={onLoyaltyClick}

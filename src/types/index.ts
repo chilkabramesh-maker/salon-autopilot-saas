@@ -130,6 +130,8 @@ export interface Salon {
   n8n_retention_webhook_url?: string;
   retention_auto_enabled?: boolean;
   min_referral_bill_inr?: number;
+  on_time_bonus_enabled?: boolean;
+  on_time_bonus_text?: string;
 }
 
 export interface SalonPackage {
@@ -287,15 +289,20 @@ export interface Booking {
   completed_at?: string;
   is_walkin?: boolean;
   created_at: string;
-  payment_status?: 'unpaid' | 'advance_paid' | 'paid_full' | 'pay_at_salon';
+  payment_status?: 'unpaid' | 'advance_paid' | 'paid_full' | 'pay_at_salon' | 'pending_at_salon' | 'verified_paid';
+  payment_method?: 'pay_online' | 'pay_at_salon';
   payment_gateway?: 'pinelabs' | 'cash' | 'upi_desk';
   pine_order_id?: string;
   pine_payment_id?: string;
+  transaction_id?: string;
   amount_paid_online?: number;
   consent_signed?: boolean;
   consent_signed_at?: string;
   discount_amount?: number;
+  promo_code_applied?: string;
   price_override_reason?: string;
+  rescheduled_from?: string;
+  rescheduled_at?: string;
 }
 
 export interface LoyaltyAuditEntry {

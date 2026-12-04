@@ -37,71 +37,74 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
   const [selectedTime, setSelectedTime] = useState<TimeBudget>('60-90 mins');
   const [added, setAdded] = useState(false);
 
-  // Compute smart AI recommendation based on 2 chips
+  // Compute smart AI recommendation dynamically from THIS salon's real imported services
   const recommendation = React.useMemo(() => {
-    let targetIds: string[] = [];
-    let reason = '';
+    const GOAL_PATTERNS: Record<Concern, RegExp> = {
+      'Hair Frizz': /(keratin|hair\s*spa|botox|smoothen|hair\s*mask|blow|argan|scalp|frizz|straighten)/i,
+      'Skin Glow': /(facial|hydra|clean[\s-]?up|de[\s-]?tan|detan|bleach|polish|skin|glow|peel|diamond|gold)/i,
+      Bridal: /(bridal|engagement|party\s*makeup|makeup|pre[\s-]?bridal|mehndi|nail\s*art|groom|airbrush)/i,
+      'Quick Grooming': /(haircut|beard|thread|wax|manicure|pedicure|shave|fade|trim|brow)/i,
+    };
 
-    if (selectedConcern === 'Hair Frizz') {
-      if (selectedTime === '30-45 mins') {
-        targetIds = ['srv-9']; // Anti-Dandruff & Scalp Detox 45m
-        reason = 'Fast 45-min cryo scalp reset & conditioning to tame instant frizz.';
-      } else if (selectedTime === '60-90 mins') {
-        targetIds = ['srv-7', 'srv-1']; // Moroccan Argan Spa (50m) or Women's Cut (50m)
-        targetIds = ['srv-2', 'srv-7'];
-        reason = 'Moroccan Argan Steam Spa paired with a Couture Blow-Dry seals the cuticle for 3 weeks.';
-      } else {
-        targetIds = ['srv-8']; // Brazilian Keratin (120m)
-        reason = 'Zero-formaldehyde Brazilian Keratin gives 95% frizz elimination and glass-hair shine for 4 months.';
+    const pattern = GOAL_PATTERNS[selectedConcern];
+    const activePool = services.filter((s) => !s.is_hidden && s.price > 0);
+    const goalMatched = activePool.filter((s) =>
+      pattern.test(`${s.name} ${s.category} ${s.description || ''}`)
+    );
+    const pool = goalMatched.length > 0 ? goalMatched : activePool.length > 0 ? activePool : services;
+
+    let picked: Service[] = [];
+    if (selectedTime === '30-45 mins') {
+      const quick = pool.filter((s) => s.duration_minutes <= 45);
+      picked = [(quick[0] || [...pool].sort((a, b) => a.duration_minutes - b.duration_minutes)[0])].filter(Boolean);
+    } else if (selectedTime === '60-90 mins') {
+      // Try pairing 2 complementary services around 60-90m
+      let bestPair: Service[] | null = null;
+      for (let i = 0; i < Math.min(pool.length, 15); i++) {
+        for (let j = i + 1; j < Math.min(pool.length, 15); j++) {
+          const sum = pool[i].duration_minutes + pool[j].duration_minutes;
+          if (sum >= 55 && sum <= 100) {
+            bestPair = [pool[i], pool[j]];
+            break;
+          }
+        }
+        if (bestPair) break;
       }
-    } else if (selectedConcern === 'Skin Glow') {
-      if (selectedTime === '30-45 mins') {
-        targetIds = ['srv-5']; // Charcoal Detox 45m
-        reason = 'Rapid deep-pore charcoal extraction & clarifying tonic for an instant fresh look.';
-      } else if (selectedTime === '60-90 mins') {
-        targetIds = ['srv-4']; // O3+ Diamond Facial 60m
-        reason = 'Our #1 rated 6-step O3+ Diamond Facial delivers a visible 3-tone glow in 60 minutes.';
+      if (bestPair) {
+        picked = bestPair;
+      } else if (pool.length >= 2) {
+        picked = [pool[0], pool[1]];
       } else {
-        targetIds = ['srv-6', 'srv-13']; // 24K Gold Facial (70m) + Foot Reflexology (40m)
-        reason = 'Ultimate 24K Gold Collagen Facial + Ayurvedic Kansa Foot Reflexology for head-to-toe radiance.';
-      }
-    } else if (selectedConcern === 'Bridal') {
-      if (selectedTime === '30-45 mins') {
-        targetIds = ['srv-5'];
-        reason = 'Pre-event rapid skin polish & detox clean-up for camera-ready clarity.';
-      } else if (selectedTime === '60-90 mins') {
-        targetIds = ['srv-4', 'srv-7'];
-        reason = 'Pre-bridal Radiance Combo: O3+ Diamond Glow Facial + Moroccan Argan Hair Spa.';
-      } else {
-        targetIds = ['srv-10'];
-        reason = 'Complete Royal Bridal HD Airbrush Makeover with Kryolan & MAC waterproof finish.';
+        picked = pool.slice(0, 1);
       }
     } else {
-      // Quick Grooming
-      if (selectedTime === '30-45 mins') {
-        targetIds = ['srv-1'];
-        reason = 'Precision Men’s Luxury Haircut & Hot-Towel Beard Sculpt in just 40 minutes.';
-      } else if (selectedTime === '60-90 mins') {
-        targetIds = ['srv-1', 'srv-5'];
-        reason = 'Executive Sharp Combo: Luxury Haircut & Beard Sculpt + Charcoal Detox Clean-Up.';
-      } else {
-        targetIds = ['srv-11'];
-        reason = "Groom's Royal Maharaja Package: Diamond De-tan, Beard Architecture, and Body Polish.";
+      // 2+ hrs Luxury: curate high-value multi-service ritual >= 120m
+      const sortedHigh = [...pool].sort((a, b) => b.price - a.price);
+      let mins = 0;
+      for (const srv of sortedHigh) {
+        if (picked.length < 3 && (mins < 120 || picked.length < 2)) {
+          picked.push(srv);
+          mins += srv.duration_minutes;
+        }
       }
+      if (picked.length === 0) picked = pool.slice(0, 1);
     }
 
-    const matched = services.filter((s) => targetIds.includes(s.id));
-    const fallback = matched.length > 0 ? matched : services.slice(0, 1);
-    const totalPrice = fallback.reduce((acc, s) => acc + s.price, 0);
-    const totalMins = fallback.reduce((acc, s) => acc + s.duration_minutes, 0);
+    const totalPrice = picked.reduce((acc, s) => acc + (s.pricing_type === 'variable' ? 0 : s.price), 0);
+    const totalMins = picked.reduce((acc, s) => acc + s.duration_minutes, 0);
+    const namesJoined = picked.map((s) => s.name).join(' + ');
+    const reason =
+      picked.length > 0
+        ? `Curated for your ${selectedConcern} goal (${selectedTime}): ${namesJoined} (${totalMins} mins total) from ${salon.name}'s live menu.`
+        : `Select services from ${salon.name}'s menu to build your combo.`;
 
     return {
-      services: fallback,
+      services: picked,
       totalPrice,
       totalMins,
       reason,
     };
-  }, [selectedConcern, selectedTime, services]);
+  }, [selectedConcern, selectedTime, services, salon.name]);
 
   const handleAdd = () => {
     setAdded(true);

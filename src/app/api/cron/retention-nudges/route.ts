@@ -151,31 +151,47 @@ export async function POST(req: NextRequest) {
       customerName?: string;
       customerPhone?: string;
       branchManagerWhatsapp?: string;
+      ownerWhatsapp?: string;
       feedbackNote?: string;
       phoneNumberId?: string;
       accessToken?: string;
       n8nWebhookUrl?: string;
     };
 
-    const targetPhone =
-      body.eventType === 'needs_tweaking'
-        ? body.branchManagerWhatsapp || ''
-        : body.customerPhone || '';
-
+    const isManagerAlert = body.eventType === 'needs_tweaking' || body.eventType === 'client_rescheduled';
     const messageBody =
       body.eventType === 'needs_tweaking'
         ? `[Private Salon Care Shield] ${body.customerName || 'A client'} (${body.customerPhone || 'N/A'}) requested a tweak at ${body.salonName || 'your salon'}: "${body.feedbackNote || 'Please reach out privately.'}"`
+        : body.eventType === 'client_rescheduled'
+        ? `[Client Reschedule] ${body.customerName || 'A client'} (${body.customerPhone || 'N/A'}) at ${body.salonName || 'your salon'}: ${body.feedbackNote || 'Slot updated.'}`
         : `Hi ${body.customerName || 'Guest'}, thank you for visiting ${body.salonName || 'our salon'}!`;
+
+    const recipients =
+      body.eventType === 'client_rescheduled'
+        ? Array.from(new Set([body.branchManagerWhatsapp, body.ownerWhatsapp].filter(Boolean) as string[]))
+        : [isManagerAlert ? body.branchManagerWhatsapp || '' : body.customerPhone || ''];
 
     const dispatchRes = await dispatchWhatsAppMessage({
       phoneNumberId: body.phoneNumberId,
       accessToken: body.accessToken,
       n8nWebhookUrl: body.n8nWebhookUrl,
-      toPhone: targetPhone,
+      toPhone: recipients[0] || '',
       messageBody,
       salonName: body.salonName || 'Salon',
       eventType: body.eventType || 'retention_event',
     });
+
+    if (recipients[1]) {
+      await dispatchWhatsAppMessage({
+        phoneNumberId: body.phoneNumberId,
+        accessToken: body.accessToken,
+        n8nWebhookUrl: body.n8nWebhookUrl,
+        toPhone: recipients[1],
+        messageBody,
+        salonName: body.salonName || 'Salon',
+        eventType: body.eventType || 'retention_event',
+      });
+    }
 
     return NextResponse.json({
       ok: true,

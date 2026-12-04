@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Booking, Salon } from '@/types';
 import { formatCurrency, formatPhoneIndian, buildWhatsAppUrl } from '@/lib/utils';
 import { SalonMonogram } from './LogoUploader';
+import { ChairPassQRModal } from './ChairPassQRModal';
 import { 
   CheckCircle2, 
   MessageCircle, 
@@ -15,7 +16,9 @@ import {
   Share2, 
   Printer, 
   ArrowLeft,
-  QrCode
+  QrCode,
+  Sparkles,
+  ShieldCheck
 } from 'lucide-react';
 
 interface BookingPassProps {
@@ -29,6 +32,11 @@ export const BookingPass: React.FC<BookingPassProps> = ({
   salon,
   onDone,
 }) => {
+  const [showQrModal, setShowQrModal] = useState(false);
+  const isVerifiedPaid =
+    booking.payment_status === 'verified_paid' ||
+    booking.payment_status === 'paid_full' ||
+    booking.payment_status === 'advance_paid';
   // Format WhatsApp confirmation text
   const whatsappMessage = [
     `✨ *SALON APPOINTMENT CONFIRMATION* ✨`,
@@ -178,20 +186,52 @@ export const BookingPass: React.FC<BookingPassProps> = ({
                 {formatCurrency(booking.total_price, salon)}
               </span>
             </div>
+            <div className="mt-2 flex justify-end">
+              {isVerifiedPaid ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  <ShieldCheck className="w-3 h-3" />
+                  VERIFIED PAID (Pine Labs){booking.transaction_id ? ` • Txn: ${booking.transaction_id}` : ''}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  <Clock className="w-3 h-3" />
+                  Pay at Salon (Due at Desk)
+                </span>
+              )}
+            </div>
           </div>
 
-          {/* Simulated QR Code for Front-desk Scan */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-stone-100 border border-stone-200 text-stone-600">
-            <div className="flex items-center gap-2.5">
-              <QrCode className="w-8 h-8 text-stone-800" />
+          {/* Owner-Controlled On-Time Arrival Bonus */}
+          {salon.on_time_bonus_enabled && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-bold text-stone-900">Instant Check-In Pass</p>
-                <p className="text-[10px] text-stone-500">Show to receptionist upon arrival</p>
+                <span className="font-bold block text-emerald-950">On-Time Arrival Bonus</span>
+                <span>
+                  Arrive on time for your slot to enjoy:{' '}
+                  <strong>{salon.on_time_bonus_text || 'Complimentary 10-Min Scalp Massage'}</strong>
+                </span>
               </div>
             </div>
-            <span className="text-[10px] font-mono font-bold text-stone-400">
-              SECURE-PASS
-            </span>
+          )}
+
+          {/* Scannable Chair Pass QR Trigger */}
+          <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-stone-100 border border-stone-200 text-stone-700">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <QrCode className="w-8 h-8 text-stone-900 flex-shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-stone-900">Instant Check-In QR</p>
+                <p className="text-[10px] text-stone-500 truncate">Syncs with Chair #{booking.chair_number} Mirror</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              className="min-h-[44px] px-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center gap-1.5 flex-shrink-0"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Show Chair Pass QR</span>
+            </button>
           </div>
 
           {/* 1-Tap Send Confirmation on WhatsApp Button */}
@@ -242,6 +282,13 @@ export const BookingPass: React.FC<BookingPassProps> = ({
           </button>
         </div>
       </div>
+
+      <ChairPassQRModal
+        isOpen={showQrModal}
+        onClose={() => setShowQrModal(false)}
+        booking={booking}
+        salon={salon}
+      />
     </div>
   );
 };

@@ -289,6 +289,13 @@ alter table public.salons add column if not exists whatsapp_access_token_enc tex
 alter table public.salons add column if not exists n8n_retention_webhook_url text;
 alter table public.salons add column if not exists retention_auto_enabled boolean default false;
 alter table public.salons add column if not exists min_referral_bill_inr integer default 799;
+alter table public.salons add column if not exists on_time_bonus_enabled boolean default false;
+alter table public.salons add column if not exists on_time_bonus_text text default 'Complimentary 10-Min Scalp Massage';
+alter table public.appointments add column if not exists payment_method text;
+alter table public.appointments add column if not exists transaction_id text;
+alter table public.appointments add column if not exists promo_code_applied text;
+alter table public.appointments add column if not exists rescheduled_from text;
+alter table public.appointments add column if not exists rescheduled_at timestamptz;
 
 alter table public.staff add column if not exists salary_amount integer default 18000;
 alter table public.staff add column if not exists base_salary_monthly integer default 18000;

@@ -267,10 +267,15 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                             <Scissors className="w-3 h-3" />
                             {active.staff_name || 'Expert'} • {formatCurrency(active.total_price, salon)}
                           </p>
-                          {(active.payment_status === 'advance_paid' || active.payment_status === 'paid_full') && (
+                          {(active.payment_status === 'verified_paid' || active.payment_status === 'advance_paid' || active.payment_status === 'paid_full') ? (
                             <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
                               <ShieldCheck className="w-3 h-3" />
-                              VERIFIED PAID (Pine Labs)
+                              VERIFIED PAID (Pine Labs){active.transaction_id || active.pine_payment_id ? ` • Txn: ${active.transaction_id || active.pine_payment_id}` : ''}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              <Clock className="w-3 h-3" />
+                              Pay at Salon (Due at Desk)
                             </span>
                           )}
                         </div>
@@ -320,10 +325,20 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                       <span className="text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
                         Awaiting Arrival
                       </span>
-                      {(b.payment_status === 'advance_paid' || b.payment_status === 'paid_full') && (
+                      {(b.payment_status === 'verified_paid' || b.payment_status === 'advance_paid' || b.payment_status === 'paid_full') ? (
                         <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <ShieldCheck className="w-3 h-3" />
-                          VERIFIED PAID (Pine Labs)
+                          VERIFIED PAID (Pine Labs){b.transaction_id || b.pine_payment_id ? ` • Txn: ${b.transaction_id || b.pine_payment_id}` : ''}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          Pay at Salon (Due at Desk)
+                        </span>
+                      )}
+                      {b.rescheduled_from && (
+                        <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full">
+                          Rescheduled by Client ({b.rescheduled_from} → {b.booking_time})
                         </span>
                       )}
                       {b.fraud_flag && (

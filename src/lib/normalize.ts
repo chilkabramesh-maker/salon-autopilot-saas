@@ -324,6 +324,8 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     n8n_retention_webhook_url: typeof r.n8n_retention_webhook_url === 'string' ? r.n8n_retention_webhook_url : '',
     retention_auto_enabled: Boolean(r.retention_auto_enabled),
     min_referral_bill_inr: typeof r.min_referral_bill_inr === 'number' ? r.min_referral_bill_inr : 799,
+    on_time_bonus_enabled: Boolean(r.on_time_bonus_enabled),
+    on_time_bonus_text: typeof r.on_time_bonus_text === 'string' && r.on_time_bonus_text ? r.on_time_bonus_text : 'Complimentary 10-Min Scalp Massage',
   };
 }
 

@@ -977,6 +977,44 @@ function AdminDashboardContent() {
                       </div>
                     </div>
 
+                    {/* Owner-Controlled On-Time Arrival Bonus (Zero Penalties) */}
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-bold text-slate-900">
+                            On-Time Arrival Bonus (Owner-Controlled)
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            When ON, rewards punctual guests on their Chair Pass &amp; My Bookings (zero late penalties).
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateSalonSettings({
+                              on_time_bonus_enabled: !salon.on_time_bonus_enabled,
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex-shrink-0 ${
+                            salon.on_time_bonus_enabled
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                          }`}
+                        >
+                          {salon.on_time_bonus_enabled ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                      {salon.on_time_bonus_enabled && (
+                        <input
+                          type="text"
+                          value={salon.on_time_bonus_text || 'Complimentary 10-Min Scalp Massage'}
+                          onChange={(e) => handleUpdateSalonSettings({ on_time_bonus_text: e.target.value })}
+                          placeholder="e.g. Complimentary 10-Min Scalp Massage"
+                          className="w-full px-3 py-2 rounded-xl bg-emerald-50/50 border border-emerald-200 text-xs font-semibold text-slate-900"
+                        />
+                      )}
+                    </div>
+
                     {/* Staff Privacy Mode (Anti-Poaching) */}
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                       <div>

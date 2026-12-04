@@ -21,6 +21,7 @@ interface MirrorExperienceBannerProps {
   salon: Salon;
   bookings: Booking[];
   services: Service[];
+  bookingIdHint?: string;
   onRefresh: () => void;
 }
 
@@ -29,19 +30,20 @@ export const MirrorExperienceBanner: React.FC<MirrorExperienceBannerProps> = ({
   salon,
   bookings,
   services,
+  bookingIdHint,
   onRefresh,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [loyalty, setLoyalty] = useState<LoyaltyRecord | null>(null);
   const [addonAdded, setAddonAdded] = useState(false);
 
-  // Auto-verify arrival when Mirror QR is scanned
+  // Auto-verify arrival when Mirror QR or Chair Pass QR is scanned
   useEffect(() => {
-    verifyMirrorQR(salon.id, chairNumber).then((verified) => {
+    verifyMirrorQR(salon.id, chairNumber, bookingIdHint).then((verified) => {
       if (verified) onRefresh();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [salon.id, chairNumber]);
+  }, [salon.id, chairNumber, bookingIdHint]);
 
   // Find active booking for this chair
   const activeBooking = bookings.find(

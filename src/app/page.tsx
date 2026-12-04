@@ -11,6 +11,7 @@ interface PageProps {
   searchParams?: {
     salon?: string;
     chair?: string;
+    bookingId?: string;
     mode?: string;
     name?: string;
     city?: string;
@@ -156,6 +157,7 @@ export default async function Home({ searchParams }: PageProps) {
           initialReels={reels}
           initialBookings={bookings}
           initialChairNumber={chairNumber}
+          initialBookingId={searchParams?.bookingId}
           initialMode={mode}
         />
       </ErrorBoundary>

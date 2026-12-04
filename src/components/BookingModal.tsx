@@ -56,10 +56,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [phoneError, setPhoneError] = useState('');
   const [consentAgreed, setConsentAgreed] = useState(false);
   const [allergyNote, setAllergyNote] = useState('');
-  const [isVipMember, setIsVipMember] = useState(false);
-  const [referralCode, setReferralCode] = useState('');
-  const [referralDiscount, setReferralDiscount] = useState(0);
-  const [referralMsg, setReferralMsg] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [promoDiscount, setPromoDiscount] = useState(0);
+  const [promoMsg, setPromoMsg] = useState('');
+  const [promoLoyaltyId, setPromoLoyaltyId] = useState<string | undefined>(undefined);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'pay_online' | 'pay_at_salon' | ''>('');
 
   // Booking result state
   const [completedBooking, setCompletedBooking] = useState<Booking | null>(null);
@@ -129,13 +130,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const vipChairsCount = salon.vip_chairs_count ?? 0;
   const hasVariablePrice = selectedServices.some((s) => s.pricing_type === 'variable' || s.price <= 0);
   const rawSubtotal = selectedServices.reduce((sum, s) => sum + (s.pricing_type === 'variable' ? 0 : s.price), 0);
-  const memberDiscountPct = salon.member_discount_percent ?? 0;
-  const memberDiscountAmount =
-    isVipMember && memberDiscountPct > 0 ? Math.round((rawSubtotal * memberDiscountPct) / 100) : 0;
   const gstPct = salon.gst_percent ?? 0;
   const vipChairLabel = salon.vip_chair_label || 'VIP Chair';
   const vipChairSurcharge = chairTier === 'vip' && vipChairsCount > 0 ? (salon.vip_chair_surcharge ?? 200) : 0;
-  const discountedBase = Math.max(0, rawSubtotal - memberDiscountAmount - referralDiscount) + staffSurcharge + vipChairSurcharge;
+  const discountedBase = Math.max(0, rawSubtotal - promoDiscount) + staffSurcharge + vipChairSurcharge;
   const gstAmount = gstPct > 0 ? Math.round((discountedBase * gstPct) / 100) : 0;
   const totalPrice = discountedBase + gstAmount;
   const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration_minutes, 0);
@@ -184,6 +182,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     if (!selectedSlot) return;
+    if (!selectedPaymentMethod) {
+      setPhoneError('Please select a payment method (Pay Online via Pine Labs or Pay at Salon).');
+      return;
+    }
 
     setIsSubmitting(true);
     setPhoneError('');
@@ -192,12 +194,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const devId = getOrCreateDeviceId();
 
       // Anti-Spam Guard: max 2 active unpaid bookings per phone/device
-      const isOnlinePayRequired =
-        Boolean(salon.pinelabs_enabled) &&
-        salon.pinelabs_payment_mode &&
-        salon.pinelabs_payment_mode !== 'pay_at_salon';
+      const isOnlinePaySelected = selectedPaymentMethod === 'pay_online';
 
-      if (!isOnlinePayRequired && countActiveUnpaidBookings(salon.id, cleanPhone, devId) >= 2) {
+      if (!isOnlinePaySelected && countActiveUnpaidBookings(salon.id, cleanPhone, devId) >= 2) {
         setPhoneError('Anti-Spam Guard: Max 2 active unpaid bookings allowed per mobile/device.');
         setIsSubmitting(false);
         return;
@@ -210,21 +209,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
 
       if (requiresConsentWaiver && consentAgreed) {
-        await recordConsentWaiver(salon.id, {
+        recordConsentWaiver(salon.id, {
           customer_name: customerName.trim(),
           customer_phone: cleanPhone,
           service_names: selectedServices.map((s) => s.name),
           allergies_noted: allergyNote.trim() || 'None declared',
           patch_test_agreed: true,
-        });
+        }).catch(() => {});
       }
 
       let paymentMeta: Partial<Booking> = {
-        payment_status: 'pay_at_salon',
+        payment_method: 'pay_at_salon',
+        payment_status: 'pending_at_salon',
         payment_gateway: 'cash',
       };
 
-      if (isOnlinePayRequired) {
+      if (isOnlinePaySelected) {
         const orderRes = await fetch('/api/payments/pinelabs/create-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -237,6 +237,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             customerPhone: cleanPhone,
             customerName: customerName.trim(),
           }),
+          signal: AbortSignal.timeout(5000),
         });
         const orderJson = await orderRes.json();
         if (!orderRes.ok || !orderJson.ok) {
@@ -245,7 +246,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           return;
         }
 
-        const simPaymentId = `PLPAY-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`;
+        const simPaymentId = `PLTXN-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 899)}`;
         const verifyRes = await fetch('/api/payments/pinelabs/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -257,6 +258,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             order_token: orderJson.order_token,
             sandbox: true,
           }),
+          signal: AbortSignal.timeout(5000),
         });
         const verifyJson = await verifyRes.json();
         if (!verifyRes.ok || !verifyJson.verified) {
@@ -266,11 +268,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         }
 
         paymentMeta = {
-          payment_status:
-            salon.pinelabs_payment_mode === 'full_prepayment' ? 'paid_full' : 'advance_paid',
+          payment_method: 'pay_online',
+          payment_status: 'verified_paid',
           payment_gateway: 'pinelabs',
           pine_order_id: orderJson.pine_order_id,
           pine_payment_id: simPaymentId,
+          transaction_id: simPaymentId,
           amount_paid_online: orderJson.final_charge_amount,
         };
       }
@@ -296,8 +299,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         device_id: devId,
         consent_signed: requiresConsentWaiver ? consentAgreed : undefined,
         consent_signed_at: requiresConsentWaiver && consentAgreed ? new Date().toISOString() : undefined,
+        discount_amount: promoDiscount > 0 ? promoDiscount : undefined,
+        promo_code_applied: promoDiscount > 0 ? promoCode.trim().toUpperCase() : undefined,
         ...paymentMeta,
       });
+
+      if (promoLoyaltyId) {
+        mockStore.redeemLoyaltyCoupon(promoLoyaltyId);
+      }
 
       setCompletedBooking(newBooking);
       onBookingCreated?.();
@@ -862,23 +871,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </span>
                     </div>
 
-                    {memberDiscountPct > 0 && (
-                      <label className="flex items-center justify-between pt-2 border-t border-stone-200/70 cursor-pointer">
-                        <span className="flex items-center gap-2 font-bold text-emerald-700">
-                          <input
-                            type="checkbox"
-                            checked={isVipMember}
-                            onChange={(e) => setIsVipMember(e.target.checked)}
-                            className="rounded border-emerald-400 text-emerald-600"
-                          />
-                          <span>VIP Member ({memberDiscountPct}% Off Services)</span>
-                        </span>
-                        <span className="font-bold text-emerald-700">
-                          {isVipMember ? `-${formatCurrency(memberDiscountAmount, salon)}` : 'Tap to apply'}
-                        </span>
-                      </label>
-                    )}
-
                     {gstPct > 0 && (
                       <div className="flex items-center justify-between font-medium text-stone-500">
                         <span>Tax / GST ({gstPct}%):</span>
@@ -886,43 +878,55 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </div>
                     )}
 
-                    {/* Referral Pass (Anti-Scam Gates 1 & 2) */}
+                    {/* Single Unified VIP Coupon / Friend Referral Code Box */}
                     <div className="pt-2 border-t border-stone-200/70 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
-                          value={referralCode}
-                          onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                          placeholder="Friend Referral Code (e.g. REF-3210)"
-                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-mono text-stone-900"
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                          placeholder="Enter VIP Coupon or Friend Referral Code"
+                          className="flex-1 min-h-[44px] px-3 rounded-xl bg-white border border-stone-200 text-xs font-mono text-stone-900"
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            const res = mockStore.validateReferralCode(
+                            const res = mockStore.validateUnifiedPromoCode(
                               salon.id,
-                              referralCode,
+                              promoCode,
                               customerPhone,
                               rawSubtotal,
                               getOrCreateDeviceId()
                             );
                             if (res.valid) {
-                              setReferralDiscount(res.discount);
-                              setReferralMsg(`Applied -₹${res.discount} First-Time Friend Pass!`);
+                              setPromoDiscount(res.discount);
+                              setPromoLoyaltyId(res.loyaltyId);
+                              setPromoMsg(
+                                res.type === 'vip_coupon'
+                                  ? `Applied -${formatCurrency(res.discount, salon)} VIP Loyalty Coupon!`
+                                  : `Applied -${formatCurrency(res.discount, salon)} First-Time Friend Pass!`
+                              );
                             } else {
-                              setReferralDiscount(0);
-                              setReferralMsg(res.reason || 'Invalid referral code');
+                              setPromoDiscount(0);
+                              setPromoLoyaltyId(undefined);
+                              setPromoMsg(res.reason || 'Invalid or expired code.');
                             }
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-[11px] font-bold"
+                          className="min-h-[44px] px-4 rounded-xl bg-stone-900 text-white text-xs font-bold"
                         >
                           Apply
                         </button>
                       </div>
-                      {referralMsg && (
-                        <p className={`text-[10px] font-semibold ${referralDiscount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                          {referralMsg}
+                      {promoMsg && (
+                        <p className={`text-[10px] font-semibold ${promoDiscount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                          {promoMsg}
                         </p>
+                      )}
+                      {promoDiscount > 0 && (
+                        <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
+                          <span>Promo Discount ({promoCode}):</span>
+                          <span>-{formatCurrency(promoDiscount, salon)}</span>
+                        </div>
                       )}
                     </div>
 
@@ -935,6 +939,39 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           ? 'Quote on Consultation'
                           : `${formatCurrency(totalPrice, salon)}${hasVariablePrice ? ' + Quote' : ''}`}
                       </span>
+                    </div>
+                  </div>
+
+                  {/* Required Payment Method Selector */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-stone-700 uppercase tracking-wide">
+                      Select Payment Method *
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaymentMethod('pay_online')}
+                        className={`min-h-[52px] p-3 rounded-2xl border text-left transition-all ${
+                          selectedPaymentMethod === 'pay_online'
+                            ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/20 text-emerald-950'
+                            : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
+                        }`}
+                      >
+                        <span className="text-xs font-bold block">Pay Online (UPI / Card via Pine Labs)</span>
+                        <span className="text-[10px] text-stone-500">Instant verified digital receipt</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaymentMethod('pay_at_salon')}
+                        className={`min-h-[52px] p-3 rounded-2xl border text-left transition-all ${
+                          selectedPaymentMethod === 'pay_at_salon'
+                            ? 'bg-amber-50 border-amber-600 ring-2 ring-amber-500/20 text-amber-950'
+                            : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
+                        }`}
+                      >
+                        <span className="text-xs font-bold block">Pay at Salon (Cash / UPI at Desk)</span>
+                        <span className="text-[10px] text-stone-500">Settle directly after your session</span>
+                      </button>
                     </div>
                   </div>
 

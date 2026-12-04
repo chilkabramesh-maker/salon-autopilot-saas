@@ -527,13 +527,101 @@ export async function createNewBooking(
 
   if (isSupabaseConfigured && supabase) {
     try {
-      await supabase.from('appointments').insert([newBooking]);
+      await Promise.race([
+        supabase.from('appointments').insert([newBooking]),
+        new Promise((resolve) => setTimeout(resolve, 4500)),
+      ]);
     } catch (err) {
       console.warn('Supabase appointment sync warning:', err);
     }
   }
 
   return newBooking;
+}
+
+export async function getCustomerBookings(
+  salonId: string,
+  lookup: { phone?: string; deviceId?: string }
+): Promise<Booking[]> {
+  const cleanPhone = (lookup.phone || '').replace(/\D/g, '').slice(-10);
+  if (isSupabaseConfigured && supabase && cleanPhone.length === 10) {
+    try {
+      const { data, error } = await Promise.race([
+        supabase
+          .from('appointments')
+          .select('*')
+          .eq('salon_id', salonId)
+          .order('created_at', { ascending: false }),
+        new Promise<{ data: null; error: null }>((resolve) =>
+          setTimeout(() => resolve({ data: null, error: null }), 4500)
+        ),
+      ]);
+      if (!error && data && Array.isArray(data)) {
+        mockStore.upsertLocalBookings(salonId, data as Booking[]);
+      }
+    } catch {
+      // fallback to local
+    }
+  }
+
+  const all = mockStore.getAllBookings(salonId);
+  return all.filter((b) => {
+    const bPhone = (b.customer_phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length === 10 && bPhone === cleanPhone) return true;
+    if (lookup.deviceId && b.device_id === lookup.deviceId) return true;
+    return false;
+  });
+}
+
+export async function rescheduleCustomerBooking(
+  salon: Salon,
+  bookingId: string,
+  newDate: string,
+  newTime: string
+): Promise<Booking | null> {
+  const updated = mockStore.rescheduleBooking(bookingId, newDate, newTime);
+  if (!updated) return null;
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await Promise.race([
+        supabase
+          .from('appointments')
+          .update({
+            booking_date: updated.booking_date,
+            booking_time: updated.booking_time,
+            chair_number: updated.chair_number,
+            rescheduled_from: updated.rescheduled_from,
+            rescheduled_at: updated.rescheduled_at,
+          })
+          .eq('id', bookingId),
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
+    } catch {
+      // fallback
+    }
+  }
+
+  // Non-blocking alert to Branch Manager & Salon Owner
+  fetch('/api/cron/retention-nudges', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      salonId: salon.id,
+      salonName: salon.name,
+      eventType: 'client_rescheduled',
+      customerName: updated.customer_name,
+      customerPhone: updated.customer_phone,
+      branchManagerWhatsapp: salon.branch_manager_whatsapp || salon.whatsapp_number,
+      ownerWhatsapp: salon.owner_whatsapp || salon.owner_phone,
+      feedbackNote: `Rescheduled from ${updated.rescheduled_from} to ${newDate} ${newTime} (Chair #${updated.chair_number})`,
+      phoneNumberId: salon.whatsapp_phone_number_id,
+      accessToken: salon.whatsapp_access_token_enc,
+      n8nWebhookUrl: salon.n8n_retention_webhook_url,
+    }),
+  }).catch(() => {});
+
+  return updated;
 }
 
 export async function getSalonBookings(salonId: string, date?: string): Promise<Booking[]> {
@@ -603,8 +691,12 @@ export async function verifyArrivalAndStartChair(bookingId: string): Promise<Boo
   return updated;
 }
 
-export async function verifyMirrorQR(salonId: string, chairNumber: number): Promise<Booking | null> {
-  const updated = mockStore.verifyMirrorQR(salonId, chairNumber);
+export async function verifyMirrorQR(
+  salonId: string,
+  chairNumber: number,
+  bookingIdOrPhone?: string
+): Promise<Booking | null> {
+  const updated = mockStore.verifyMirrorQR(salonId, chairNumber, bookingIdOrPhone);
   if (isSupabaseConfigured && supabase && updated) {
     try {
       await supabase
