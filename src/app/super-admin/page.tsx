@@ -2239,6 +2239,26 @@ function SuperAdminContent() {
                       className="w-16 px-2 py-1 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900 text-center"
                     />
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clientUrl = s.custom_domain
+                          ? `https://${s.custom_domain.replace(/^https?:\/\//i, '')}`
+                          : `${liveOrigin}/?salon=${s.slug}`;
+                        navigator.clipboard?.writeText(clientUrl);
+                        setCopiedVaultId(`client-${s.id}`);
+                        setTimeout(() => setCopiedVaultId(null), 2200);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold flex items-center gap-1"
+                    >
+                      {copiedVaultId === `client-${s.id}` ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{copiedVaultId === `client-${s.id}` ? 'Copied Client Link ✓' : 'Copy Client Link'}</span>
+                    </button>
+
                     {(() => {
                       const globeIcon = String.fromCodePoint(0x1F310);
                       const crownIcon = String.fromCodePoint(0x1F451);

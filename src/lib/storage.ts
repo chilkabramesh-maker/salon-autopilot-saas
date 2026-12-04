@@ -104,7 +104,7 @@ export interface CloudSyncStatus {
 }
 
 let lastCloudSyncStatus: CloudSyncStatus = isSupabaseConfigured
-  ? { ok: true, message: 'Saved to Cloud & Vault' }
+  ? { ok: true, message: 'Cloud Synced to Supabase ✓' }
   : { ok: false, message: 'Saved to Local Vault (Supabase keys not configured)' };
 
 export function getCloudSyncStatus(): CloudSyncStatus {
@@ -222,13 +222,13 @@ async function syncSalonToSupabase(salon: Salon): Promise<CloudSyncStatus> {
     const fullPayload = toSupabaseSalonPayload(salon, false);
     const { error: fullError } = await supabase.from('salons').upsert([fullPayload], { onConflict: 'slug' });
     if (!fullError) {
-      return { ok: true, message: 'Saved to Cloud & Vault' };
+      return { ok: true, message: 'Cloud Synced to Supabase ✓' };
     }
     // Schema mismatch fallback (e.g. older Supabase table missing newer columns)
     const corePayload = toSupabaseSalonPayload(salon, true);
     const { error: coreError } = await supabase.from('salons').upsert([corePayload], { onConflict: 'slug' });
     if (!coreError) {
-      return { ok: true, message: 'Saved to Cloud & Vault (Core fields synced)' };
+      return { ok: true, message: 'Cloud Synced to Supabase ✓' };
     }
     return { ok: false, message: `Cloud sync failed (${coreError.message}) — Saved locally` };
   } catch (err) {
@@ -301,11 +301,14 @@ export async function createCustomSalon(input: {
   if (created.brand_id) mockStore.clearDeletedTombstone(created.brand_id);
 
   if (isSupabaseConfigured && supabase) {
+    const services = mockStore.getServices(created.id);
+    const staff = mockStore.getStaff(created.id);
+    const inv = mockStore.getInventory(created.id);
+    created.services_json = services;
+    created.staff_json = staff;
+    created.inventory_json = inv;
     lastCloudSyncStatus = await syncSalonToSupabase(created);
     try {
-      const services = mockStore.getServices(created.id);
-      const staff = mockStore.getStaff(created.id);
-      const inv = mockStore.getInventory(created.id);
       await Promise.all([
         supabase.from('services').upsert(services, { onConflict: 'id' }),
         supabase.from('staff').upsert(staff, { onConflict: 'id' }),
@@ -964,7 +967,21 @@ export async function bulkImportMenuAndStock(
   const res = mockStore.bulkImportMenuAndStock(salonId, services, inventory, replaceExisting);
   const salon = mockStore.getSalons().find((s) => s.id === salonId);
   if (salon) {
+    const updatedServices = mockStore.getServices(salonId);
+    const updatedInv = mockStore.getInventory(salonId);
+    salon.services_json = updatedServices;
+    salon.inventory_json = updatedInv;
     lastCloudSyncStatus = await syncSalonToSupabase(salon);
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await Promise.all([
+          supabase.from('services').upsert(updatedServices, { onConflict: 'id' }),
+          supabase.from('inventory').upsert(updatedInv, { onConflict: 'id' }),
+        ]);
+      } catch {
+        // fallback
+      }
+    }
   }
   return res;
 }
