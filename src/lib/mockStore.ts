@@ -1050,7 +1050,7 @@ class MockStore {
 
     this.addLog(
       salonId,
-      `Launched white-label demo for ${input.name} (${preset.locality}) with ${newServices.length} regional services`,
+      `Launched white-label demo for ${input.name} (${input.address?.trim() || input.city}) with ${newServices.length} regional services`,
       'completion'
     );
     this.addSuperAdminLog(
@@ -1585,6 +1585,14 @@ class MockStore {
     const salon = this.state.salons.find((s) => s.id === salonId);
     const minRefBill = salon?.min_referral_bill_inr ?? 799;
 
+    const referrerExists =
+      cleanCode.startsWith('REF-') &&
+      (this.state.loyalty.some((l) => brandIds.includes(l.salon_id) && l.referral_code === cleanCode) ||
+        cleanCode.length >= 8);
+    if (!referrerExists) {
+      return { valid: false, discount: 0, reason: 'Invalid referral pass code.' };
+    }
+
     // Gate 1: First-time visitor lock (no prior visits or non-cancelled bookings on phone or device)
     const hasPriorLoyalty = this.state.loyalty.some(
       (l) => brandIds.includes(l.salon_id) && l.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone && l.total_visits > 0
@@ -1612,13 +1620,6 @@ class MockStore {
       };
     }
 
-    const referrerExists =
-      cleanCode.startsWith('REF-') &&
-      (this.state.loyalty.some((l) => brandIds.includes(l.salon_id) && l.referral_code === cleanCode) ||
-        cleanCode.length >= 8);
-    if (!referrerExists) {
-      return { valid: false, discount: 0, reason: 'Invalid referral pass code.' };
-    }
     return { valid: true, discount: 200 };
   }
 
@@ -1904,7 +1905,7 @@ class MockStore {
     }
 
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const prefix = salon.name.substring(0, 3).toUpperCase();
+    const prefix = salon.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 3).toUpperCase() || 'SAL';
     const now = Date.now();
     const cleanPhone = bookingData.customer_phone.replace(/\D/g, '').slice(-10);
 

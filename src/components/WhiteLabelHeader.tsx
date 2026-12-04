@@ -24,7 +24,7 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200/80 shadow-sm transition-all">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Salon Identity (Single-Logo Rule: Logo ONLY when uploaded, Text Name ONLY when empty) */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
           {salon.logo_url ? (
             <div className="flex items-center gap-2 min-w-0">
               <SalonMonogram
@@ -38,9 +38,9 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
               </span>
             </div>
           ) : (
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-stone-900 text-sm sm:text-base tracking-tight truncate max-w-[170px] sm:max-w-none">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-bold text-stone-900 text-sm sm:text-base tracking-tight truncate max-w-[160px] sm:max-w-[200px] lg:max-w-none">
                   {salon.name}
                 </span>
                 <span title="Verified White-Label Partner">

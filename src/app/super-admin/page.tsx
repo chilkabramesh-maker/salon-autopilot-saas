@@ -1114,7 +1114,7 @@ function SuperAdminContent() {
                   Launch a Branded Salon Demo in 3 Seconds
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Pick a city preset below to auto-populate regional TS &amp; AP menus (Hydra Facial, Korean Scalp Spa, Keratin, Muhurtham Bridal) and locality SEO metadata.
+                  Configure your client&apos;s city, address, chairs, and custom service menu.
                 </p>
 
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">

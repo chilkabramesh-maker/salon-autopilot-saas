@@ -12,6 +12,12 @@
   --brand-700: #9f1239;
 }
 
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   color: #1e293b;
   background-color: #fafaf9;

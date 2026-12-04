@@ -333,7 +333,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const isSelectedDayClosed = Boolean(selectedDayObj?.isClosed);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/65 backdrop-blur-sm overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/65 backdrop-blur-sm overflow-y-auto overflow-x-hidden">
       <div className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-stone-200 flex flex-col my-auto max-h-[92vh]">
         {/* Emergency Pause Online Bookings Safeguard */}
         {salon.bookings_paused ? (

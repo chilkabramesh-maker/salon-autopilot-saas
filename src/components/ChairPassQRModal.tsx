@@ -42,7 +42,7 @@ export const ChairPassQRModal: React.FC<ChairPassQRModalProps> = ({
   const isVerifiedPaid = booking.payment_status === 'verified_paid' || booking.payment_status === 'paid_full' || booking.payment_status === 'advance_paid';
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-x-hidden">
       <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden">
         <div
           className="px-5 py-4 text-white flex items-center justify-between"
