@@ -542,7 +542,10 @@ export async function getSalonBookings(salonId: string, date?: string): Promise<
       let query = supabase.from('appointments').select('*').eq('salon_id', salonId);
       if (date) query = query.eq('booking_date', date);
       const { data, error } = await query.order('created_at', { ascending: false });
-      if (!error && data && data.length > 0) return data as Booking[];
+      if (!error && data && data.length > 0) {
+        const merged = mockStore.upsertLocalBookings(salonId, data as Booking[]);
+        return date ? merged.filter((b) => b.booking_date === date) : merged;
+      }
     } catch {
       // fallback
     }
@@ -621,7 +624,23 @@ export async function verifyMirrorQR(salonId: string, chairNumber: number): Prom
 }
 
 export async function fastForwardChairTimer(bookingId: string): Promise<Booking | null> {
-  return mockStore.fastForwardChairTimer(bookingId);
+  const updated = mockStore.fastForwardChairTimer(bookingId);
+  if (isSupabaseConfigured && supabase && updated) {
+    try {
+      await supabase
+        .from('appointments')
+        .update({
+          status: updated.status,
+          arrival_verified: true,
+          started_at: updated.started_at,
+          timer_end_at: updated.timer_end_at,
+        })
+        .eq('id', bookingId);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
 }
 
 export async function completeChairAutopilot(bookingId: string): Promise<Booking | null> {

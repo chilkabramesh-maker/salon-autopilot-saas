@@ -1772,7 +1772,18 @@ class MockStore {
       if (!prev) {
         existingMap.set(rb.id, rb);
       } else {
-        existingMap.set(rb.id, { ...prev, ...rb });
+        const keepLocalCompleted = prev.status === 'completed' && rb.status !== 'completed';
+        const keepLocalFastForward =
+          prev.status === 'in_chair' &&
+          prev.timer_end_at &&
+          rb.timer_end_at &&
+          new Date(prev.timer_end_at).getTime() < new Date(rb.timer_end_at).getTime();
+        existingMap.set(rb.id, {
+          ...prev,
+          ...rb,
+          ...(keepLocalCompleted ? { status: 'completed', completed_at: prev.completed_at } : {}),
+          ...(keepLocalFastForward ? { timer_end_at: prev.timer_end_at } : {}),
+        });
       }
     });
     this.state.bookings = Array.from(existingMap.values());
