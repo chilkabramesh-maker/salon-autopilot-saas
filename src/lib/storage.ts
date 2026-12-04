@@ -624,6 +624,58 @@ export async function rescheduleCustomerBooking(
   return updated;
 }
 
+export async function performReceptionCheckIn(params: {
+  salonId: string;
+  phone?: string;
+  bookingId?: string;
+  deskCode?: string;
+  customerPin?: string;
+  method: 'google_lens' | 'in_app_scanner' | 'desk_code_pin' | 'reception_customer_pin';
+}) {
+  // Ensure latest bookings from Supabase are hydrated before validating 1-time burn lock
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await Promise.race([
+        supabase
+          .from('appointments')
+          .select('*')
+          .eq('salon_id', params.salonId)
+          .order('created_at', { ascending: false }),
+        new Promise<{ data: null; error: null }>((resolve) =>
+          setTimeout(() => resolve({ data: null, error: null }), 1500)
+        ),
+      ]);
+      if (!error && data && Array.isArray(data)) {
+        mockStore.upsertLocalBookings(params.salonId, data as Booking[]);
+      }
+    } catch {
+      // fallback to local
+    }
+  }
+
+  const res = mockStore.verifyReceptionCheckIn(params);
+  if (res.success && res.booking && isSupabaseConfigured && supabase) {
+    try {
+      await Promise.race([
+        supabase
+          .from('appointments')
+          .update({
+            status: res.booking.status,
+            arrival_verified: true,
+            arrived_at: res.booking.arrived_at,
+            started_at: res.booking.started_at,
+            timer_end_at: res.booking.timer_end_at,
+          })
+          .eq('id', res.booking.id),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    } catch {
+      // fallback
+    }
+  }
+  return res;
+}
+
 export async function getSalonBookings(salonId: string, date?: string): Promise<Booking[]> {
   if (isSupabaseConfigured && supabase) {
     try {

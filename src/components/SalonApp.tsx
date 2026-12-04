@@ -86,6 +86,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   const [isChairsOpen, setIsChairsOpen] = useState(false);
   const [isBookingsDeskOpen, setIsBookingsDeskOpen] = useState(false);
   const [isMyBookingsOpen, setIsMyBookingsOpen] = useState(false);
+  const [receptionDeepLink, setReceptionDeepLink] = useState<{ deskCode?: string; branchId?: string } | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -127,6 +128,17 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       const current = strictRes.salon;
       setSalon(current);
       if (list && list.length > 0) setAllSalons(list);
+
+      const viewParam = params.get('view');
+      const checkinParam = params.get('checkin');
+      const deskCodeParam = params.get('desk_code');
+      const branchParam = params.get('branch');
+      if (viewParam === 'my-bookings' || checkinParam === 'reception') {
+        if (checkinParam === 'reception' && deskCodeParam) {
+          setReceptionDeepLink({ deskCode: deskCodeParam, branchId: branchParam || current.id });
+        }
+        setIsMyBookingsOpen(true);
+      }
       const [st, srv, bk, rl] = await Promise.all([
         getSalonStaff(current.id),
         getSalonServices(current.id),
@@ -756,9 +768,13 @@ export const SalonApp: React.FC<SalonAppProps> = ({
 
       <MyBookingsModal
         isOpen={isMyBookingsOpen}
-        onClose={() => setIsMyBookingsOpen(false)}
+        onClose={() => {
+          setIsMyBookingsOpen(false);
+          setReceptionDeepLink(null);
+        }}
         salon={salon}
         onBookingUpdated={refreshData}
+        receptionDeepLink={receptionDeepLink}
       />
 
       {/* App-Like Mobile Bottom Navigation Bar (Customer-Only) */}

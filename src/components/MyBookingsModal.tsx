@@ -2,15 +2,16 @@
 
 import React, { useState, useEffect } from 'react';
 import { Booking, Salon, TimeSlot } from '@/types';
-import { getCustomerBookings, getTimeSlots, rescheduleCustomerBooking } from '@/lib/storage';
-import { formatCurrency, getISTDateString, getOrCreateDeviceId } from '@/lib/utils';
-import { ChairPassQRModal } from './ChairPassQRModal';
+import { getCustomerBookings, getTimeSlots, rescheduleCustomerBooking, performReceptionCheckIn } from '@/lib/storage';
+import { formatCurrency, getISTDateString, getOrCreateDeviceId, getCustomerCheckinPin } from '@/lib/utils';
+import { ReceptionQRScannerModal } from './ReceptionQRScannerModal';
 import {
   X,
   Calendar,
   Clock,
   Armchair,
-  QrCode,
+  Camera,
+  KeyRound,
   Search,
   CheckCircle2,
   ShieldCheck,
@@ -24,6 +25,7 @@ interface MyBookingsModalProps {
   onClose: () => void;
   salon: Salon;
   onBookingUpdated?: () => void;
+  receptionDeepLink?: { deskCode?: string; branchId?: string } | null;
 }
 
 export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
@@ -31,11 +33,15 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
   onClose,
   salon,
   onBookingUpdated,
+  receptionDeepLink,
 }) => {
   const [phoneInput, setPhoneInput] = useState('');
   const [bookingsList, setBookingsList] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(false);
-  const [qrBooking, setQrBooking] = useState<Booking | null>(null);
+  const [scannerTarget, setScannerTarget] = useState<Booking | null>(null);
+  const [deskCodeInputs, setDeskCodeInputs] = useState<Record<string, string>>({});
+  const [checkinBanner, setCheckinBanner] = useState<{ ok: boolean; text: string } | null>(null);
+  const [deepLinkBurned, setDeepLinkBurned] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(null);
   const [newDate, setNewDate] = useState(getISTDateString());
   const [newSlots, setNewSlots] = useState<TimeSlot[]>([]);
@@ -43,15 +49,71 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
   const [rescheduling, setRescheduling] = useState(false);
   const [rescheduleToast, setRescheduleToast] = useState('');
 
-  const loadBookings = async (overridePhone?: string) => {
+  const executeCheckIn = async (opts: {
+    booking?: Booking;
+    phone?: string;
+    deskCode: string;
+    method: 'google_lens' | 'in_app_scanner' | 'desk_code_pin';
+  }) => {
+    const res = await performReceptionCheckIn({
+      salonId: salon.id,
+      bookingId: opts.booking?.id,
+      phone: opts.phone || opts.booking?.customer_phone,
+      deskCode: opts.deskCode,
+      method: opts.method,
+    });
+    setScannerTarget(null);
+    setCheckinBanner({ ok: res.success, text: res.message });
+    if (res.success) {
+      await loadBookings(opts.phone || phoneInput);
+      onBookingUpdated?.();
+    }
+    return res;
+  };
+
+  const loadBookings = async (overridePhone?: string, tryDeepLinkCheckin = false) => {
     setLoading(true);
     try {
       const devId = getOrCreateDeviceId();
+      const targetPhone = overridePhone ?? phoneInput;
       const res = await getCustomerBookings(salon.id, {
-        phone: overridePhone ?? phoneInput,
+        phone: targetPhone,
         deviceId: devId,
       });
       setBookingsList(res);
+
+      if (tryDeepLinkCheckin && receptionDeepLink?.deskCode && !deepLinkBurned) {
+        const cleanTargetPhone = targetPhone.replace(/\D/g, '').slice(-10);
+        const hasTodayCandidate = res.some(
+          (b) => b.booking_date === getISTDateString() && b.status === 'confirmed'
+        );
+        const hasAlreadyCheckedInToday = res.some(
+          (b) => b.booking_date === getISTDateString() && (b.status === 'in_chair' || b.arrival_verified)
+        );
+        if (hasTodayCandidate || hasAlreadyCheckedInToday || cleanTargetPhone.length === 10) {
+          setDeepLinkBurned(true);
+          const checkRes = await performReceptionCheckIn({
+            salonId: salon.id,
+            phone: cleanTargetPhone.length === 10 ? cleanTargetPhone : res[0]?.customer_phone,
+            deskCode: receptionDeepLink.deskCode,
+            method: 'google_lens',
+          });
+          setCheckinBanner({ ok: checkRes.success, text: checkRes.message });
+          if (checkRes.success) {
+            const refreshed = await getCustomerBookings(salon.id, {
+              phone: targetPhone,
+              deviceId: devId,
+            });
+            setBookingsList(refreshed);
+            onBookingUpdated?.();
+          }
+        } else {
+          setCheckinBanner({
+            ok: true,
+            text: `Reception QR Verified (Desk Code ${receptionDeepLink.deskCode}). Enter your 10-digit registered mobile number above and tap Find to complete 1-tap check-in.`,
+          });
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -59,9 +121,10 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    loadBookings('');
+    setDeepLinkBurned(false);
+    loadBookings('', Boolean(receptionDeepLink?.deskCode));
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !qrBooking) onClose();
+      if (e.key === 'Escape' && !scannerTarget) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -163,14 +226,14 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
                   maxLength={10}
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => e.key === 'Enter' && loadBookings(phoneInput)}
+                  onKeyDown={(e) => e.key === 'Enter' && loadBookings(phoneInput, Boolean(receptionDeepLink?.deskCode))}
                   placeholder="Enter 10-digit mobile to sync from cloud..."
                   className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-white border border-stone-200 text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-400"
                 />
               </div>
               <button
                 type="button"
-                onClick={() => loadBookings(phoneInput)}
+                onClick={() => loadBookings(phoneInput, Boolean(receptionDeepLink?.deskCode))}
                 disabled={loading}
                 className="min-h-[44px] px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center gap-1.5 flex-shrink-0"
               >
@@ -178,6 +241,18 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
                 <span>Find</span>
               </button>
             </div>
+            {checkinBanner && (
+              <div
+                className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 ${
+                  checkinBanner.ok
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                <span>{checkinBanner.text}</span>
+              </div>
+            )}
             {rescheduleToast && (
               <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
@@ -310,27 +385,79 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setQrBooking(b)}
-                            className="flex-1 min-h-[44px] px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                          >
-                            <QrCode className="w-4 h-4" />
-                            <span>Show Chair Pass QR</span>
-                          </button>
-                          {b.status === 'confirmed' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRescheduleTarget(b);
-                                setNewDate(b.booking_date || getISTDateString());
-                              }}
-                              className="min-h-[44px] px-4 rounded-xl bg-white hover:bg-stone-50 text-stone-800 border border-stone-300 text-xs font-bold flex items-center justify-center gap-1.5"
-                            >
-                              <Calendar className="w-3.5 h-3.5" />
-                              <span>Reschedule Slot</span>
-                            </button>
+                        <div className="space-y-2.5 pt-1">
+                          {b.status === 'in_chair' || b.arrival_verified ? (
+                            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2.5 rounded-xl">
+                              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                              <span>ARRIVED • In Chair #{b.chair_number} (Timer Active)</span>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setScannerTarget(b)}
+                                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                                >
+                                  <Camera className="w-4 h-4 text-emerald-400" />
+                                  <span>📷 Scan Reception QR at Salon</span>
+                                </button>
+                                {b.status === 'confirmed' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRescheduleTarget(b);
+                                      setNewDate(b.booking_date || getISTDateString());
+                                    }}
+                                    className="min-h-[44px] px-4 rounded-xl bg-white hover:bg-stone-50 text-stone-800 border border-stone-300 text-xs font-bold flex items-center justify-center gap-1.5"
+                                  >
+                                    <Calendar className="w-3.5 h-3.5" />
+                                    <span>Reschedule Slot</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
+                                <div className="flex items-center justify-between text-xs">
+                                  <span className="text-[11px] font-bold text-stone-700 flex items-center gap-1">
+                                    <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                                    <span>Camera not scanning? Use 4-Digit Check-In PIN</span>
+                                  </span>
+                                  <span className="font-mono font-black text-sm tracking-[0.18em] text-indigo-700">
+                                    PIN: {getCustomerCheckinPin(b.id, b.customer_phone)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={4}
+                                    value={deskCodeInputs[b.id] || ''}
+                                    onChange={(e) =>
+                                      setDeskCodeInputs((prev) => ({
+                                        ...prev,
+                                        [b.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
+                                      }))
+                                    }
+                                    placeholder="Enter 4-digit Desk Code"
+                                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-white border border-stone-300 text-xs font-mono font-bold text-stone-900"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      executeCheckIn({
+                                        booking: b,
+                                        deskCode: deskCodeInputs[b.id] || '',
+                                        method: 'desk_code_pin',
+                                      })
+                                    }
+                                    className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex-shrink-0"
+                                  >
+                                    Check In
+                                  </button>
+                                </div>
+                              </div>
+                            </>
                           )}
                         </div>
                       )}
@@ -387,11 +514,18 @@ export const MyBookingsModal: React.FC<MyBookingsModalProps> = ({
         </div>
       </div>
 
-      <ChairPassQRModal
-        isOpen={Boolean(qrBooking)}
-        onClose={() => setQrBooking(null)}
-        booking={qrBooking}
-        salon={salon}
+      <ReceptionQRScannerModal
+        isOpen={Boolean(scannerTarget)}
+        onClose={() => setScannerTarget(null)}
+        salonName={salon.name}
+        primaryColor={salon.primary_color}
+        onQrScanned={({ deskCode, method }) =>
+          executeCheckIn({
+            booking: scannerTarget || undefined,
+            deskCode,
+            method,
+          })
+        }
       />
     </>
   );

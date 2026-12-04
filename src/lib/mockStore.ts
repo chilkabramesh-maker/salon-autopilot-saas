@@ -32,7 +32,7 @@ import {
   SEED_AUTOPILOT_LOGS
 } from './seedData';
 import { REGIONAL_PRESETS } from './regionalPresets';
-import { getISTDateString } from './utils';
+import { getISTDateString, getDailyDeskCode, getCustomerCheckinPin } from './utils';
 import { normalizeSalon, safeArray, normalizeIndianPhone10, migratePlanTier } from './normalize';
 
 const STORAGE_KEY = 'salon_white_label_state_v3';
@@ -1380,6 +1380,137 @@ class MockStore {
       return this.verifyArrivalAndStartChair(pending.id);
     }
     return null;
+  }
+
+  /**
+   * Inverted Reception QR & Dual 4-Digit Backup PIN Check-In with Strict 1-Time Anti-Fraud Shields
+   */
+  public verifyReceptionCheckIn(params: {
+    salonId: string;
+    phone?: string;
+    bookingId?: string;
+    deskCode?: string;
+    customerPin?: string;
+    method: 'google_lens' | 'in_app_scanner' | 'desk_code_pin' | 'reception_customer_pin';
+  }): {
+    success: boolean;
+    booking?: Booking;
+    onTimeEarned?: boolean;
+    alreadyCheckedIn?: boolean;
+    windowBlocked?: boolean;
+    message: string;
+  } {
+    const today = getISTDateString();
+    const cleanPhone = (params.phone || '').replace(/\D/g, '').slice(-10);
+
+    // 1. Validate Daily Rotating Desk Code for QR / Desk Code check-ins
+    if (
+      params.method === 'google_lens' ||
+      params.method === 'in_app_scanner' ||
+      params.method === 'desk_code_pin'
+    ) {
+      const expectedDeskCode = getDailyDeskCode(params.salonId, today);
+      if (!params.deskCode || params.deskCode.trim() !== expectedDeskCode) {
+        return {
+          success: false,
+          message: 'Invalid or expired Reception Desk Code. Please scan today\'s Reception Desk QR.',
+        };
+      }
+    }
+
+    const matchesBooking = (b: Booking) => {
+      if (b.salon_id !== params.salonId) return false;
+      if (params.bookingId && b.id === params.bookingId) return true;
+      if (cleanPhone.length === 10 && b.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone) {
+        return true;
+      }
+      return false;
+    };
+
+    // 2. Today's Active Booking Lock + One-Time Burn Check
+    const confirmedToday = this.state.bookings.find(
+      (b) => matchesBooking(b) && b.booking_date === today && b.status === 'confirmed' && !b.arrival_verified
+    );
+
+    if (!confirmedToday) {
+      const burnedToday = this.state.bookings.find(
+        (b) =>
+          matchesBooking(b) &&
+          b.booking_date === today &&
+          (b.status === 'in_chair' || b.status === 'completed' || b.arrival_verified)
+      );
+      if (burnedToday) {
+        return {
+          success: false,
+          alreadyCheckedIn: true,
+          booking: burnedToday,
+          message: 'Already Checked In (1-Time Scan Burned): Your chair timer is already active or completed.',
+        };
+      }
+      return {
+        success: false,
+        message: 'No active booking found for today at this branch for that mobile number.',
+      };
+    }
+
+    // 3. Personal 4-Digit Customer PIN verification (when Reception verifies customer PIN)
+    if (params.method === 'reception_customer_pin') {
+      const expectedPin = getCustomerCheckinPin(confirmedToday.id, confirmedToday.customer_phone);
+      if (!params.customerPin || params.customerPin.trim() !== expectedPin) {
+        return {
+          success: false,
+          message: 'Invalid 4-digit Customer Check-In PIN.',
+        };
+      }
+    }
+
+    // 4. Arrival Window (-45 mins to +30 mins) & On-Time Bonus Lock (<= slot time)
+    const [hh = '00', mm = '00'] = (confirmedToday.booking_time || '00:00').split(':');
+    const slotMs = new Date(`${confirmedToday.booking_date}T${hh.padStart(2, '0')}:${mm.padStart(2, '0')}:00+05:30`).getTime();
+    const diffMins = (Date.now() - slotMs) / 60000;
+
+    if (!Number.isNaN(diffMins)) {
+      if (diffMins < -45) {
+        return {
+          success: false,
+          windowBlocked: true,
+          message: `Too early to check in. Check-in opens 45 mins before your ${confirmedToday.booking_time} slot.`,
+        };
+      }
+      if (diffMins > 30) {
+        return {
+          success: false,
+          windowBlocked: true,
+          message: `Arrival window (+30 mins) passed for ${confirmedToday.booking_time}. Please ask Reception to reschedule.`,
+        };
+      }
+    }
+
+    const onTimeEarned = !Number.isNaN(diffMins) ? diffMins <= 0 : true;
+    const started = this.verifyArrivalAndStartChair(confirmedToday.id);
+    if (!started) {
+      return {
+        success: false,
+        message: 'Could not start chair session. Please ask Reception.',
+      };
+    }
+
+    started.checkin_method = params.method;
+    started.on_time_bonus_earned = onTimeEarned;
+    this.addLog(
+      params.salonId,
+      `Verified Check-In (${params.method.replace(/_/g, ' ')}): ${started.customer_name} seated at Chair #${started.chair_number}${onTimeEarned ? ' • On-Time Bonus Unlocked' : ''}`,
+      'walkin',
+      started.chair_number
+    );
+    this.saveToLocalStorage();
+
+    return {
+      success: true,
+      booking: started,
+      onTimeEarned,
+      message: `Checked in to Chair #${started.chair_number}!${onTimeEarned ? ' On-Time Arrival Bonus unlocked.' : ''}`,
+    };
   }
 
   public rescheduleBooking(bookingId: string, newDate: string, newTime: string): Booking | null {

@@ -9,7 +9,7 @@ import {
   updateBookingStatus,
   addCashAuditEntry
 } from '@/lib/storage';
-import { formatCurrency, formatISTDateTime, maskIndianPhone, buildWhatsAppUrl } from '@/lib/utils';
+import { formatCurrency, formatISTDateTime, maskIndianPhone, buildWhatsAppUrl, getCustomerCheckinPin } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { 
@@ -28,6 +28,7 @@ import {
   Eye,
   EyeOff,
   Crown,
+  KeyRound,
   MessageCircle,
   Ban
 } from 'lucide-react';
@@ -267,7 +268,12 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                             <Scissors className="w-3 h-3" />
                             {active.staff_name || 'Expert'} • {formatCurrency(active.total_price, salon)}
                           </p>
-                          {(active.payment_status === 'verified_paid' || active.payment_status === 'advance_paid' || active.payment_status === 'paid_full') ? (
+                        {active.arrival_verified && (
+                          <span className="inline-flex items-center gap-1 mt-1 mr-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            ARRIVED • In Chair #{chairNum}
+                          </span>
+                        )}
+                        {(active.payment_status === 'verified_paid' || active.payment_status === 'advance_paid' || active.payment_status === 'paid_full') ? (
                             <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
                               <ShieldCheck className="w-3 h-3" />
                               VERIFIED PAID (Pine Labs){active.transaction_id || active.pine_payment_id ? ` • Txn: ${active.transaction_id || active.pine_payment_id}` : ''}
@@ -398,11 +404,10 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                     <motion.button
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleSeatConfirmed(b.id)}
-                      className="px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      style={{ backgroundColor: salon.primary_color }}
+                      className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Verify Arrival &amp; Start Chair</span>
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Verify Customer PIN ({getCustomerCheckinPin(b.id, b.customer_phone)}) &amp; Start Chair</span>
                     </motion.button>
                     <button
                       type="button"

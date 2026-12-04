@@ -5,7 +5,8 @@ import { Salon } from '@/types';
 import { QRCodeSVG } from 'qrcode.react';
 import { SalonMonogram } from '@/components/LogoUploader';
 import { motion } from 'framer-motion';
-import { QrCode, Printer, ExternalLink, Armchair, UserCheck, Crown } from 'lucide-react';
+import { QrCode, Printer, ExternalLink, Armchair, UserCheck, Crown, KeyRound } from 'lucide-react';
+import { getDailyDeskCode, getISTDateString } from '@/lib/utils';
 
 interface SmartQRKitTabProps {
   salon: Salon;
@@ -23,7 +24,9 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
   const normalChairs = salon.normal_chairs_count ?? salon.total_chairs ?? 5;
   const vipChairs = salon.vip_chairs_count ?? 0;
   const vipLabel = salon.vip_chair_label || 'VIP Chair';
-  const walkinUrl = `${origin}/?salon=${salon.slug}&mode=walkin`;
+  const todayIST = getISTDateString();
+  const dailyDeskCode = getDailyDeskCode(salon.id, todayIST);
+  const receptionQrUrl = `${origin}/?salon=${encodeURIComponent(salon.slug)}&branch=${encodeURIComponent(salon.id)}&view=my-bookings&checkin=reception&desk_code=${dailyDeskCode}`;
 
   return (
     <div className="space-y-6">
@@ -65,34 +68,43 @@ export const SmartQRKitTab: React.FC<SmartQRKitTabProps> = ({ salon }) => {
               Reception Desk Standee
             </span>
           </div>
-          <h3 className="text-xl font-bold text-slate-900">Walk-In Queue &amp; Live Wait Times</h3>
+          <h3 className="text-xl font-bold text-slate-900">Reception Desk Check-In QR (Google Lens &amp; In-App)</h3>
           <p className="text-xs text-slate-600 max-w-md">
-            Place at reception. Clients scan to see live chair wait times and self-check-in without waiting for the receptionist.
+            Place this single standee at reception. Customers scan with Google Lens, phone camera, or the in-app scanner in <strong>My Bookings</strong> to start their chair timer (1-time verified).
           </p>
-          <div className="pt-2 flex items-center justify-center sm:justify-start gap-2 print:hidden">
+          <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2 print:hidden">
             <a
-              href={walkinUrl}
+              href={receptionQrUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <span>Preview Walk-In Mode</span>
+              <span>Preview Google Lens Check-In</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
         </div>
 
-        <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 flex flex-col items-center">
+        <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col items-center text-center">
           <QRCodeSVG
-            value={walkinUrl}
-            size={128}
+            value={receptionQrUrl}
+            size={140}
             fgColor="#0f172a"
             bgColor="#f8fafc"
             level="M"
           />
           <span className="text-[10px] font-bold text-slate-900 mt-2 tracking-wide uppercase">
-            Scan for Walk-In Check-In
+            Scan at Reception Desk
           </span>
+          <div className="mt-2 px-3 py-1.5 rounded-xl bg-white border border-slate-300 shadow-xs">
+            <span className="text-[10px] text-slate-500 font-semibold uppercase block">
+              Daily Desk Code ({todayIST})
+            </span>
+            <span className="text-lg font-black font-mono tracking-[0.25em] text-indigo-700 flex items-center justify-center gap-1">
+              <KeyRound className="w-3.5 h-3.5 text-indigo-500" />
+              {dailyDeskCode}
+            </span>
+          </div>
         </div>
       </motion.div>
 

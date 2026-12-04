@@ -303,6 +303,9 @@ export interface Booking {
   price_override_reason?: string;
   rescheduled_from?: string;
   rescheduled_at?: string;
+  checkin_pin?: string;
+  checkin_method?: 'google_lens' | 'in_app_scanner' | 'desk_code_pin' | 'reception_customer_pin' | 'mirror_qr';
+  on_time_bonus_earned?: boolean;
 }
 
 export interface LoyaltyAuditEntry {

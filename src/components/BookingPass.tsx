@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import { Booking, Salon } from '@/types';
-import { formatCurrency, formatPhoneIndian, buildWhatsAppUrl } from '@/lib/utils';
+import { formatCurrency, formatPhoneIndian, buildWhatsAppUrl, getCustomerCheckinPin } from '@/lib/utils';
+import { performReceptionCheckIn } from '@/lib/storage';
 import { SalonMonogram } from './LogoUploader';
-import { ChairPassQRModal } from './ChairPassQRModal';
+import { ReceptionQRScannerModal } from './ReceptionQRScannerModal';
 import { 
   CheckCircle2, 
   MessageCircle, 
@@ -16,7 +17,8 @@ import {
   Share2, 
   Printer, 
   ArrowLeft,
-  QrCode,
+  Camera,
+  KeyRound,
   Sparkles,
   ShieldCheck
 } from 'lucide-react';
@@ -32,7 +34,29 @@ export const BookingPass: React.FC<BookingPassProps> = ({
   salon,
   onDone,
 }) => {
-  const [showQrModal, setShowQrModal] = useState(false);
+  const [activeBooking, setActiveBooking] = useState<Booking>(booking);
+  const [showScanner, setShowScanner] = useState(false);
+  const [deskCodeInput, setDeskCodeInput] = useState('');
+  const [checkinMsg, setCheckinMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const customerPin = getCustomerCheckinPin(activeBooking.id, activeBooking.customer_phone);
+
+  const handleDeskCheckIn = async (
+    deskCode: string,
+    method: 'in_app_scanner' | 'desk_code_pin'
+  ) => {
+    const res = await performReceptionCheckIn({
+      salonId: salon.id,
+      bookingId: activeBooking.id,
+      phone: activeBooking.customer_phone,
+      deskCode,
+      method,
+    });
+    setShowScanner(false);
+    setCheckinMsg({ ok: res.success, text: res.message });
+    if (res.success && res.booking) {
+      setActiveBooking(res.booking);
+    }
+  };
   const isVerifiedPaid =
     booking.payment_status === 'verified_paid' ||
     booking.payment_status === 'paid_full' ||
@@ -215,23 +239,68 @@ export const BookingPass: React.FC<BookingPassProps> = ({
             </div>
           )}
 
-          {/* Scannable Chair Pass QR Trigger */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-stone-100 border border-stone-200 text-stone-700">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <QrCode className="w-8 h-8 text-stone-900 flex-shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-900">Instant Check-In QR</p>
-                <p className="text-[10px] text-stone-500 truncate">Syncs with Chair #{booking.chair_number} Mirror</p>
+          {/* Inverted Reception QR Check-In & Dual 4-Digit Backup PINs */}
+          <div className="p-3.5 rounded-2xl bg-stone-100 border border-stone-200 space-y-3">
+            {activeBooking.status === 'in_chair' || activeBooking.arrival_verified ? (
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2.5 rounded-xl">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                <span>ARRIVED • In Chair #{activeBooking.chair_number} (Timer Active)</span>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowQrModal(true)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center gap-1.5 flex-shrink-0"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>Show Chair Pass QR</span>
-            </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowScanner(true)}
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Camera className="w-4 h-4 text-emerald-400" />
+                  <span>📷 Scan Reception QR at Salon</span>
+                </button>
+
+                <div className="pt-2 border-t border-stone-200/80 space-y-2">
+                  <p className="text-[11px] font-bold text-stone-700 flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Camera not scanning? Use 4-Digit Check-In PIN</span>
+                  </p>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs">
+                    <span className="text-stone-600 font-medium">Your Personal Check-In PIN:</span>
+                    <span className="font-mono font-black text-base tracking-[0.2em] text-indigo-700">
+                      {customerPin}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={deskCodeInput}
+                      onChange={(e) => setDeskCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="Or enter 4-digit Desk Code"
+                      className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-white border border-stone-300 text-xs font-mono font-bold text-stone-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleDeskCheckIn(deskCodeInput, 'desk_code_pin')}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex-shrink-0"
+                    >
+                      Check In
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {checkinMsg && (
+              <div
+                className={`p-2.5 rounded-xl text-xs font-semibold border ${
+                  checkinMsg.ok
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                }`}
+              >
+                {checkinMsg.text}
+              </div>
+            )}
           </div>
 
           {/* 1-Tap Send Confirmation on WhatsApp Button */}
@@ -283,11 +352,12 @@ export const BookingPass: React.FC<BookingPassProps> = ({
         </div>
       </div>
 
-      <ChairPassQRModal
-        isOpen={showQrModal}
-        onClose={() => setShowQrModal(false)}
-        booking={booking}
-        salon={salon}
+      <ReceptionQRScannerModal
+        isOpen={showScanner}
+        onClose={() => setShowScanner(false)}
+        salonName={salon.name}
+        primaryColor={salon.primary_color}
+        onQrScanned={({ deskCode, method }) => handleDeskCheckIn(deskCode, method)}
       />
     </div>
   );

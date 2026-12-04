@@ -370,3 +370,57 @@ export function getStaffDutyDisplay(
     publicBadge: 'Available Today',
   };
 }
+
+function deterministic4DigitPin(seed: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = (Math.abs(hash) % 9000) + 1000;
+  return String(num);
+}
+
+/**
+ * Daily rotating 4-digit Reception Desk Code (rotates every day at midnight IST)
+ */
+export function getDailyDeskCode(salonId: string, dateStr?: string): string {
+  const day = dateStr || getISTDateString();
+  return deterministic4DigitPin(`bravik-desk:${salonId}:${day}`);
+}
+
+/**
+ * Unique 4-digit personal customer Check-In PIN tied strictly to Booking ID & mobile number
+ */
+export function getCustomerCheckinPin(bookingId: string, phone: string): string {
+  const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
+  return deterministic4DigitPin(`bravik-pin:${bookingId}:${cleanPhone}`);
+}
+
+/**
+ * Parses a Reception Desk QR deep-link URL (scanned via Google Lens or in-app camera)
+ */
+export function parseReceptionQrUrl(rawText: string): {
+  valid: boolean;
+  salonSlug?: string;
+  branchId?: string;
+  deskCode?: string;
+  checkin?: string;
+} {
+  try {
+    const trimmed = rawText.trim();
+    const url = trimmed.startsWith('http')
+      ? new URL(trimmed)
+      : new URL(trimmed, 'https://salon-autopilot-saas.vercel.app');
+    const salonSlug = url.searchParams.get('salon') || undefined;
+    const branchId = url.searchParams.get('branch') || undefined;
+    const checkin = url.searchParams.get('checkin') || undefined;
+    const deskCode = url.searchParams.get('desk_code') || undefined;
+    if (checkin === 'reception' && deskCode && /^\d{4}$/.test(deskCode)) {
+      return { valid: true, salonSlug, branchId, deskCode, checkin };
+    }
+    return { valid: false };
+  } catch {
+    return { valid: false };
+  }
+}
