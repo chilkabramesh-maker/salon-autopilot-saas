@@ -47,7 +47,7 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
   registeredPhone,
   onPinReset,
   title,
-  subtitle = 'Enter 4-digit Owner PIN to access AI Autopilot',
+  subtitle = 'Enter your 4-digit PIN to access AI Autopilot',
   badgeText = 'Owner Autopilot OS',
   isSuperAdmin = false,
 }) => {
@@ -311,7 +311,8 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
             >
               <input
                 ref={inputRef}
-                type="tel"
+                autoFocus
+                type="password"
                 inputMode="numeric"
                 pattern="[0-9]*"
                 autoComplete="one-time-code"
@@ -346,65 +347,10 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
                   );
                 })}
               </div>
-              <p className="text-center text-[11px] text-slate-500 mt-2">
-                Type PIN on keyboard (Esc to clear) or tap below
+              <p className="text-center text-[11px] text-slate-500 mt-3">
+                Type your 4-digit PIN (Esc to clear)
               </p>
             </div>
-
-            {/* Optional On-Screen Numeric Keypad */}
-            <div className="grid grid-cols-3 gap-2 mb-5">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                <button
-                  key={digit}
-                  type="button"
-                  disabled={lockoutSeconds > 0}
-                  onClick={() => handleDigitButton(digit)}
-                  className="py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-base font-semibold text-slate-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
-                >
-                  {digit}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setPin('');
-                  setError(false);
-                  inputRef.current?.focus();
-                }}
-                className="py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-500 border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                disabled={lockoutSeconds > 0}
-                onClick={() => handleDigitButton('0')}
-                className="py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-base font-semibold text-slate-900 border border-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
-              >
-                0
-              </button>
-              <button
-                type="button"
-                onClick={handleBackspace}
-                aria-label="Backspace"
-                className="py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              >
-                <Delete className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Quick Demo Login */}
-            <motion.button
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.98 }}
-              type="button"
-              onClick={onUnlock}
-              className="w-full py-3 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-              style={{ backgroundColor: salon.primary_color }}
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Quick Demo Login (PIN: {expectedPin})</span>
-            </motion.button>
 
             <button
               type="button"

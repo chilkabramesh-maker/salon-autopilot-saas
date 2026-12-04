@@ -12,20 +12,20 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: 'light',
+  theme: 'system',
   resolvedTheme: 'light',
   setTheme: () => {},
 });
 
-const STORAGE_KEY = 'salonos_theme_v1';
+const STORAGE_KEY = 'salonos_theme_session_v1';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>('light');
+  const [theme, setThemeState] = useState<ThemeMode>('system');
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
+      const saved = sessionStorage.getItem(STORAGE_KEY) as ThemeMode | null;
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setThemeState(saved);
       }
@@ -57,7 +57,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setTheme = (mode: ThemeMode) => {
     setThemeState(mode);
     try {
-      localStorage.setItem(STORAGE_KEY, mode);
+      sessionStorage.setItem(STORAGE_KEY, mode);
     } catch {
       // ignore
     }

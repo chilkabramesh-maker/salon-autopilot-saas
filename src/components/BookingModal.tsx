@@ -194,7 +194,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const devId = getOrCreateDeviceId();
 
       // Anti-Spam Guard: max 2 active unpaid bookings per phone/device
-      const isOnlinePaySelected = selectedPaymentMethod === 'pay_online';
+      const isPineLabsReady = Boolean(salon.pinelabs_merchant_id?.trim() && salon.pinelabs_client_id?.trim());
+      const isOnlinePaySelected = selectedPaymentMethod === 'pay_online' && isPineLabsReady;
 
       if (!isOnlinePaySelected && countActiveUnpaidBookings(salon.id, cleanPhone, devId) >= 2) {
         setPhoneError('Anti-Spam Guard: Max 2 active unpaid bookings allowed per mobile/device.');
@@ -261,7 +262,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           signal: AbortSignal.timeout(5000),
         });
         const verifyJson = await verifyRes.json();
-        if (!verifyRes.ok || !verifyJson.verified) {
+        if (!verifyRes.ok || !verifyJson.verified || !verifyJson.pine_payment_id) {
           setPhoneError(verifyJson.error || 'Payment signature verification failed.');
           setIsSubmitting(false);
           return;
@@ -291,7 +292,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         booking_date: selectedDate,
         booking_time: selectedSlot.time,
         duration_minutes: totalDuration,
-        chair_number: chairTier === 'vip' && vipChairsCount > 0 ? normalCount + 1 : undefined,
+        chair_number:
+          selectedStaff?.chair_number ||
+          (chairTier === 'vip' && vipChairsCount > 0 ? normalCount + 1 : undefined),
         chair_tier: chairTier,
         chair_label: chairTier === 'vip' && vipChairsCount > 0 ? `${vipChairLabel} #1` : undefined,
         total_price: totalPrice,
@@ -795,6 +798,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           const onDutyStaffCount = staff.filter((m) =>
                             isStaffOnDutyAtTime(m, slot.time, cutoff)
                           ).length;
+                          const staffChairOccupied =
+                            selectedStaff?.chair_number
+                              ? mockStore
+                                  .getSlotOccupancy(salon.id, selectedDate, slot.time)
+                                  .occupiedChairs.includes(selectedStaff.chair_number)
+                              : false;
                           const staffUnavailableForSlot = selectedStaff
                             ? !isStaffOnDutyAtTime(selectedStaff, slot.time, cutoff)
                             : staff.length > 0 && onDutyStaffCount === 0;
@@ -802,7 +811,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             !selectedStaff && staff.length > 0
                               ? Math.min(slot.availableChairs, onDutyStaffCount)
                               : slot.availableChairs;
-                          const isUnavailable = slot.isFull || staffUnavailableForSlot || effectiveChairs <= 0;
+                          const isUnavailable = slot.isFull || staffUnavailableForSlot || staffChairOccupied || effectiveChairs <= 0;
 
                           return (
                             <button
@@ -943,37 +952,61 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </div>
 
                   {/* Required Payment Method Selector */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-stone-700 uppercase tracking-wide">
-                      Select Payment Method *
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPaymentMethod('pay_online')}
-                        className={`min-h-[52px] p-3 rounded-2xl border text-left transition-all ${
-                          selectedPaymentMethod === 'pay_online'
-                            ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/20 text-emerald-950'
-                            : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
-                        }`}
-                      >
-                        <span className="text-xs font-bold block">Pay Online (UPI / Card via Pine Labs)</span>
-                        <span className="text-[10px] text-stone-500">Instant verified digital receipt</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPaymentMethod('pay_at_salon')}
-                        className={`min-h-[52px] p-3 rounded-2xl border text-left transition-all ${
-                          selectedPaymentMethod === 'pay_at_salon'
-                            ? 'bg-amber-50 border-amber-600 ring-2 ring-amber-500/20 text-amber-950'
-                            : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
-                        }`}
-                      >
-                        <span className="text-xs font-bold block">Pay at Salon (Cash / UPI at Desk)</span>
-                        <span className="text-[10px] text-stone-500">Settle directly after your session</span>
-                      </button>
-                    </div>
-                  </div>
+                  {(() => {
+                    const isPineLabsConfigured = Boolean(
+                      salon.pinelabs_merchant_id?.trim() && salon.pinelabs_client_id?.trim()
+                    );
+                    if (!isPineLabsConfigured) {
+                      console.warn(
+                        `[PineLabs Guard] Online payment locked for "${salon.slug}": missing pinelabs_merchant_id or pinelabs_client_id.`
+                      );
+                    }
+                    return (
+                      <div className="space-y-2">
+                        <label className="block text-xs font-bold text-stone-700 uppercase tracking-wide">
+                          Select Payment Method *
+                        </label>
+                        {!isPineLabsConfigured && (
+                          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                            Online payment not yet configured for this salon — Pay at Salon active
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            disabled={!isPineLabsConfigured}
+                            onClick={() => {
+                              if (isPineLabsConfigured) setSelectedPaymentMethod('pay_online');
+                            }}
+                            className={`min-h-[52px] p-3 rounded-2xl border text-left transition-all ${
+                              !isPineLabsConfigured
+                                ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed opacity-70'
+                                : selectedPaymentMethod === 'pay_online'
+                                ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/20 text-emerald-950'
+                                : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
+                            }`}
+                          >
+                            <span className="text-xs font-bold block">Pay Online (UPI / Card via Pine Labs)</span>
+                            <span className="text-[10px] text-stone-500">
+                              {isPineLabsConfigured ? 'Instant verified digital receipt' : 'Unavailable until Pine Labs keys configured'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPaymentMethod('pay_at_salon')}
+                            className={`min-h-[52px] p-3 rounded-2xl border text-left transition-all ${
+                              selectedPaymentMethod === 'pay_at_salon'
+                                ? 'bg-amber-50 border-amber-600 ring-2 ring-amber-500/20 text-amber-950'
+                                : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
+                            }`}
+                          >
+                            <span className="text-xs font-bold block">Pay at Salon (Cash / UPI at Desk)</span>
+                            <span className="text-[10px] text-stone-500">Settle directly after your session</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Customer Input Fields */}
                   <div className="space-y-3">

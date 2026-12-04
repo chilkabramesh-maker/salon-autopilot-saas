@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Salon, Booking, AutopilotLog } from '@/types';
+import { Salon, Booking, AutopilotLog, Staff } from '@/types';
 import { 
   fastForwardChairTimer, 
   completeChairAutopilot, 
@@ -36,6 +36,7 @@ import {
 interface LiveFloorTabProps {
   salon: Salon;
   bookings: Booking[];
+  staff?: Staff[];
   logs: AutopilotLog[];
   searchQuery?: string;
   actorRole?: 'master' | 'branch' | 'receptionist';
@@ -45,6 +46,7 @@ interface LiveFloorTabProps {
 export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
   salon,
   bookings,
+  staff = [],
   logs,
   searchQuery = '',
   actorRole = 'master',
@@ -160,6 +162,9 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
 
             const mm = mounted ? String(Math.floor(secsLeft / 60)).padStart(2, '0') : '--';
             const ss = mounted ? String(secsLeft % 60).padStart(2, '0') : '--';
+            const assignedStylist = staff.find(
+              (st) => st.chair_number === chairNum && st.employment_status !== 'left'
+            );
 
             return (
               <motion.div
@@ -177,7 +182,7 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center justify-between mb-2">
                     <span
                       className={`text-xs font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1 ${
                         isVip
@@ -198,6 +203,12 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                       {active ? 'In Service' : 'Available'}
                     </span>
                   </div>
+                  {assignedStylist && (
+                    <div className="mb-2 text-[11px] font-semibold text-slate-600 flex items-center gap-1">
+                      <Scissors className="w-3 h-3 text-indigo-500" />
+                      <span>Stylist: {assignedStylist.name}</span>
+                    </div>
+                  )}
 
                   {active ? (
                     <div className="space-y-3">

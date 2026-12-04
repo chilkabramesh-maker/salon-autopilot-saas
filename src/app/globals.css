@@ -25,6 +25,11 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+html.dark body {
+  color: #f1f5f9;
+  background-color: #090d16;
+}
+
 /* Custom scrollbar hide for mobile horizontal tabs */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

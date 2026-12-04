@@ -779,7 +779,7 @@ function SuperAdminContent() {
           setSaConfig(updated);
         }}
         title="Master Super-Admin"
-        subtitle={`Enter 4-digit HQ PIN (${saConfig.super_admin_pin}) to manage all client salons`}
+        subtitle="Enter your 4-digit HQ PIN to access Master HQ"
         badgeText="Master HQ"
         isSuperAdmin
       />

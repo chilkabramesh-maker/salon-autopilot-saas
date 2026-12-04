@@ -99,7 +99,15 @@ export async function POST(req: NextRequest) {
       .toString('hex')
       .toUpperCase()}`;
 
-    const isSandbox = !salon.pinelabs_merchant_id || !salon.pinelabs_client_id;
+    const hasCredentials = Boolean(salon.pinelabs_merchant_id?.trim() && salon.pinelabs_client_id?.trim());
+    if (!hasCredentials) {
+      return NextResponse.json(
+        { ok: false, error: 'Pine Labs credentials not configured for this salon. Pay at Salon only.' },
+        { status: 400 }
+      );
+    }
+
+    const isSandbox = false;
     const signingSecret =
       salon.pinelabs_client_secret_enc || process.env.PINELABS_DEFAULT_SECRET || 'bravik-sandbox-secret';
     const orderToken = crypto
