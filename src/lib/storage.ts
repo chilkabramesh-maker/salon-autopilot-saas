@@ -704,15 +704,31 @@ export async function addMidServiceToChair(
   return updated;
 }
 
+export async function verifyBillingPromoCode(
+  salonId: string,
+  code: string,
+  customerPhone: string,
+  spendAmount: number
+) {
+  await getAllLoyalty(salonId);
+  return mockStore.validateUnifiedPromoCode(salonId, code, customerPhone, spendAmount);
+}
+
 export async function settleChairBilling(params: {
   bookingId: string;
   grossTotal: number;
   promoDiscount: number;
+  promoCode?: string;
+  promoLoyaltyId?: string;
+  manualDiscountPercent?: number;
+  manualDiscountAmount?: number;
   deskDiscount: number;
   deskDiscountReason?: string;
   gstAmount: number;
   cgstAmount: number;
   sgstAmount: number;
+  calculatedTotal?: number;
+  finalBilledAmount?: number;
   totalInvoiceValue: number;
   onlineAdvancePaid: number;
   netBalanceDue: number;
@@ -724,18 +740,28 @@ export async function settleChairBilling(params: {
   if (res.success && res.booking && isSupabaseConfigured && supabase) {
     try {
       await Promise.race([
-        supabase
-          .from('appointments')
-          .update({
-            status: 'completed',
-            total_price: res.booking.total_price,
-            discount_amount: res.booking.discount_amount,
-            payment_status: 'paid_full',
-            completed_at: res.booking.completed_at,
-            timer_end_at: res.booking.timer_end_at,
-            price_override_reason: res.booking.price_override_reason,
-          })
-          .eq('id', res.booking.id),
+        Promise.allSettled([
+          supabase
+            .from('appointments')
+            .update({
+              status: 'completed',
+              total_price: res.booking.total_price,
+              discount_amount: res.booking.discount_amount,
+              payment_status: 'paid_full',
+              completed_at: res.booking.completed_at,
+              timer_end_at: res.booking.timer_end_at,
+              price_override_reason: res.booking.price_override_reason,
+            })
+            .eq('id', res.booking.id),
+          ...(params.promoLoyaltyId
+            ? [
+                supabase
+                  .from('loyalty_wallets')
+                  .update({ coupon_redeemed: true })
+                  .eq('id', params.promoLoyaltyId),
+              ]
+            : []),
+        ]),
         new Promise((resolve) => setTimeout(resolve, 1500)),
       ]);
     } catch {
@@ -743,6 +769,52 @@ export async function settleChairBilling(params: {
     }
   }
   return res;
+}
+
+export async function getReceiptByInvoiceId(invoiceId: string): Promise<{
+  booking: Booking | null;
+  salon: Salon | null;
+  services: Service[];
+  loyalty: LoyaltyRecord | null;
+}> {
+  const cleanId = decodeURIComponent(invoiceId).trim();
+  const allLocalBookings = mockStore.getSalons().flatMap((s) => mockStore.getAllBookings(s.id));
+  let booking =
+    allLocalBookings.find(
+      (b) => b.invoice_number === cleanId || b.id === cleanId
+    ) || null;
+
+  if (!booking && isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await Promise.race([
+        supabase
+          .from('appointments')
+          .select('*')
+          .or(`id.eq.${cleanId},price_override_reason.ilike.%Invoice:${cleanId}%`)
+          .limit(1),
+        new Promise<{ data: null }>((resolve) => setTimeout(() => resolve({ data: null }), 2000)),
+      ]);
+      if (data && Array.isArray(data) && data.length > 0) {
+        booking = data[0] as Booking;
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  if (!booking) {
+    return { booking: null, salon: null, services: [], loyalty: null };
+  }
+
+  const allSalons = await getAllSalons();
+  const salon =
+    allSalons.find((s) => s.id === booking!.salon_id) ||
+    mockStore.getSalons().find((s) => s.id === booking!.salon_id) ||
+    null;
+  const services = salon ? await getSalonServices(salon.id) : [];
+  const loyalty = salon ? mockStore.checkLoyalty(salon.id, booking.customer_phone) : null;
+
+  return { booking, salon, services, loyalty };
 }
 
 export async function getSalonBookings(salonId: string, date?: string): Promise<Booking[]> {

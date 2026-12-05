@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { StaffDutyStatus } from "@/types";
+import type { StaffDutyStatus, Salon, Booking } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -125,6 +125,15 @@ export function formatWhatsAppDigits(
   return digits;
 }
 
+export function sanitizeWhatsAppText(text: string): string {
+  // Remove replacement characters (\uFFFD) and lone UTF-16 surrogates that cause diamond question marks
+  return text
+    .replace(/\uFFFD/g, '')
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/g, (m) =>
+      m.length > 1 ? m[0] : ''
+    );
+}
+
 /**
  * Builds a wa.me link using formatWhatsAppDigits.
  * Returns '' if phone is empty so UI can cleanly disable/hide the button.
@@ -137,7 +146,7 @@ export function buildWhatsAppUrl(
   const normalized = formatWhatsAppDigits(phone, callingCode);
   if (!normalized) return '';
   const base = `https://wa.me/${normalized}`;
-  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+  return text ? `${base}?text=${encodeURIComponent(sanitizeWhatsAppText(text))}` : base;
 }
 
 /**
@@ -400,6 +409,120 @@ export function getCustomerCheckinPin(bookingId: string, phone: string): string 
 /**
  * Parses a Reception Desk QR deep-link URL (scanned via Google Lens or in-app camera)
  */
+export function buildBoutiqueWhatsAppReceipt(params: {
+  salon: Salon;
+  booking: Booking;
+  items: Array<{ name: string; duration: number; price: number }>;
+  grossTotal: number;
+  promoDiscount: number;
+  manualDiscountAmount: number;
+  manualDiscountPercent: number;
+  gstPct: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  calculatedTotal: number;
+  finalBilledAmount: number;
+  onlineAdvancePaid: number;
+  paymentModeSummary: string;
+  currentVisits: number;
+  targetVisits: number;
+  receiptUrl: string;
+}): string {
+  const {
+    salon,
+    booking,
+    items,
+    grossTotal,
+    promoDiscount,
+    manualDiscountAmount,
+    manualDiscountPercent,
+    gstPct,
+    cgstAmount,
+    sgstAmount,
+    calculatedTotal,
+    finalBilledAmount,
+    onlineAdvancePaid,
+    paymentModeSummary,
+    currentVisits,
+    targetVisits,
+    receiptUrl,
+  } = params;
+
+  const filledBlocks = Math.min(targetVisits, Math.max(0, currentVisits));
+  const emptyBlocks = Math.max(0, targetVisits - filledBlocks);
+  const progressBar = `[${'■'.repeat(filledBlocks)}${'□'.repeat(emptyBlocks)}]`;
+  const visitsLeft = Math.max(0, targetVisits - filledBlocks);
+
+  const padRow = (svc: string, time: string, amt: string) => {
+    const sCol = svc.slice(0, 18).padEnd(18, ' ');
+    const tCol = time.slice(0, 5).padStart(5, ' ');
+    const aCol = amt.padStart(8, ' ');
+    return `${sCol} ${tCol} ${aCol}`;
+  };
+
+  const tableRows = items.map((item) =>
+    padRow(item.name, `${item.duration}m`, `Rs.${item.price.toLocaleString('en-IN')}`)
+  );
+
+  const totalDiscount = promoDiscount + manualDiscountAmount;
+  const isManualOverride = Math.abs(finalBilledAmount - calculatedTotal) > 0;
+
+  const tableLines = [
+    padRow('SERVICE', 'TIME', 'AMOUNT'),
+    '-'.repeat(33),
+    ...tableRows,
+    '-'.repeat(33),
+    `Gross Service Total : Rs.${grossTotal.toLocaleString('en-IN')}`,
+    ...(totalDiscount > 0
+      ? [
+          `Coupon/Manual Disc. : -Rs.${totalDiscount.toLocaleString('en-IN')}${
+            manualDiscountPercent > 0 ? ` (${manualDiscountPercent}%)` : ''
+          }`,
+        ]
+      : []),
+    ...(gstPct > 0
+      ? [
+          `GST ${gstPct}% (CGST+SGST) : Rs.${(cgstAmount + sgstAmount).toLocaleString('en-IN')} (${cgstAmount}+${sgstAmount})`,
+        ]
+      : []),
+    ...(onlineAdvancePaid > 0
+      ? [`Online Advance Paid : -Rs.${onlineAdvancePaid.toLocaleString('en-IN')}`]
+      : []),
+    ...(isManualOverride
+      ? [
+          `Calculated Total    : Rs.${calculatedTotal.toLocaleString('en-IN')}`,
+          `Final Billed Amount : Rs.${finalBilledAmount.toLocaleString('en-IN')}`,
+        ]
+      : []),
+    `TOTAL PAID (${paymentModeSummary}) : Rs.${finalBilledAmount.toLocaleString('en-IN')}`,
+  ];
+
+  const lines = [
+    `*${salon.name.toUpperCase()} — TAX INVOICE & RECEIPT*`,
+    salon.address || salon.city,
+    salon.gstin ? `Salon GSTIN: ${salon.gstin}` : null,
+    `Invoice: ${booking.invoice_number || booking.id} | Ref: ${booking.id}`,
+    `Date & Time: ${booking.booking_date} • ${booking.booking_time}`,
+    `Client: ${booking.customer_name}`,
+    `Stylist: ${booking.staff_name || 'Salon Expert'} (Chair #${booking.chair_number})`,
+    booking.customer_gstin ? `Customer GSTIN: ${booking.customer_gstin}` : null,
+    '',
+    '```',
+    ...tableLines,
+    '```',
+    '',
+    `VIP Loyalty Progress: ${progressBar} ${filledBlocks} / ${targetVisits} Visits`,
+    visitsLeft > 0
+      ? `${visitsLeft} more visit${visitsLeft === 1 ? '' : 's'} to unlock your VIP reward!`
+      : 'VIP Reward Unlocked on your next visit!',
+    '',
+    `Official Digital & PDF Receipt:`,
+    receiptUrl,
+  ].filter((x): x is string => x !== null);
+
+  return sanitizeWhatsAppText(lines.join('\n'));
+}
+
 export function parseReceptionQrUrl(rawText: string): {
   valid: boolean;
   salonSlug?: string;

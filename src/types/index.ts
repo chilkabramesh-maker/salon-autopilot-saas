@@ -322,6 +322,11 @@ export interface Booking {
   added_service_ids?: string[];
   service_prices?: number[];
   service_finished?: boolean;
+  manual_discount_percent?: number;
+  manual_discount_amount?: number;
+  calculated_total?: number;
+  final_billed_amount?: number;
+  promo_loyalty_id?: string;
 }
 
 export interface LoyaltyAuditEntry {

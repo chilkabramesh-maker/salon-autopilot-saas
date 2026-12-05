@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Booking, LoyaltyRecord, Salon, Service } from '@/types';
-import { addMidServiceToChair, settleChairBilling } from '@/lib/storage';
+import { addMidServiceToChair, settleChairBilling, verifyBillingPromoCode } from '@/lib/storage';
 import { mockStore } from '@/lib/mockStore';
-import { buildWhatsAppUrl, formatCurrency, formatINR, maskIndianPhone } from '@/lib/utils';
+import { buildBoutiqueWhatsAppReceipt, buildWhatsAppUrl, formatCurrency, maskIndianPhone } from '@/lib/utils';
 import { SalonMonogram } from '@/components/LogoUploader';
 import confetti from 'canvas-confetti';
+import Link from 'next/link';
 import {
   Receipt,
   Plus,
@@ -19,6 +20,8 @@ import {
   Split,
   Clock,
   Armchair,
+  Tag,
+  ExternalLink,
 } from 'lucide-react';
 
 interface BillingTabProps {
@@ -77,6 +80,22 @@ export const BillingTab: React.FC<BillingTabProps> = ({
   const [settleError, setSettleError] = useState('');
   const [lastSettledLoyalty, setLastSettledLoyalty] = useState<LoyaltyRecord | null>(null);
 
+  // 1. Live VIP / Referral Coupon Code Cross-Check
+  const [couponInput, setCouponInput] = useState('');
+  const [verifyingCoupon, setVerifyingCoupon] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    type?: 'vip_coupon' | 'referral';
+    discount: number;
+    loyaltyId?: string;
+    label: string;
+  } | null>(null);
+  const [couponError, setCouponError] = useState('');
+
+  // 2. Manual Percentage Discount & Manual Final Amount Override
+  const [manualPctInput, setManualPctInput] = useState<number>(0);
+  const [manualFinalOverride, setManualFinalOverride] = useState<string>('');
+
   useEffect(() => {
     setSelectedAddServiceId('');
     setShowCustomerGstin(Boolean(activeBooking?.customer_gstin));
@@ -87,12 +106,30 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     setSplitMethod2('Cash');
     setSplitAmount1(0);
     setSettleError('');
+    setCouponInput(activeBooking?.promo_code_applied || '');
+    setAppliedCoupon(null);
+    setCouponError('');
+    setManualPctInput(activeBooking?.manual_discount_percent || 0);
+    setManualFinalOverride(
+      activeBooking?.invoice_locked && typeof activeBooking.final_billed_amount === 'number'
+        ? String(activeBooking.final_billed_amount)
+        : ''
+    );
     if (activeBooking?.invoice_locked) {
       setLastSettledLoyalty(mockStore.checkLoyalty(salon.id, activeBooking.customer_phone));
     } else {
       setLastSettledLoyalty(null);
     }
-  }, [activeBooking?.id, activeBooking?.invoice_locked, activeBooking?.customer_gstin, activeBooking?.customer_phone, salon.id]);
+  }, [
+    activeBooking?.id,
+    activeBooking?.invoice_locked,
+    activeBooking?.customer_gstin,
+    activeBooking?.customer_phone,
+    activeBooking?.promo_code_applied,
+    activeBooking?.manual_discount_percent,
+    activeBooking?.final_billed_amount,
+    salon.id,
+  ]);
 
   // Single Source of Truth: exact locked service unit prices
   const itemizedServices = useMemo(() => {
@@ -123,8 +160,19 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     return activeBooking.total_price || 0;
   }, [activeBooking, itemizedServices]);
 
-  const promoDiscount = activeBooking?.discount_amount || 0;
-  const taxableValue = Math.max(0, grossServiceTotal - promoDiscount);
+  const existingBookingPromo =
+    activeBooking?.invoice_locked
+      ? Math.max(0, (activeBooking.discount_amount || 0) - (activeBooking.manual_discount_amount || 0))
+      : activeBooking?.discount_amount || 0;
+  const promoDiscount = appliedCoupon ? appliedCoupon.discount : existingBookingPromo;
+  const manualDiscountPercent = activeBooking?.invoice_locked
+    ? activeBooking.manual_discount_percent || 0
+    : manualPctInput;
+  const manualDiscountAmount = activeBooking?.invoice_locked
+    ? activeBooking.manual_discount_amount || 0
+    : Math.round((Math.max(0, grossServiceTotal - promoDiscount) * manualDiscountPercent) / 100);
+
+  const taxableValue = Math.max(0, grossServiceTotal - promoDiscount - manualDiscountAmount);
   const gstAmount = activeBooking?.invoice_locked
     ? activeBooking.gst_amount ?? Math.round((taxableValue * gstPct) / 100)
     : Math.round((taxableValue * gstPct) / 100);
@@ -134,8 +182,8 @@ export const BillingTab: React.FC<BillingTabProps> = ({
   const sgstAmount = activeBooking?.invoice_locked
     ? activeBooking.sgst_amount ?? gstAmount - cgstAmount
     : gstAmount - cgstAmount;
-  const totalInvoiceValue = activeBooking?.invoice_locked
-    ? activeBooking.total_price
+  const totalBeforeAdvance = activeBooking?.invoice_locked
+    ? activeBooking.calculated_total ?? activeBooking.total_price
     : taxableValue + gstAmount;
 
   const hasVerifiedOnlineAdvance = Boolean(
@@ -145,9 +193,49 @@ export const BillingTab: React.FC<BillingTabProps> = ({
       (activeBooking.amount_paid_online || activeBooking.pine_payment_id || activeBooking.transaction_id)
   );
   const onlineAdvancePaid = hasVerifiedOnlineAdvance
-    ? Math.min(totalInvoiceValue, activeBooking?.amount_paid_online ?? activeBooking?.total_price ?? 0)
+    ? Math.min(totalBeforeAdvance, activeBooking?.amount_paid_online ?? activeBooking?.total_price ?? 0)
     : 0;
-  const netPayableAmount = Math.max(0, totalInvoiceValue - onlineAdvancePaid);
+  const calculatedNetTotal = Math.max(0, totalBeforeAdvance - onlineAdvancePaid);
+  const parsedManualFinal =
+    manualFinalOverride.trim() !== '' ? Math.max(0, Number(manualFinalOverride) || 0) : null;
+  const netPayableAmount = activeBooking?.invoice_locked
+    ? Math.max(0, (activeBooking.final_billed_amount ?? activeBooking.total_price) - onlineAdvancePaid)
+    : parsedManualFinal !== null
+    ? parsedManualFinal
+    : calculatedNetTotal;
+  const manualAdjustmentDelta = netPayableAmount - calculatedNetTotal;
+
+  const handleVerifyCoupon = async () => {
+    if (!activeBooking || !couponInput.trim()) return;
+    setVerifyingCoupon(true);
+    setCouponError('');
+    try {
+      const res = await verifyBillingPromoCode(
+        salon.id,
+        couponInput.trim(),
+        activeBooking.customer_phone,
+        grossServiceTotal
+      );
+      if (!res.valid) {
+        setAppliedCoupon(null);
+        setCouponError(res.reason || 'Invalid or expired coupon code.');
+        return;
+      }
+      const label =
+        res.type === 'vip_coupon'
+          ? `Verified VIP Coupon (-${formatCurrency(res.discount, salon)})`
+          : `Verified Referral (-${formatCurrency(res.discount, salon)})`;
+      setAppliedCoupon({
+        code: couponInput.trim().toUpperCase(),
+        type: res.type,
+        discount: res.discount,
+        loyaltyId: res.loyaltyId,
+        label,
+      });
+    } finally {
+      setVerifyingCoupon(false);
+    }
+  };
 
   useEffect(() => {
     if (splitMode && splitAmount1 > netPayableAmount) {
@@ -189,11 +277,17 @@ export const BillingTab: React.FC<BillingTabProps> = ({
         bookingId: activeBooking.id,
         grossTotal: grossServiceTotal,
         promoDiscount,
+        promoCode: appliedCoupon?.code || activeBooking.promo_code_applied,
+        promoLoyaltyId: appliedCoupon?.loyaltyId,
+        manualDiscountPercent,
+        manualDiscountAmount,
         deskDiscount: 0,
         gstAmount,
         cgstAmount,
         sgstAmount,
-        totalInvoiceValue,
+        calculatedTotal: calculatedNetTotal,
+        finalBilledAmount: netPayableAmount,
+        totalInvoiceValue: netPayableAmount + onlineAdvancePaid,
         onlineAdvancePaid,
         netBalanceDue: netPayableAmount,
         customerGstin: showCustomerGstin ? customerGstin : undefined,
@@ -238,32 +332,34 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     return 'Payment Pending';
   };
 
+  const originUrl =
+    typeof window !== 'undefined' ? window.location.origin : 'https://salon-autopilot-saas.vercel.app';
+  const receiptPathId = activeBooking?.invoice_number || previewInvoiceNo;
+  const receiptUrl = `${originUrl}/receipt/${encodeURIComponent(receiptPathId)}`;
+
   const whatsappReceiptUrl =
     activeBooking && activeBooking.invoice_locked
       ? buildWhatsAppUrl(
           activeBooking.customer_phone,
-          [
-            `🧾 *TAX INVOICE & RECEIPT — ${salon.name}*`,
-            `Invoice No: *${activeBooking.invoice_number || previewInvoiceNo}*`,
-            `Booking Ref: *${activeBooking.id}*`,
-            salon.gstin ? `Salon GSTIN: *${salon.gstin}*` : null,
-            activeBooking.customer_gstin ? `Customer GSTIN: *${activeBooking.customer_gstin}*` : null,
-            `Client: *${activeBooking.customer_name}*`,
-            `Stylist: *${activeBooking.staff_name || 'Salon Expert'}* (Chair #${activeBooking.chair_number})`,
-            `Services: ${activeBooking.service_names.join(', ')}`,
-            `1. Gross Service Total: ${formatINR(grossServiceTotal)}`,
-            promoDiscount > 0 ? `2. Less Verified Promo / VIP Coupon: -${formatINR(promoDiscount)}` : null,
-            gstPct > 0
-              ? `3. Plus GST (${gstPct}%): CGST ${formatINR(cgstAmount)} + SGST ${formatINR(sgstAmount)}`
-              : null,
-            onlineAdvancePaid > 0 ? `4. Less Online Advance Paid: -${formatINR(onlineAdvancePaid)}` : null,
-            `5. Net Paid: *${formatINR(totalInvoiceValue)}*`,
-            `Payment Mode: *${formatPaymentModeSummary(activeBooking)}*`,
-            `⭐ Loyalty Progress: *${currentVisits} / ${targetVisits} Visits*`,
-            `Thank you for visiting ${salon.name}!`,
-          ]
-            .filter(Boolean)
-            .join('\n'),
+          buildBoutiqueWhatsAppReceipt({
+            salon,
+            booking: activeBooking,
+            items: itemizedServices,
+            grossTotal: grossServiceTotal,
+            promoDiscount,
+            manualDiscountAmount,
+            manualDiscountPercent,
+            gstPct,
+            cgstAmount,
+            sgstAmount,
+            calculatedTotal: activeBooking.calculated_total ?? calculatedNetTotal,
+            finalBilledAmount: activeBooking.final_billed_amount ?? netPayableAmount,
+            onlineAdvancePaid,
+            paymentModeSummary: formatPaymentModeSummary(activeBooking),
+            currentVisits,
+            targetVisits,
+            receiptUrl,
+          }),
           salon.calling_code || '91'
         )
       : '';
@@ -477,6 +573,138 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               )}
             </div>
 
+            {/* Live VIP / Referral Coupon Code & Manual Desk Adjustment */}
+            {!activeBooking.invoice_locked && (
+              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-4 print:hidden">
+                {/* 1. VIP / Referral Coupon Code Cross-Check */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>VIP / Referral Coupon Code</span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      disabled={Boolean(appliedCoupon)}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        setCouponError('');
+                      }}
+                      placeholder="Enter VIP or Referral code..."
+                      className="flex-1 min-w-[160px] min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono font-bold text-slate-900 uppercase"
+                    />
+                    {!appliedCoupon ? (
+                      <button
+                        type="button"
+                        disabled={!couponInput.trim() || verifyingCoupon}
+                        onClick={handleVerifyCoupon}
+                        className="min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold"
+                      >
+                        {verifyingCoupon ? 'Checking...' : 'Verify & Apply'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCoupon(null);
+                          setCouponInput('');
+                          setCouponError('');
+                        }}
+                        className="min-h-[44px] px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {appliedCoupon && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      {appliedCoupon.label}
+                    </span>
+                  )}
+                  {couponError && <p className="text-[11px] font-semibold text-rose-600">{couponError}</p>}
+                </div>
+
+                {/* 2. Manual Desk Adjustment (% Discount & Manual Final Payable Amount) */}
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                      Manual Desk Adjustment (%)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[10, 15].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => {
+                            setManualPctInput(pct);
+                            setManualFinalOverride('');
+                          }}
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-bold border ${
+                            manualPctInput === pct
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          aria-label="Custom Percentage Discount"
+                          value={manualPctInput}
+                          onChange={(e) => {
+                            setManualPctInput(Math.max(0, Math.min(100, Number(e.target.value) || 0)));
+                            setManualFinalOverride('');
+                          }}
+                          placeholder="Custom %"
+                          className="w-20 min-h-[36px] px-2 rounded-lg bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900 text-center"
+                        />
+                        <span className="text-xs font-bold text-slate-500">%</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualPctInput(0);
+                          setManualFinalOverride('');
+                        }}
+                        className="min-h-[36px] px-2.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold hover:bg-slate-200"
+                      >
+                        0% / Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                        Calculated Total
+                      </span>
+                      <span className="text-sm font-black text-slate-900">
+                        {formatCurrency(calculatedNetTotal, salon)}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                        Manual Final Payable Amount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={manualFinalOverride !== '' ? manualFinalOverride : calculatedNetTotal}
+                        onChange={(e) => setManualFinalOverride(e.target.value)}
+                        className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-indigo-300 text-sm font-black text-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Part 3: Transparent Tax & Advance Summary (Strict 1..5 sequential numbering) */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
               <div className="flex justify-between text-slate-800">
@@ -487,6 +715,12 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                 <span>2. Less Verified Promo / VIP Coupon</span>
                 <span className="font-bold">-{formatCurrency(promoDiscount, salon)}</span>
               </div>
+              {manualDiscountAmount > 0 && (
+                <div className="flex justify-between text-indigo-700">
+                  <span>Manual Percentage Discount ({manualDiscountPercent}%)</span>
+                  <span className="font-bold">-{formatCurrency(manualDiscountAmount, salon)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-700">
                 <span>
                   3. Plus GST ({gstPct}%{gstPct > 0 ? ` = CGST ${gstPct / 2}% (${formatCurrency(cgstAmount, salon)}) + SGST ${gstPct / 2}% (${formatCurrency(sgstAmount, salon)})` : ''})
@@ -497,6 +731,15 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                 <span>4. Less Online Advance Paid</span>
                 <span className="font-bold">-{formatCurrency(onlineAdvancePaid, salon)}</span>
               </div>
+              {manualAdjustmentDelta !== 0 && (
+                <div className="flex justify-between text-amber-800 font-semibold">
+                  <span>Manual Final Amount Adjustment (vs {formatCurrency(calculatedNetTotal, salon)})</span>
+                  <span>
+                    {manualAdjustmentDelta > 0 ? '+' : '-'}
+                    {formatCurrency(Math.abs(manualAdjustmentDelta), salon)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between font-black text-base text-slate-900 pt-2 border-t border-slate-300">
                 <span>5. Net Payable Amount</span>
                 <span>{formatCurrency(netPayableAmount, salon)}</span>
@@ -545,14 +788,23 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 print:hidden">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 print:hidden">
+                  <Link
+                    href={`/receipt/${encodeURIComponent(receiptPathId)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>Digital Receipt</span>
+                  </Link>
                   <button
                     type="button"
                     onClick={() => window.print()}
                     className="min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <Printer className="w-4 h-4" />
-                    <span>Download / Print PDF GST Invoice</span>
+                    <span>Print PDF Invoice</span>
                   </button>
                   {whatsappReceiptUrl && (
                     <a

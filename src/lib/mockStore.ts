@@ -1627,11 +1627,17 @@ class MockStore {
     bookingId: string;
     grossTotal: number;
     promoDiscount: number;
+    promoCode?: string;
+    promoLoyaltyId?: string;
+    manualDiscountPercent?: number;
+    manualDiscountAmount?: number;
     deskDiscount: number;
     deskDiscountReason?: string;
     gstAmount: number;
     cgstAmount: number;
     sgstAmount: number;
+    calculatedTotal?: number;
+    finalBilledAmount?: number;
     totalInvoiceValue: number;
     onlineAdvancePaid: number;
     netBalanceDue: number;
@@ -1649,18 +1655,27 @@ class MockStore {
     if (params.netBalanceDue > 0 && Math.abs(splitSum - params.netBalanceDue) > 1) {
       return {
         success: false,
-        message: `Counter payment split (₹${splitSum}) must equal Net Balance Due (₹${params.netBalanceDue}).`,
+        message: `Counter payment split (₹${splitSum}) must equal Net Payable Amount (₹${params.netBalanceDue}).`,
       };
     }
 
+    const manualDisc = params.manualDiscountAmount || 0;
+    const finalTotal = params.finalBilledAmount ?? params.totalInvoiceValue;
+
     booking.gross_service_total = params.grossTotal;
-    booking.discount_amount = params.promoDiscount + params.deskDiscount;
+    booking.discount_amount = params.promoDiscount + manualDisc + params.deskDiscount;
+    booking.promo_code_applied = params.promoCode || booking.promo_code_applied;
+    booking.promo_loyalty_id = params.promoLoyaltyId;
+    booking.manual_discount_percent = params.manualDiscountPercent || 0;
+    booking.manual_discount_amount = manualDisc;
     booking.desk_discount_amount = params.deskDiscount;
-    booking.desk_discount_reason = params.deskDiscountReason || (params.deskDiscount > 0 ? 'Round-Off' : undefined);
+    booking.desk_discount_reason = params.deskDiscountReason;
     booking.gst_amount = params.gstAmount;
     booking.cgst_amount = params.cgstAmount;
     booking.sgst_amount = params.sgstAmount;
-    booking.total_price = params.totalInvoiceValue;
+    booking.calculated_total = params.calculatedTotal ?? params.totalInvoiceValue;
+    booking.final_billed_amount = finalTotal;
+    booking.total_price = finalTotal;
     booking.customer_gstin = params.customerGstin?.trim().toUpperCase() || undefined;
     booking.payment_split = params.paymentSplit.filter((p) => p.amount > 0);
     booking.invoice_locked = true;
@@ -1671,8 +1686,14 @@ class MockStore {
     booking.settled_at = new Date().toISOString();
     booking.service_finished = true;
     booking.payment_status = 'paid_full';
-    if (params.deskDiscount > 0) {
-      booking.price_override_reason = `${booking.desk_discount_reason} (-₹${params.deskDiscount}${params.ownerPinAuthorized ? ' • Owner PIN Auth' : ''})`;
+    booking.price_override_reason = `Invoice:${booking.invoice_number}${
+      params.calculatedTotal !== undefined && finalTotal !== params.calculatedTotal
+        ? ` | Calc:${params.calculatedTotal} -> Final:${finalTotal}`
+        : ''
+    }`;
+
+    if (params.promoLoyaltyId) {
+      this.redeemLoyaltyCoupon(params.promoLoyaltyId);
     }
 
     const completed = this.completeChairAutopilot(booking.id);
