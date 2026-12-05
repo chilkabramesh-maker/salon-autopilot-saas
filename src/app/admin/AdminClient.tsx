@@ -582,12 +582,6 @@ function AdminDashboardContent() {
 
           {/* Right Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 flex-shrink-0">
-            <div className="hidden sm:inline-flex">
-              <PwaInstallButton compact />
-            </div>
-            <div className="hidden md:inline-flex">
-              <ThemeSwitcher compact />
-            </div>
             <button
               onClick={handleTogglePrivacyMask}
               title="Staff Privacy Mode: Mask customer phone numbers on floor & logs"
@@ -1160,6 +1154,31 @@ function AdminDashboardContent() {
                   >
                     <span>Export Bookings &amp; Tax Ledger (.xlsx)</span>
                   </button>
+                </div>
+
+                {/* Admin Theme Switcher & Install Mobile App */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4 max-w-xl">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Appearance &amp; Mobile App
+                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">Admin Theme</span>
+                      <span className="text-[11px] text-slate-500">Switch Light, Dark, or Chrome System theme</span>
+                    </div>
+                    <ThemeSwitcher />
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">
+                        Install Mobile App (iPhone &amp; Android)
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        Add SalonOS to your home screen for full-screen POS access
+                      </span>
+                    </div>
+                    <PwaInstallButton />
+                  </div>
                 </div>
               </div>
             )}

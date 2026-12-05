@@ -43,6 +43,7 @@ import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { StockTab } from '@/components/admin/StockTab';
 import { BulkImporterPanel } from '@/components/BulkImporterPanel';
 import { PineLabsConfigPanel } from '@/components/PineLabsConfigPanel';
+import { UpiConfigPanel } from '@/components/UpiConfigPanel';
 import { LookbookManager } from '@/components/LookbookManager';
 import { ChairPhotoUploader } from '@/components/ChairPhotoUploader';
 import { extractPaletteFromPhoto } from '@/utils/logoProcessor';
@@ -563,6 +564,8 @@ function SuperAdminContent() {
         pinelabs_fee_rule: pitchPineLabs.pinelabs_fee_rule,
         pinelabs_merchant_id: pitchPineLabs.pinelabs_merchant_id,
         pinelabs_client_id: pitchPineLabs.pinelabs_client_id,
+        upi_id: pitchPineLabs.upi_id,
+        upi_payee_name: pitchPineLabs.upi_payee_name,
         services_override: pitchServicesOverride.length > 0 ? pitchServicesOverride : undefined,
         inventory_override: pitchInventoryOverride.length > 0 ? pitchInventoryOverride : undefined,
         logo_url: pitchLogoUrl,
@@ -637,6 +640,8 @@ function SuperAdminContent() {
         pinelabs_fee_rule: pitchPineLabs.pinelabs_fee_rule,
         pinelabs_merchant_id: pitchPineLabs.pinelabs_merchant_id,
         pinelabs_client_id: pitchPineLabs.pinelabs_client_id,
+        upi_id: pitchPineLabs.upi_id,
+        upi_payee_name: pitchPineLabs.upi_payee_name,
         services_override: pitchServicesOverride.length > 0 ? pitchServicesOverride : undefined,
         inventory_override: pitchInventoryOverride.length > 0 ? pitchInventoryOverride : undefined,
         logo_url: pitchLogoUrl,
@@ -1644,6 +1649,13 @@ function SuperAdminContent() {
                 <PineLabsConfigPanel
                   salon={pitchPineLabs}
                   originUrl={liveOrigin}
+                  onChange={(upd) => setPitchPineLabs((prev) => ({ ...prev, ...upd }))}
+                />
+
+                <UpiConfigPanel
+                  upiId={pitchPineLabs.upi_id || ''}
+                  upiPayeeName={pitchPineLabs.upi_payee_name || ''}
+                  defaultPayeeName={pitchName}
                   onChange={(upd) => setPitchPineLabs((prev) => ({ ...prev, ...upd }))}
                 />
 
@@ -2975,6 +2987,17 @@ function SuperAdminContent() {
                         <PineLabsConfigPanel
                           salon={targetBranch}
                           originUrl={liveOrigin}
+                          onChange={async (upd) => {
+                            await updateSalonConfig(targetBranch.id, upd);
+                            await loadSalons();
+                          }}
+                        />
+
+                        {/* 4D. Direct Counter UPI QR Setup */}
+                        <UpiConfigPanel
+                          upiId={targetBranch.upi_id || ''}
+                          upiPayeeName={targetBranch.upi_payee_name || ''}
+                          defaultPayeeName={targetBranch.name}
                           onChange={async (upd) => {
                             await updateSalonConfig(targetBranch.id, upd);
                             await loadSalons();

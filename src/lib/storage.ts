@@ -211,7 +211,13 @@ export function toSupabaseSalonPayload(salon: Partial<Salon>, coreOnly = false):
     }
     return payload;
   }
-  const { gstin: _gstin, max_receptionist_discount_inr: _maxDisc, ...rest } = norm;
+  const {
+    gstin: _gstin,
+    max_receptionist_discount_inr: _maxDisc,
+    upi_id: _upiId,
+    upi_payee_name: _upiPn,
+    ...rest
+  } = norm;
   return rest;
 }
 
@@ -274,6 +280,8 @@ export async function createCustomSalon(input: {
   pinelabs_fee_rule?: 'absorb' | 'convenience_fee';
   pinelabs_merchant_id?: string;
   pinelabs_client_id?: string;
+  upi_id?: string;
+  upi_payee_name?: string;
   services_override?: Omit<Service, 'id' | 'salon_id'>[];
   inventory_override?: Omit<ProductInventory, 'id' | 'salon_id'>[];
   owner_whatsapp?: string;

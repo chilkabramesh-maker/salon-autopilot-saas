@@ -137,26 +137,26 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         )}
 
         {/* Quick Highlights / Trust Pillars */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-4 max-w-xl mx-auto pt-4 border-t border-white/10 text-stone-300 text-xs">
-          <div className="flex flex-col items-center p-2 rounded-lg bg-white/5 backdrop-blur-xs">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 max-w-xl mx-auto pt-4 border-t border-white/10 text-slate-200 text-xs">
+          <div className="flex flex-col items-center p-2.5 rounded-xl bg-[#14171F] border border-white/10 backdrop-blur-xs">
             <Armchair className="w-4 h-4 text-amber-400 mb-1" />
-            <span className="font-semibold text-white">
+            <span className="font-semibold text-slate-100">
               {(salon.normal_chairs_count ?? salon.total_chairs)} Styling Chairs
               {(salon.vip_chairs_count ?? 0) > 0
                 ? ` + ${salon.vip_chairs_count} ${salon.vip_chair_label || 'VIP Chair'}${(salon.vip_chairs_count ?? 0) > 1 ? 's' : ''}`
                 : ''}
             </span>
-            <span className="text-[10px] text-stone-400">Zero Wait Priority</span>
+            <span className="text-[10px] text-slate-300">Zero Wait Priority</span>
           </div>
-          <div className="flex flex-col items-center p-2 rounded-lg bg-white/5 backdrop-blur-xs">
+          <div className="flex flex-col items-center p-2.5 rounded-xl bg-[#14171F] border border-white/10 backdrop-blur-xs">
             <Award className="w-4 h-4 text-amber-400 mb-1" />
-            <span className="font-semibold text-white">Tiered Stylists</span>
-            <span className="text-[10px] text-stone-400">Certified Experts</span>
+            <span className="font-semibold text-slate-100">Tiered Stylists</span>
+            <span className="text-[10px] text-slate-300">Certified Experts</span>
           </div>
-          <div className="flex flex-col items-center p-2 rounded-lg bg-white/5 backdrop-blur-xs">
+          <div className="flex flex-col items-center p-2.5 rounded-xl bg-[#14171F] border border-white/10 backdrop-blur-xs">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 mb-1" />
-            <span className="font-semibold text-white">Premium Products</span>
-            <span className="text-[10px] text-stone-400">100% Genuine Care</span>
+            <span className="font-semibold text-slate-100">Premium Products</span>
+            <span className="text-[10px] text-slate-300">100% Genuine Care</span>
           </div>
         </div>
       </div>

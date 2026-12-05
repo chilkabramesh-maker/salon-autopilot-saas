@@ -134,6 +134,8 @@ export interface Salon {
   on_time_bonus_text?: string;
   gstin?: string;
   max_receptionist_discount_inr?: number;
+  upi_id?: string;
+  upi_payee_name?: string;
 }
 
 export interface SalonPackage {

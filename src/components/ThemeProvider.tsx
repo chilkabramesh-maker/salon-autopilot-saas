@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Sun, Moon, Monitor } from 'lucide-react';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -20,8 +21,11 @@ const ThemeContext = createContext<ThemeContextValue>({
 const STORAGE_KEY = 'salonos_theme_session_v1';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const pathname = usePathname();
+  const isPublicStorefront =
+    !pathname?.startsWith('/admin') && !pathname?.startsWith('/super-admin');
   const [theme, setThemeState] = useState<ThemeMode>('system');
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('dark');
 
   useEffect(() => {
     try {
@@ -38,8 +42,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const media = window.matchMedia('(prefers-color-scheme: dark)');
 
     const applyTheme = () => {
-      const nextResolved: 'light' | 'dark' =
-        theme === 'system' ? (media.matches ? 'dark' : 'light') : theme;
+      const nextResolved: 'light' | 'dark' = isPublicStorefront
+        ? 'dark'
+        : theme === 'system'
+        ? media.matches
+          ? 'dark'
+          : 'light'
+        : theme;
       setResolvedTheme(nextResolved);
       const root = document.documentElement;
       if (nextResolved === 'dark') {
@@ -52,7 +61,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     applyTheme();
     media.addEventListener('change', applyTheme);
     return () => media.removeEventListener('change', applyTheme);
-  }, [theme]);
+  }, [theme, isPublicStorefront]);
 
   const setTheme = (mode: ThemeMode) => {
     setThemeState(mode);

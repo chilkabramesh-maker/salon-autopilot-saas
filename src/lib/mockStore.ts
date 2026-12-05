@@ -800,6 +800,8 @@ class MockStore {
     pinelabs_fee_rule?: 'absorb' | 'convenience_fee';
     pinelabs_merchant_id?: string;
     pinelabs_client_id?: string;
+    upi_id?: string;
+    upi_payee_name?: string;
     services_override?: Omit<Service, 'id' | 'salon_id'>[];
     inventory_override?: Omit<ProductInventory, 'id' | 'salon_id'>[];
     owner_whatsapp?: string;
@@ -940,6 +942,8 @@ class MockStore {
       pinelabs_fee_rule: input.pinelabs_fee_rule || 'absorb',
       pinelabs_merchant_id: input.pinelabs_merchant_id || '',
       pinelabs_client_id: input.pinelabs_client_id || '',
+      upi_id: input.upi_id || '',
+      upi_payee_name: input.upi_payee_name || '',
       lookbook_json: JSON.parse(JSON.stringify(DEFAULT_LOOKBOOK_ITEMS)),
       packages_json: JSON.parse(JSON.stringify(DEFAULT_SALON_PACKAGES)),
       audit_logs_json: [],

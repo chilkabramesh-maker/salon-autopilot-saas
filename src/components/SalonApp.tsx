@@ -358,7 +358,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
   })();
 
   return (
-    <div className="relative min-h-screen flex flex-col overflow-x-hidden">
+    <div className="relative min-h-screen flex flex-col overflow-x-hidden bg-[#0B0D12] text-slate-100">
       {/* Top Branch Switcher & Live Hours Pill */}
       <div className="bg-stone-900 text-white px-4 py-2 border-b border-stone-800">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -778,36 +778,35 @@ export const SalonApp: React.FC<SalonAppProps> = ({
       />
 
       {/* App-Like Mobile Bottom Navigation Bar (Customer-Only) */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-3 py-2 flex items-center justify-around shadow-lg">
+      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#14171F]/95 backdrop-blur-md border-t border-white/10 px-3 py-2 flex items-center justify-around shadow-xl text-slate-200">
         <a
           href="#services-menu"
-          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-600"
+          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-slate-200"
         >
-          <Scissors className="w-4 h-4" />
+          <Scissors className="w-4 h-4 text-slate-300" />
           <span>Services</span>
         </a>
         <button
           onClick={() => setIsBookingOpen(true)}
-          className="flex flex-col items-center gap-0.5 text-[10px] font-bold"
-          style={{ color: salon.primary_color }}
+          className="flex flex-col items-center gap-0.5 text-[10px] font-bold text-amber-300"
         >
-          <Calendar className="w-4 h-4" />
+          <Calendar className="w-4 h-4 text-amber-400" />
           <span>Book</span>
         </button>
         <button
           type="button"
           onClick={() => setIsMyBookingsOpen(true)}
-          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-700"
+          className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-slate-200"
         >
-          <CalendarCheck className="w-4 h-4 text-indigo-600" />
+          <CalendarCheck className="w-4 h-4 text-indigo-400" />
           <span>My Bookings</span>
         </button>
         {salon.feature_flags.enable_loyalty && (
           <button
             onClick={() => setIsLoyaltyOpen(true)}
-            className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-stone-600"
+            className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-slate-200"
           >
-            <Gift className="w-4 h-4 text-amber-600" />
+            <Gift className="w-4 h-4 text-amber-400" />
             <span>Rewards</span>
           </button>
         )}
@@ -822,7 +821,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
               href={waBottomUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-emerald-700"
+              className="flex flex-col items-center gap-0.5 text-[10px] font-semibold text-emerald-400"
             >
               <MessageCircle className="w-4 h-4" />
               <span>WhatsApp</span>

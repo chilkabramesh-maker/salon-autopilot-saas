@@ -4,8 +4,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Booking, LoyaltyRecord, Salon, Service } from '@/types';
 import { addMidServiceToChair, settleChairBilling, verifyBillingPromoCode } from '@/lib/storage';
 import { mockStore } from '@/lib/mockStore';
-import { buildBoutiqueWhatsAppReceipt, buildWhatsAppUrl, formatCurrency, maskIndianPhone } from '@/lib/utils';
+import { buildBoutiqueWhatsAppReceipt, buildWhatsAppUrl, formatCurrency, getISTDateString, maskIndianPhone } from '@/lib/utils';
 import { SalonMonogram } from '@/components/LogoUploader';
+import { QRCodeSVG } from 'qrcode.react';
+import * as XLSX from 'xlsx';
 import confetti from 'canvas-confetti';
 import Link from 'next/link';
 import {
@@ -22,6 +24,8 @@ import {
   Armchair,
   Tag,
   ExternalLink,
+  Download,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface BillingTabProps {
@@ -96,6 +100,12 @@ export const BillingTab: React.FC<BillingTabProps> = ({
   const [manualPctInput, setManualPctInput] = useState<number>(0);
   const [manualFinalOverride, setManualFinalOverride] = useState<string>('');
 
+  // 3. Daily Excel Export Date + Dynamic UPI QR Verification + Cash Collect Gate
+  const [excelDate, setExcelDate] = useState<string>(getISTDateString());
+  const [upiUtrInput, setUpiUtrInput] = useState('');
+  const [upiConfirmed, setUpiConfirmed] = useState(false);
+  const [cashCollectInput, setCashCollectInput] = useState('');
+
   useEffect(() => {
     setSelectedAddServiceId('');
     setShowCustomerGstin(Boolean(activeBooking?.customer_gstin));
@@ -115,6 +125,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
         ? String(activeBooking.final_billed_amount)
         : ''
     );
+    setUpiUtrInput('');
+    setUpiConfirmed(false);
+    setCashCollectInput('');
     if (activeBooking?.invoice_locked) {
       setLastSettledLoyalty(mockStore.checkLoyalty(salon.id, activeBooking.customer_phone));
     } else {
@@ -338,6 +351,64 @@ export const BillingTab: React.FC<BillingTabProps> = ({
   const receiptPathId = activeBooking?.invoice_number || previewInvoiceNo;
   const receiptUrl = `${originUrl}/receipt/${encodeURIComponent(receiptPathId)}`;
 
+  // Payment Gate Calculations (Dynamic Amount-Locked UPI QR + Cash Collect Verification)
+  const activeUpiAmount =
+    netPayableAmount === 0
+      ? 0
+      : !splitMode
+      ? singleMethod === 'UPI'
+        ? netPayableAmount
+        : 0
+      : (splitMethod1 === 'UPI' ? splitAmount1 : 0) + (splitMethod2 === 'UPI' ? splitAmount2 : 0);
+
+  const activeCashAmount =
+    netPayableAmount === 0
+      ? 0
+      : !splitMode
+      ? singleMethod === 'Cash'
+        ? netPayableAmount
+        : 0
+      : (splitMethod1 === 'Cash' ? splitAmount1 : 0) + (splitMethod2 === 'Cash' ? splitAmount2 : 0);
+
+  const isUtr12Digits = /^\d{12}$/.test(upiUtrInput.trim());
+  const isUpiVerified = activeUpiAmount === 0 || upiConfirmed || isUtr12Digits;
+  const parsedCashCollect = cashCollectInput.trim() === '' ? NaN : Number(cashCollectInput);
+  const isCashMatched = activeCashAmount === 0 || parsedCashCollect === activeCashAmount;
+  const canSettlePayment = netPayableAmount === 0 || (isUpiVerified && isCashMatched);
+
+  const salonUpiId = (salon.upi_id || '').trim() || `${salon.slug.replace(/[^a-z0-9]/gi, '')}@upi`;
+  const salonPayeeName = (salon.upi_payee_name || salon.name).trim();
+  const upiQrPayload = `upi://pay?pa=${encodeURIComponent(salonUpiId)}&pn=${encodeURIComponent(
+    salonPayeeName
+  )}&am=${activeUpiAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(previewInvoiceNo)}`;
+
+  const handleDownloadDailyExcel = () => {
+    const dailySettled = settledBills.filter((b) => !excelDate || b.booking_date === excelDate);
+    const rows = dailySettled.map((b) => ({
+      'Client Name': b.customer_name,
+      'Phone / WhatsApp Number': b.customer_phone,
+      'Stylist Name': b.staff_name || 'Salon Expert',
+      'Paid Amount (₹)': `${formatCurrency(b.final_billed_amount ?? b.total_price, salon)} (${formatPaymentModeSummary(b)})`,
+      'Invoice Link': `${originUrl}/receipt/${encodeURIComponent(b.invoice_number || b.id)}`,
+    }));
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(
+      rows.length > 0
+        ? rows
+        : [
+            {
+              'Client Name': 'No settled bills for selected date',
+              'Phone / WhatsApp Number': '',
+              'Stylist Name': '',
+              'Paid Amount (₹)': '',
+              'Invoice Link': '',
+            },
+          ]
+    );
+    XLSX.utils.book_append_sheet(wb, ws, 'Daily_Billing_Report');
+    XLSX.writeFile(wb, `${salon.slug}-daily-billing-${excelDate || 'all'}.xlsx`);
+  };
+
   const whatsappReceiptUrl =
     activeBooking && activeBooking.invoice_locked
       ? buildWhatsAppUrl(
@@ -419,42 +490,32 @@ export const BillingTab: React.FC<BillingTabProps> = ({
           )}
         </div>
 
+        {/* Daily Excel Export Card */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Settled &amp; Locked Invoices ({settledBills.length})</span>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Daily Excel Report</span>
           </h3>
-          {settledBills.length === 0 ? (
-            <p className="text-xs text-slate-400 py-3 text-center">No settled invoices yet.</p>
-          ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {settledBills.map((b) => {
-                const isSelected = activeBooking?.id === b.id;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => onSelectBookingId(b.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all ${
-                      isSelected
-                        ? 'border-emerald-600 bg-emerald-50/60'
-                        : 'border-slate-200 bg-slate-50 hover:bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-bold text-slate-900">{b.invoice_number}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black">
-                        SETTLED_LOCKED
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-600 truncate mt-0.5">
-                      {b.customer_name} • {formatCurrency(b.total_price, salon)} • {formatPaymentModeSummary(b)}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={excelDate}
+              onChange={(e) => setExcelDate(e.target.value)}
+              aria-label="Daily Excel Date"
+              className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+            />
+            <button
+              type="button"
+              onClick={handleDownloadDailyExcel}
+              className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 flex-shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Daily Excel (.xlsx)</span>
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            {settledBills.filter((b) => !excelDate || b.booking_date === excelDate).length} settled bill(s) ready for export.
+          </p>
         </div>
       </div>
 
@@ -627,30 +688,13 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                   {couponError && <p className="text-[11px] font-semibold text-rose-600">{couponError}</p>}
                 </div>
 
-                {/* 2. Manual Desk Adjustment (% Discount & Manual Final Payable Amount) */}
+                {/* 2. Manual Desk Adjustment (Manual Numeric Inputs Only — Zero 1-Tap Presets) */}
                 <div className="pt-3 border-t border-slate-200 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                      Manual Desk Adjustment (%)
+                      Manual Desk Discount (%)
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {[10, 15].map((pct) => (
-                        <button
-                          key={pct}
-                          type="button"
-                          onClick={() => {
-                            setManualPctInput(pct);
-                            setManualFinalOverride('');
-                          }}
-                          className={`min-h-[36px] px-3 rounded-lg text-xs font-bold border ${
-                            manualPctInput === pct
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                          }`}
-                        >
-                          {pct}%
-                        </button>
-                      ))}
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
@@ -663,7 +707,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                             setManualFinalOverride('');
                           }}
                           placeholder="Custom %"
-                          className="w-20 min-h-[36px] px-2 rounded-lg bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900 text-center"
+                          className="w-24 min-h-[40px] px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900 text-center"
                         />
                         <span className="text-xs font-bold text-slate-500">%</span>
                       </div>
@@ -673,7 +717,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                           setManualPctInput(0);
                           setManualFinalOverride('');
                         }}
-                        className="min-h-[36px] px-2.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold hover:bg-slate-200"
+                        className="min-h-[40px] px-3 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold hover:bg-slate-200"
                       >
                         0% / Clear
                       </button>
@@ -904,7 +948,87 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                         </div>
                       </div>
                     )}
-                  </div>
+                  {/* Dynamic Amount-Locked UPI QR Code & UTR Verification */}
+                  {activeUpiAmount > 0 && (
+                    <div className="p-3.5 rounded-xl bg-white border border-indigo-200 space-y-3">
+                      <div className="flex flex-col sm:flex-row items-center gap-4">
+                        <div className="p-2.5 rounded-xl bg-white border-2 border-slate-900 flex-shrink-0">
+                          <QRCodeSVG value={upiQrPayload} size={132} level="M" includeMargin={false} />
+                        </div>
+                        <div className="space-y-1.5 text-center sm:text-left flex-1 min-w-0">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[10px] font-bold border border-indigo-200">
+                            Amount-Locked Dynamic UPI QR
+                          </span>
+                          <p className="text-xs font-bold text-slate-900">
+                            Scan with PhonePe / GPay / Paytm • Exact Amount {formatCurrency(activeUpiAmount, salon)} Locked
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 truncate">
+                            UPI ID: {salonUpiId}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={12}
+                          value={upiUtrInput}
+                          onChange={(e) => {
+                            setUpiUtrInput(e.target.value.replace(/\D/g, '').slice(0, 12));
+                            setUpiConfirmed(false);
+                          }}
+                          placeholder="12-Digit UPI Ref / UTR (optional if confirmed)"
+                          className="flex-1 min-w-[180px] min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono font-bold text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setUpiConfirmed(true)}
+                          className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                            isUpiVerified
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                          }`}
+                        >
+                          <ShieldCheck className="w-4 h-4" />
+                          <span>{isUpiVerified ? 'Payment Verified ✓' : 'Confirm UPI Received'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Strict Cash Collect Verification Gate */}
+                  {activeCashAmount > 0 && (
+                    <div className="p-3.5 rounded-xl bg-white border border-amber-200 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="cash-collect-input"
+                          className="text-xs font-bold text-slate-900"
+                        >
+                          Cash Collect
+                        </label>
+                        {isCashMatched ? (
+                          <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Exact Cash Matched ✓
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-amber-800">
+                            Enter exact {formatCurrency(activeCashAmount, salon)} in Cash Collect to complete
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="cash-collect-input"
+                        type="number"
+                        min={0}
+                        value={cashCollectInput}
+                        onChange={(e) => setCashCollectInput(e.target.value)}
+                        placeholder="Enter cash amount received (₹)"
+                        className="w-full min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-sm font-black text-slate-900"
+                      />
+                    </div>
+                  )}
+                </div>
                 )}
 
                 {settleError && (
@@ -915,9 +1039,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
 
                 <button
                   type="button"
-                  disabled={settling}
+                  disabled={settling || !canSettlePayment}
                   onClick={handleCompleteAndSend}
-                  className="w-full min-h-[48px] px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
+                  className="w-full min-h-[48px] px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-5 h-5" />
                   <span>{settling ? 'Settling & Locking...' : 'Complete & Send WhatsApp Bill'}</span>

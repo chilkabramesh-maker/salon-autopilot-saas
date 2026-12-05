@@ -328,6 +328,8 @@ export function normalizeSalon(raw: Partial<Salon> | null | undefined): Salon {
     on_time_bonus_text: typeof r.on_time_bonus_text === 'string' ? r.on_time_bonus_text : 'Complimentary 10-Min Scalp Massage',
     gstin: typeof r.gstin === 'string' ? r.gstin : '',
     max_receptionist_discount_inr: typeof r.max_receptionist_discount_inr === 'number' ? r.max_receptionist_discount_inr : 150,
+    upi_id: typeof r.upi_id === 'string' ? r.upi_id : '',
+    upi_payee_name: typeof r.upi_payee_name === 'string' ? r.upi_payee_name : '',
   };
 }
 
