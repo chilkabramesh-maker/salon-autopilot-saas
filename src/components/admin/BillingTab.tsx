@@ -161,7 +161,8 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     if (!activeBooking || !selectedAddServiceId || activeBooking.invoice_locked) return;
     setAddingService(true);
     try {
-      await addMidServiceToChair(activeBooking.id, selectedAddServiceId);
+      const targetSrv = services.find((s) => s.id === selectedAddServiceId);
+      await addMidServiceToChair(activeBooking.id, targetSrv || selectedAddServiceId);
       setSelectedAddServiceId('');
       onRefresh();
     } finally {

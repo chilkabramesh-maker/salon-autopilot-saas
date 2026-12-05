@@ -115,12 +115,18 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
         ...(hasCustomValid ? [`${customName.trim()} (Custom)`] : []),
       ];
 
+      const finalServicePrices = [
+        ...selectedMenuServices.map((s) => s.price),
+        ...(hasCustomValid ? [customPrice] : []),
+      ];
+
       await createNewBooking({
         salon_id: salon.id,
         customer_name: name.trim(),
         customer_phone: cleanPhone,
         service_ids: finalServiceIds,
         service_names: finalServiceNames,
+        service_prices: finalServicePrices,
         staff_id: assignedStaffObj?.id,
         staff_name: assignedStaffObj?.name,
         staff_tier: assignedStaffObj?.tier,

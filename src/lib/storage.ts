@@ -677,8 +677,11 @@ export async function performReceptionCheckIn(params: {
   return res;
 }
 
-export async function addMidServiceToChair(bookingId: string, serviceId: string): Promise<Booking | null> {
-  const updated = mockStore.addMidServiceToBooking(bookingId, serviceId);
+export async function addMidServiceToChair(
+  bookingId: string,
+  serviceInput: string | { id: string; name: string; price: number; duration_minutes?: number }
+): Promise<Booking | null> {
+  const updated = mockStore.addMidServiceToBooking(bookingId, serviceInput);
   if (updated && isSupabaseConfigured && supabase) {
     try {
       await Promise.race([

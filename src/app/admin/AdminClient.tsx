@@ -560,7 +560,7 @@ function AdminDashboardContent() {
           </div>
 
           {/* Search Bar (/ or Ctrl+K) */}
-          <div className="hidden md:flex items-center relative w-64 lg:w-72">
+          <div className="hidden lg:flex items-center relative w-64 xl:w-72">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3" />
             <input
               ref={searchInputRef}
@@ -576,13 +576,17 @@ function AdminDashboardContent() {
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            <PwaInstallButton compact />
-            <ThemeSwitcher compact />
+          <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 flex-shrink-0">
+            <div className="hidden sm:inline-flex">
+              <PwaInstallButton compact />
+            </div>
+            <div className="hidden md:inline-flex">
+              <ThemeSwitcher compact />
+            </div>
             <button
               onClick={handleTogglePrivacyMask}
               title="Staff Privacy Mode: Mask customer phone numbers on floor & logs"
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`hidden md:flex px-2 py-1.5 rounded-xl text-xs font-semibold border items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                 salon.privacy_mask_phones
                   ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
                   : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
@@ -603,7 +607,7 @@ function AdminDashboardContent() {
               target="_blank"
               rel="noopener noreferrer"
               title="Send 1-Tap Nightly Closing Report on WhatsApp"
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
               <span className="hidden xl:inline">Closing Report</span>
@@ -611,7 +615,8 @@ function AdminDashboardContent() {
 
             <button
               onClick={() => setShowQuickWalkIn(true)}
-              className="px-3 py-1.5 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              title="New Walk-In (N)"
+              className="p-1.5 sm:px-3 sm:py-1.5 rounded-xl text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               style={{ backgroundColor: salon.primary_color }}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -674,10 +679,10 @@ function AdminDashboardContent() {
 
             <Link
               href={`/${buildCrossDeviceQuery(salon)}`}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              title="Public Storefront"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <span className="hidden sm:inline">Public Site</span>
-              <span className="sm:hidden">Site</span>
+              <span className="hidden md:inline">Public Site</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
 

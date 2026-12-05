@@ -1555,18 +1555,24 @@ class MockStore {
     return booking;
   }
 
-  public addMidServiceToBooking(bookingId: string, serviceId: string): Booking | null {
+  public addMidServiceToBooking(
+    bookingId: string,
+    serviceInput: string | { id: string; name: string; price: number; duration_minutes?: number }
+  ): Booking | null {
     const booking = this.state.bookings.find((b) => b.id === bookingId);
     if (!booking || booking.invoice_locked || booking.status === 'completed') return null;
 
-    const srv = this.state.services.find((s) => s.id === serviceId);
+    const srv =
+      typeof serviceInput === 'string'
+        ? this.state.services.find((s) => s.id === serviceInput)
+        : this.state.services.find((s) => s.id === serviceInput.id) || serviceInput;
     if (!srv) return null;
 
     const salon = this.state.salons.find((s) => s.id === booking.salon_id) || this.state.salons[0];
     const gstPct = salon.gst_percent ?? 0;
 
     // Lock exact unit prices of existing services before appending add-on
-    const existingPrices =
+    let existingPrices =
       booking.service_prices && booking.service_prices.length === booking.service_ids.length
         ? [...booking.service_prices]
         : booking.service_ids.map((id, idx) => {
@@ -1575,6 +1581,18 @@ class MockStore {
               this.state.services.find((s) => s.name === booking.service_names[idx]);
             return match?.price ?? 0;
           });
+
+    // Fallback if existing services were newly created & not yet in mockStore.state.services
+    const existingSum = existingPrices.reduce((sum, p) => sum + p, 0);
+    if (existingSum === 0 && (booking.gross_service_total || booking.total_price) > 0 && existingPrices.length > 0) {
+      const baseGross =
+        booking.gross_service_total && booking.gross_service_total > 0
+          ? booking.gross_service_total
+          : gstPct > 0
+          ? Math.round(booking.total_price / (1 + gstPct / 100))
+          : booking.total_price;
+      existingPrices = existingPrices.map((_, i) => (i === 0 ? baseGross : 0));
+    }
 
     booking.service_ids = [...booking.service_ids, srv.id];
     booking.service_names = [...booking.service_names, srv.name];
