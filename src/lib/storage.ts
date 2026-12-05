@@ -825,17 +825,17 @@ export async function getReceiptByInvoiceId(invoiceId: string): Promise<{
     return { booking: null, salon: null, services: [], loyalty: null };
   }
 
+  const localSalonSnapshot = mockStore.getSalons().find((s) => s.id === booking!.salon_id);
   const allSalons = await getAllSalons();
-  const localSalon = mockStore.getSalons().find((s) => s.id === booking!.salon_id);
   const remoteSalon = allSalons.find((s) => s.id === booking!.salon_id);
   const salon = remoteSalon
     ? {
         ...remoteSalon,
-        gstin: remoteSalon.gstin || localSalon?.gstin || '',
+        gstin: remoteSalon.gstin || localSalonSnapshot?.gstin || '',
         max_receptionist_discount_inr:
-          remoteSalon.max_receptionist_discount_inr ?? localSalon?.max_receptionist_discount_inr ?? 150,
+          remoteSalon.max_receptionist_discount_inr ?? localSalonSnapshot?.max_receptionist_discount_inr ?? 150,
       }
-    : localSalon || null;
+    : localSalonSnapshot || null;
   const services = salon ? await getSalonServices(salon.id) : [];
   const loyalty = salon ? mockStore.checkLoyalty(salon.id, booking.customer_phone) : null;
 
