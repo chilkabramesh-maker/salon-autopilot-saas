@@ -528,8 +528,19 @@ export async function createNewBooking(
 
   if (isSupabaseConfigured && supabase) {
     try {
+      const {
+        service_prices: _sp,
+        gross_service_total: _gst,
+        service_finished: _sf,
+        manual_discount_percent: _mdp,
+        manual_discount_amount: _mda,
+        calculated_total: _ct,
+        final_billed_amount: _fba,
+        promo_loyalty_id: _pli,
+        ...supabaseRow
+      } = newBooking;
       await Promise.race([
-        supabase.from('appointments').insert([newBooking]),
+        supabase.from('appointments').insert([supabaseRow]),
         new Promise((resolve) => setTimeout(resolve, 800)),
       ]);
     } catch (err) {
@@ -708,10 +719,18 @@ export async function verifyBillingPromoCode(
   salonId: string,
   code: string,
   customerPhone: string,
-  spendAmount: number
+  spendAmount: number,
+  excludeBookingId?: string
 ) {
   await getAllLoyalty(salonId);
-  return mockStore.validateUnifiedPromoCode(salonId, code, customerPhone, spendAmount);
+  return mockStore.validateUnifiedPromoCode(
+    salonId,
+    code,
+    customerPhone,
+    spendAmount,
+    undefined,
+    excludeBookingId
+  );
 }
 
 export async function settleChairBilling(params: {
@@ -807,10 +826,16 @@ export async function getReceiptByInvoiceId(invoiceId: string): Promise<{
   }
 
   const allSalons = await getAllSalons();
-  const salon =
-    allSalons.find((s) => s.id === booking!.salon_id) ||
-    mockStore.getSalons().find((s) => s.id === booking!.salon_id) ||
-    null;
+  const localSalon = mockStore.getSalons().find((s) => s.id === booking!.salon_id);
+  const remoteSalon = allSalons.find((s) => s.id === booking!.salon_id);
+  const salon = remoteSalon
+    ? {
+        ...remoteSalon,
+        gstin: remoteSalon.gstin || localSalon?.gstin || '',
+        max_receptionist_discount_inr:
+          remoteSalon.max_receptionist_discount_inr ?? localSalon?.max_receptionist_discount_inr ?? 150,
+      }
+    : localSalon || null;
   const services = salon ? await getSalonServices(salon.id) : [];
   const loyalty = salon ? mockStore.checkLoyalty(salon.id, booking.customer_phone) : null;
 

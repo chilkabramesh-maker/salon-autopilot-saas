@@ -174,7 +174,12 @@ function AdminDashboardContent() {
       getAutopilotLogs(targetBranch.id),
       getAllLoyalty(targetBranch.id),
     ]);
-    setSalon(targetBranch);
+    setSalon((prev) => ({
+      ...targetBranch,
+      gstin: targetBranch.gstin || prev.gstin || '',
+      max_receptionist_discount_inr:
+        targetBranch.max_receptionist_discount_inr ?? prev.max_receptionist_discount_inr ?? 150,
+    }));
     setStaff(safeArray(st));
     const safeSrv = safeArray<Service>(srv);
     setServices(safeSrv);

@@ -214,7 +214,8 @@ export const BillingTab: React.FC<BillingTabProps> = ({
         salon.id,
         couponInput.trim(),
         activeBooking.customer_phone,
-        grossServiceTotal
+        grossServiceTotal,
+        activeBooking.id
       );
       if (!res.valid) {
         setAppliedCoupon(null);

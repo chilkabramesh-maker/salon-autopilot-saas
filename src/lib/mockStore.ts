@@ -1836,7 +1836,8 @@ class MockStore {
     code: string,
     customerPhone: string,
     spendAmount: number,
-    deviceId?: string
+    deviceId?: string,
+    excludeBookingId?: string
   ): { valid: boolean; type?: 'vip_coupon' | 'referral'; discount: number; loyaltyId?: string; reason?: string } {
     const cleanCode = code.trim().toUpperCase();
     if (!cleanCode) return { valid: false, discount: 0, reason: 'Please enter a VIP Coupon or Referral Code.' };
@@ -1864,7 +1865,14 @@ class MockStore {
     }
 
     // 2. Otherwise validate Friend Referral Code (Anti-Scam Gates 1 & 2)
-    const refRes = this.validateReferralCode(salonId, cleanCode, customerPhone, spendAmount, deviceId);
+    const refRes = this.validateReferralCode(
+      salonId,
+      cleanCode,
+      customerPhone,
+      spendAmount,
+      deviceId,
+      excludeBookingId
+    );
     return {
       ...refRes,
       type: refRes.valid ? 'referral' : undefined,
@@ -1876,7 +1884,8 @@ class MockStore {
     code: string,
     customerPhone: string,
     spendAmount: number,
-    deviceId?: string
+    deviceId?: string,
+    excludeBookingId?: string
   ): { valid: boolean; discount: number; reason?: string } {
     const cleanCode = code.trim().toUpperCase();
     if (!cleanCode) return { valid: false, discount: 0, reason: 'Enter a referral code' };
@@ -1899,6 +1908,7 @@ class MockStore {
     );
     const hasPriorBooking = this.state.bookings.some(
       (b) =>
+        b.id !== excludeBookingId &&
         brandIds.includes(b.salon_id) &&
         b.status !== 'cancelled' &&
         (b.customer_phone.replace(/\D/g, '').slice(-10) === cleanPhone || (deviceId && b.device_id === deviceId))
