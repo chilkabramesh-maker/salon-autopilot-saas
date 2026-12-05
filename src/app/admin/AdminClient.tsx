@@ -498,7 +498,7 @@ function AdminDashboardContent() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 lg:pb-12">
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 lg:pb-12 overflow-x-hidden max-w-full">
       {/* Slim Super-Admin Support Mode Banner */}
       {isSupportMode && (
         <div className="bg-indigo-600 text-white px-4 py-1.5 text-xs font-semibold flex items-center justify-between print:hidden">

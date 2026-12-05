@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Booking, LoyaltyRecord, Salon, Service } from '@/types';
 import { addMidServiceToChair, settleChairBilling } from '@/lib/storage';
+import { mockStore } from '@/lib/mockStore';
 import { buildWhatsAppUrl, formatCurrency, formatINR } from '@/lib/utils';
 import { SalonMonogram } from '@/components/LogoUploader';
 import confetti from 'canvas-confetti';
@@ -66,6 +67,11 @@ export const QuickCheckoutDrawer: React.FC<QuickCheckoutDrawerProps> = ({
     booking: Booking;
     loyalty: LoyaltyRecord | null;
   } | null>(null);
+  const [snapshotSalonGstin, setSnapshotSalonGstin] = useState(salon.gstin || '');
+
+  useEffect(() => {
+    if (salon.gstin) setSnapshotSalonGstin(salon.gstin);
+  }, [salon.gstin]);
 
   useEffect(() => {
     if (!isOpen || !booking) return;
@@ -84,12 +90,14 @@ export const QuickCheckoutDrawer: React.FC<QuickCheckoutDrawerProps> = ({
     setSplitMethod2('Cash');
     setSplitAmount1(0);
     setSettleError('');
+    if (salon.gstin) setSnapshotSalonGstin(salon.gstin);
     if (booking.invoice_locked) {
-      setSettledInvoice({ booking, loyalty: null });
+      const loy = mockStore.checkLoyalty(salon.id, booking.customer_phone);
+      setSettledInvoice({ booking, loyalty: loy });
     } else {
       setSettledInvoice(null);
     }
-  }, [isOpen, booking]);
+  }, [isOpen, booking, salon.id, salon.gstin]);
 
   const itemizedServices = useMemo(() => {
     if (!liveBooking) return [];
@@ -270,13 +278,24 @@ export const QuickCheckoutDrawer: React.FC<QuickCheckoutDrawerProps> = ({
   const targetVisits = salon.loyalty_target_visits || 5;
   const currentVisits = settledInvoice?.loyalty?.total_visits ?? 0;
 
+  const effectiveSalonGstin = salon.gstin || snapshotSalonGstin;
+  const settledCgst = settledInvoice?.booking.cgst_amount ?? cgstAmount;
+  const settledSgst = settledInvoice?.booking.sgst_amount ?? sgstAmount;
+  const hasSettledGst = gstPct > 0 || settledCgst > 0 || settledSgst > 0;
+  const effectiveGstPct =
+    gstPct > 0
+      ? gstPct
+      : settledInvoice && (settledInvoice.booking.total_price - settledCgst - settledSgst) > 0
+      ? Math.round(((settledCgst + settledSgst) / (settledInvoice.booking.total_price - settledCgst - settledSgst)) * 100)
+      : 18;
+
   const whatsappReceiptUrl = settledInvoice
     ? buildWhatsAppUrl(
         settledInvoice.booking.customer_phone,
         [
           `🧾 *TAX INVOICE & RECEIPT — ${salon.name}*`,
           `Invoice No: *${settledInvoice.booking.invoice_number || settledInvoice.booking.id}*`,
-          salon.gstin ? `Salon GSTIN: *${salon.gstin}*` : null,
+          effectiveSalonGstin ? `Salon GSTIN: *${effectiveSalonGstin}*` : null,
           settledInvoice.booking.customer_gstin ? `Customer GSTIN: *${settledInvoice.booking.customer_gstin}*` : null,
           `Client: *${settledInvoice.booking.customer_name}*`,
           `Stylist: *${settledInvoice.booking.staff_name || 'Salon Expert'}* (Chair #${settledInvoice.booking.chair_number})`,
@@ -286,8 +305,8 @@ export const QuickCheckoutDrawer: React.FC<QuickCheckoutDrawerProps> = ({
           (settledInvoice.booking.desk_discount_amount || 0) > 0
             ? `Desk ${settledInvoice.booking.desk_discount_reason || 'Round-Off'} Discount: -${formatINR(settledInvoice.booking.desk_discount_amount || 0)}`
             : null,
-          gstPct > 0
-            ? `CGST (${gstPct / 2}%): ${formatINR(settledInvoice.booking.cgst_amount ?? cgstAmount)} | SGST (${gstPct / 2}%): ${formatINR(settledInvoice.booking.sgst_amount ?? sgstAmount)}`
+          hasSettledGst
+            ? `CGST (${effectiveGstPct / 2}%): ${formatINR(settledCgst)} | SGST (${effectiveGstPct / 2}%): ${formatINR(settledSgst)}`
             : null,
           `Total Invoice: *${formatINR(settledInvoice.booking.total_price)}*`,
           onlineAdvancePaid > 0 ? `Paid Online (Pine Labs): -${formatINR(onlineAdvancePaid)}` : null,
@@ -342,8 +361,8 @@ export const QuickCheckoutDrawer: React.FC<QuickCheckoutDrawerProps> = ({
                     <div className="min-w-0">
                       <h3 className="font-black text-base text-slate-900 truncate">{salon.name}</h3>
                       <p className="text-[11px] text-slate-600">{salon.address || salon.city}</p>
-                      {salon.gstin && (
-                        <p className="text-[11px] font-mono font-bold text-slate-800">GSTIN: {salon.gstin}</p>
+                      {effectiveSalonGstin && (
+                        <p className="text-[11px] font-mono font-bold text-slate-800">GSTIN: {effectiveSalonGstin}</p>
                       )}
                     </div>
                   </div>
@@ -406,15 +425,15 @@ export const QuickCheckoutDrawer: React.FC<QuickCheckoutDrawerProps> = ({
                       <span>-{formatCurrency(settledInvoice.booking.desk_discount_amount || 0, salon)}</span>
                     </div>
                   )}
-                  {gstPct > 0 && (
+                  {hasSettledGst && (
                     <>
                       <div className="flex justify-between text-slate-600">
-                        <span>CGST ({gstPct / 2}%)</span>
-                        <span>{formatCurrency(settledInvoice.booking.cgst_amount ?? cgstAmount, salon)}</span>
+                        <span>CGST ({effectiveGstPct / 2}%)</span>
+                        <span>{formatCurrency(settledCgst, salon)}</span>
                       </div>
                       <div className="flex justify-between text-slate-600">
-                        <span>SGST ({gstPct / 2}%)</span>
-                        <span>{formatCurrency(settledInvoice.booking.sgst_amount ?? sgstAmount, salon)}</span>
+                        <span>SGST ({effectiveGstPct / 2}%)</span>
+                        <span>{formatCurrency(settledSgst, salon)}</span>
                       </div>
                     </>
                   )}

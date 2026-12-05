@@ -211,7 +211,8 @@ export function toSupabaseSalonPayload(salon: Partial<Salon>, coreOnly = false):
     }
     return payload;
   }
-  return { ...norm };
+  const { gstin: _gstin, max_receptionist_discount_inr: _maxDisc, ...rest } = norm;
+  return rest;
 }
 
 async function syncSalonToSupabase(salon: Salon): Promise<CloudSyncStatus> {
