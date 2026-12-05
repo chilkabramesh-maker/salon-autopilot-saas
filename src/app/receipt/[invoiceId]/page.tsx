@@ -123,7 +123,7 @@ export default function PublicReceiptPage() {
         <div className="bg-[#14171F] text-slate-100 rounded-3xl border border-white/10 shadow-2xl p-5 sm:p-7 space-y-5 print:bg-white print:text-black print:shadow-none print:border-0 print:rounded-none">
           <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10 print:border-stone-200">
             <div className="flex items-center gap-3 min-w-0">
-              <SalonMonogram salon={salon} sizeClass="w-11 h-11" logoHeightClass="h-11 w-auto max-w-[150px]" />
+              <SalonMonogram salon={salon} sizeClass="w-11 h-11" logoHeightClass="h-11 w-auto max-w-[150px]" onDarkBg />
               <div className="min-w-0">
                 <h1 className="text-lg font-black text-slate-100 print:text-stone-900 truncate">{salon.name}</h1>
                 <p className="text-xs text-slate-300 print:text-stone-500">{salon.address || salon.city}</p>

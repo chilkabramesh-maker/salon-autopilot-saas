@@ -31,10 +31,169 @@ export const IntegratedSalonLogo: React.FC<{
   onDarkBg = false,
 }) => {
   const [logoError, setLogoError] = React.useState(false);
+  const [processedSrc, setProcessedSrc] = React.useState<string | null>(null);
+  const [darkFilterStyle, setDarkFilterStyle] = React.useState<string | undefined>(undefined);
 
   React.useEffect(() => {
     setLogoError(false);
-  }, [salon.logo_url]);
+    setProcessedSrc(null);
+    setDarkFilterStyle(undefined);
+
+    const src = salon.logo_url;
+    if (!src || typeof window === 'undefined') return;
+
+    let cancelled = false;
+    const corsFallbackFilter =
+      'drop-shadow(0 0 1px rgba(255, 255, 255, 0.65)) drop-shadow(0 2px 8px rgba(255, 255, 255, 0.2))';
+
+    const img = new Image();
+    const isInline = src.startsWith('data:') || src.startsWith('blob:');
+    if (!isInline) {
+      img.crossOrigin = 'anonymous';
+    }
+
+    img.onload = () => {
+      if (cancelled) return;
+      const natW = img.naturalWidth || img.width;
+      const natH = img.naturalHeight || img.height;
+      if (!natW || !natH) return;
+
+      const maxDim = 512;
+      const scale = Math.min(1, maxDim / Math.max(natW, natH));
+      const w = Math.max(1, Math.round(natW * scale));
+      const h = Math.max(1, Math.round(natH * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      ctx.drawImage(img, 0, 0, w, h);
+
+      try {
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const data = imageData.data;
+
+        const isOpaqueWhite = (idx: number) =>
+          data[idx + 3] > 240 && data[idx] > 235 && data[idx + 1] > 235 && data[idx + 2] > 235;
+        const isNearWhite = (idx: number) =>
+          data[idx + 3] > 200 && data[idx] > 230 && data[idx + 1] > 230 && data[idx + 2] > 230;
+
+        // Step A: Inspect outer edge/corner pixels; strip contiguous opaque white box if present
+        let edgeTotal = 0;
+        let edgeWhite = 0;
+        const seedQueue: number[] = [];
+        const visited = new Uint8Array(w * h);
+
+        const trySeed = (x: number, y: number) => {
+          const p = y * w + x;
+          const idx = p * 4;
+          edgeTotal++;
+          if (isOpaqueWhite(idx)) {
+            edgeWhite++;
+            if (!visited[p]) {
+              visited[p] = 1;
+              seedQueue.push(p);
+            }
+          }
+        };
+
+        for (let x = 0; x < w; x++) {
+          trySeed(x, 0);
+          if (h > 1) trySeed(x, h - 1);
+        }
+        for (let y = 1; y < h - 1; y++) {
+          trySeed(0, y);
+          if (w > 1) trySeed(w - 1, y);
+        }
+
+        let strippedAny = false;
+        if (edgeTotal > 0 && edgeWhite / edgeTotal >= 0.55 && seedQueue.length > 0) {
+          let head = 0;
+          while (head < seedQueue.length) {
+            const p = seedQueue[head++];
+            const idx = p * 4;
+            data[idx + 3] = 0;
+            strippedAny = true;
+
+            const x = p % w;
+            const y = (p - x) / w;
+            if (x > 0) {
+              const np = p - 1;
+              if (!visited[np] && isNearWhite(np * 4)) {
+                visited[np] = 1;
+                seedQueue.push(np);
+              }
+            }
+            if (x + 1 < w) {
+              const np = p + 1;
+              if (!visited[np] && isNearWhite(np * 4)) {
+                visited[np] = 1;
+                seedQueue.push(np);
+              }
+            }
+            if (y > 0) {
+              const np = p - w;
+              if (!visited[np] && isNearWhite(np * 4)) {
+                visited[np] = 1;
+                seedQueue.push(np);
+              }
+            }
+            if (y + 1 < h) {
+              const np = p + w;
+              if (!visited[np] && isNearWhite(np * 4)) {
+                visited[np] = 1;
+                seedQueue.push(np);
+              }
+            }
+          }
+        }
+
+        if (strippedAny) {
+          ctx.putImageData(imageData, 0, 0);
+          setProcessedSrc(canvas.toDataURL('image/png'));
+        }
+
+        // Step B: Measure average perceived luminance across remaining visible pixels (alpha > 40)
+        let totalLuminance = 0;
+        let visibleCount = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 40) {
+            totalLuminance += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            visibleCount++;
+          }
+        }
+
+        if (onDarkBg) {
+          const avgL = visibleCount > 0 ? totalLuminance / visibleCount : 128;
+          if (avgL < 115) {
+            setDarkFilterStyle('invert(1) hue-rotate(180deg) brightness(1.1) contrast(1.06)');
+          } else if (avgL < 165) {
+            setDarkFilterStyle('brightness(1.35) contrast(1.1) drop-shadow(0 0 10px rgba(255, 255, 255, 0.22))');
+          } else {
+            setDarkFilterStyle('drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55))');
+          }
+        }
+      } catch {
+        // CORS tainted canvas fallback
+        if (!cancelled && onDarkBg) {
+          setDarkFilterStyle(corsFallbackFilter);
+        }
+      }
+    };
+
+    img.onerror = () => {
+      if (!cancelled && onDarkBg && !isInline) {
+        setDarkFilterStyle(corsFallbackFilter);
+      }
+    };
+
+    img.src = src;
+    return () => {
+      cancelled = true;
+    };
+  }, [salon.logo_url, onDarkBg]);
 
   const initials =
     salon.name
@@ -45,19 +204,18 @@ export const IntegratedSalonLogo: React.FC<{
       .join('') || 'SL';
 
   if (salon.logo_url && !logoError) {
-    const isDarkInk = salon.logo_is_dark_ink !== false;
-    const shouldBlend = !onDarkBg && salon.logo_blend_white !== false;
-    const darkSurfaceFilter = onDarkBg && isDarkInk ? 'brightness-0 invert drop-shadow-sm' : '';
+    const shouldBlend = !onDarkBg && !processedSrc && salon.logo_blend_white !== false;
     return (
       <div className="inline-flex items-center flex-shrink-0 bg-transparent border-0 p-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={salon.logo_url}
+          src={processedSrc || salon.logo_url}
           alt={salon.name}
           onError={() => setLogoError(true)}
-          className={`${logoHeightClass} object-contain bg-transparent border-0 shadow-none ${
-            shouldBlend ? 'mix-blend-multiply dark:brightness-0 dark:invert' : ''
-          } ${darkSurfaceFilter}`}
+          style={onDarkBg && darkFilterStyle ? { filter: darkFilterStyle } : undefined}
+          className={`${logoHeightClass} object-contain bg-transparent border-0 shadow-none transition-[filter] duration-200 ${
+            onDarkBg ? 'print:[filter:none]' : ''
+          } ${shouldBlend ? 'mix-blend-multiply dark:brightness-0 dark:invert' : ''}`}
         />
       </div>
     );
@@ -162,18 +320,37 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
             : 'border-slate-300 bg-white hover:border-slate-400'
         }`}
       >
-        <div className="px-2 py-1 flex items-center justify-center min-w-[64px]">
-          <SalonMonogram
-            salon={{
-              name: salonName || 'Salon',
-              logo_url: logoUrl,
-              primary_color: primaryColor,
-              logo_blend_white: blendWhite,
-            }}
-            sizeClass={compact ? 'w-14 h-14' : 'w-16 h-16'}
-            logoHeightClass="h-14 w-auto max-w-[170px]"
-            textClass="text-lg"
-          />
+        <div className="flex items-center gap-2.5 flex-shrink-0">
+          <div className="px-2 py-1 flex items-center justify-center min-w-[64px]">
+            <SalonMonogram
+              salon={{
+                name: salonName || 'Salon',
+                logo_url: logoUrl,
+                primary_color: primaryColor,
+                logo_blend_white: blendWhite,
+              }}
+              sizeClass={compact ? 'w-14 h-14' : 'w-16 h-16'}
+              logoHeightClass="h-14 w-auto max-w-[170px]"
+              textClass="text-lg"
+            />
+          </div>
+          <div className="px-3 py-2 rounded-xl bg-[#0B0D12] border border-slate-800 flex flex-col items-center justify-center min-w-[96px] gap-1">
+            <SalonMonogram
+              salon={{
+                name: salonName || 'Salon',
+                logo_url: logoUrl,
+                primary_color: primaryColor,
+                logo_blend_white: blendWhite,
+              }}
+              sizeClass={compact ? 'w-10 h-10' : 'w-12 h-12'}
+              logoHeightClass="h-10 w-auto max-w-[140px]"
+              textClass="text-sm"
+              onDarkBg
+            />
+            <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+              Dark Header
+            </span>
+          </div>
         </div>
 
         <div className="flex-1 text-center sm:text-left space-y-1">
