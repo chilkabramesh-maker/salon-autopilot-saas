@@ -132,6 +132,8 @@ export interface Salon {
   min_referral_bill_inr?: number;
   on_time_bonus_enabled?: boolean;
   on_time_bonus_text?: string;
+  gstin?: string;
+  max_receptionist_discount_inr?: number;
 }
 
 export interface SalonPackage {
@@ -306,6 +308,18 @@ export interface Booking {
   checkin_pin?: string;
   checkin_method?: 'google_lens' | 'in_app_scanner' | 'desk_code_pin' | 'reception_customer_pin' | 'mirror_qr';
   on_time_bonus_earned?: boolean;
+  gross_service_total?: number;
+  desk_discount_amount?: number;
+  desk_discount_reason?: string;
+  gst_amount?: number;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  customer_gstin?: string;
+  payment_split?: Array<{ method: 'Cash' | 'Shop UPI' | 'Card'; amount: number }>;
+  invoice_locked?: boolean;
+  invoice_number?: string;
+  settled_at?: string;
+  added_service_ids?: string[];
 }
 
 export interface LoyaltyAuditEntry {

@@ -1555,6 +1555,104 @@ class MockStore {
     return booking;
   }
 
+  public addMidServiceToBooking(bookingId: string, serviceId: string): Booking | null {
+    const booking = this.state.bookings.find((b) => b.id === bookingId);
+    if (!booking || booking.invoice_locked || booking.status === 'completed') return null;
+
+    const srv = this.state.services.find((s) => s.id === serviceId);
+    if (!srv) return null;
+
+    const salon = this.state.salons.find((s) => s.id === booking.salon_id) || this.state.salons[0];
+    const gstPct = salon.gst_percent ?? 0;
+
+    booking.service_ids = [...booking.service_ids, srv.id];
+    booking.service_names = [...booking.service_names, srv.name];
+    booking.added_service_ids = [...(booking.added_service_ids || []), srv.id];
+    booking.duration_minutes = (booking.duration_minutes || 0) + (srv.duration_minutes || 15);
+
+    const addedTotal = srv.price + Math.round((srv.price * gstPct) / 100);
+    booking.total_price = Math.max(0, (booking.total_price || 0) + addedTotal);
+
+    if (booking.status === 'in_chair' && booking.timer_end_at) {
+      const currentEnd = new Date(booking.timer_end_at).getTime();
+      const base = Math.max(Date.now(), Number.isNaN(currentEnd) ? Date.now() : currentEnd);
+      booking.timer_end_at = new Date(base + (srv.duration_minutes || 15) * 60000).toISOString();
+    }
+
+    this.addLog(
+      booking.salon_id,
+      `Mid-Service Add-On: +${srv.name} (₹${srv.price}) added to ${booking.customer_name} on Chair #${booking.chair_number}`,
+      'completion',
+      booking.chair_number
+    );
+    this.saveToLocalStorage();
+    return booking;
+  }
+
+  public settleChairInvoice(params: {
+    bookingId: string;
+    grossTotal: number;
+    promoDiscount: number;
+    deskDiscount: number;
+    deskDiscountReason?: string;
+    gstAmount: number;
+    cgstAmount: number;
+    sgstAmount: number;
+    totalInvoiceValue: number;
+    onlineAdvancePaid: number;
+    netBalanceDue: number;
+    customerGstin?: string;
+    paymentSplit: Array<{ method: 'Cash' | 'Shop UPI' | 'Card'; amount: number }>;
+    ownerPinAuthorized?: boolean;
+  }): { success: boolean; booking?: Booking; loyaltyRecord?: LoyaltyRecord | null; message: string } {
+    const booking = this.state.bookings.find((b) => b.id === params.bookingId);
+    if (!booking) return { success: false, message: 'Booking not found.' };
+    if (booking.invoice_locked) {
+      return { success: false, booking, message: 'Invoice is SETTLED_LOCKED and cannot be modified.' };
+    }
+
+    const splitSum = params.paymentSplit.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    if (params.netBalanceDue > 0 && Math.abs(splitSum - params.netBalanceDue) > 1) {
+      return {
+        success: false,
+        message: `Counter payment split (₹${splitSum}) must equal Net Balance Due (₹${params.netBalanceDue}).`,
+      };
+    }
+
+    booking.gross_service_total = params.grossTotal;
+    booking.discount_amount = params.promoDiscount + params.deskDiscount;
+    booking.desk_discount_amount = params.deskDiscount;
+    booking.desk_discount_reason = params.deskDiscountReason || (params.deskDiscount > 0 ? 'Round-Off' : undefined);
+    booking.gst_amount = params.gstAmount;
+    booking.cgst_amount = params.cgstAmount;
+    booking.sgst_amount = params.sgstAmount;
+    booking.total_price = params.totalInvoiceValue;
+    booking.customer_gstin = params.customerGstin?.trim().toUpperCase() || undefined;
+    booking.payment_split = params.paymentSplit.filter((p) => p.amount > 0);
+    booking.invoice_locked = true;
+    booking.invoice_number = `INV-${booking.id.replace(/^BK-/, '')}`;
+    booking.settled_at = new Date().toISOString();
+    booking.payment_status = 'paid_full';
+    if (params.deskDiscount > 0) {
+      booking.price_override_reason = `${booking.desk_discount_reason} (-₹${params.deskDiscount}${params.ownerPinAuthorized ? ' • Owner PIN Auth' : ''})`;
+    }
+
+    const completed = this.completeChairAutopilot(booking.id);
+    if (!completed) {
+      return { success: false, message: 'Failed to finalize chair session.' };
+    }
+
+    const loyaltyRecord = this.checkLoyalty(completed.salon_id, completed.customer_phone);
+    this.saveToLocalStorage();
+
+    return {
+      success: true,
+      booking: completed,
+      loyaltyRecord,
+      message: `Invoice ${completed.invoice_number} settled & locked (SETTLED_LOCKED).`,
+    };
+  }
+
   public fastForwardChairTimer(bookingId: string): Booking | null {
     const booking = this.state.bookings.find((b) => b.id === bookingId);
     if (!booking) return null;

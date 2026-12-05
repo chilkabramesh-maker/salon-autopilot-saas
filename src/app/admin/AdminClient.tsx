@@ -456,12 +456,34 @@ function AdminDashboardContent() {
       ? lowStockList.map((i) => `${i.name} (${i.stock_units} left)`).join(', ')
       : 'All products stocked';
 
+  const pineLabsTotal = todayValidBookings
+    .filter((b) => b.payment_status === 'verified_paid' || b.payment_status === 'advance_paid')
+    .reduce((sum, b) => sum + (b.amount_paid_online || b.total_price || 0), 0);
+  const splitTotals = todayValidBookings.reduce(
+    (acc, b) => {
+      (b.payment_split || []).forEach((p) => {
+        if (p.method === 'Shop UPI') acc.upi += p.amount;
+        else if (p.method === 'Cash') acc.cash += p.amount;
+        else if (p.method === 'Card') acc.card += p.amount;
+      });
+      acc.cgst += b.cgst_amount || 0;
+      acc.sgst += b.sgst_amount || 0;
+      acc.deskDiscount += b.desk_discount_amount || 0;
+      return acc;
+    },
+    { upi: 0, cash: 0, card: 0, cgst: 0, sgst: 0, deskDiscount: 0 }
+  );
+
   const closingReportText = [
     `📊 *NIGHTLY CLOSING REPORT — ${salon.name}*`,
     `📅 Date: ${todayStr} (${salon.city})`,
     `━━━━━━━━━━━━━━━━━━`,
     `👥 Total Clients Served: *${todayClientsServed}*`,
     `💰 Total Revenue: *${formatINR(todayClosingRevenue)}*`,
+    `💳 Pine Labs Online: *${formatINR(pineLabsTotal)}* | Shop UPI: *${formatINR(splitTotals.upi)}*`,
+    `💵 Desk Cash: *${formatINR(splitTotals.cash)}* | Card: *${formatINR(splitTotals.card)}*`,
+    `🏛️ CGST/SGST Collected: *${formatINR(splitTotals.cgst + splitTotals.sgst)}* (CGST ${formatINR(splitTotals.cgst)} + SGST ${formatINR(splitTotals.sgst)})`,
+    `🏷️ Desk Round-Offs & Discounts: *${formatINR(splitTotals.deskDiscount)}*`,
     `🚶 Walk-Ins: *${todayWalkInCount}* | 📱 Online: *${todayOnlineCount}*`,
     `🏆 Top Performer: *${topStaffSummary}*`,
     `📦 Low Stock Alerts (${lowStockList.length}): ${lowStockSummary}`,
@@ -805,6 +827,7 @@ function AdminDashboardContent() {
                 salon={salon}
                 bookings={bookings}
                 staff={staff}
+                services={services}
                 logs={logs}
                 searchQuery={searchQuery}
                 actorRole={loginRole}
@@ -962,6 +985,42 @@ function AdminDashboardContent() {
                         />
                       </div>
                     </div>
+
+                    {/* Salon GSTIN & Max Receptionist Discount Limit */}
+                    <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Salon GSTIN (Optional Tax Invoice)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={15}
+                          value={salon.gstin || ''}
+                          onChange={(e) =>
+                            handleUpdateSalonSettings({ gstin: e.target.value.toUpperCase() })
+                          }
+                          placeholder="e.g. 36AABCU9603R1ZM"
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Max Receptionist Discount / Round-Off Limit (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={5000}
+                          value={salon.max_receptionist_discount_inr ?? 150}
+                          onChange={(e) =>
+                            handleUpdateSalonSettings({
+                              max_receptionist_discount_inr: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   {/* Salon Logo Uploader */}
@@ -1035,13 +1094,22 @@ function AdminDashboardContent() {
                       const wb = XLSX.utils.book_new();
                       const rows = bookings.map((b) => ({
                         Booking_ID: b.id,
+                        Invoice_No: b.invoice_number || '',
+                        Invoice_Locked: b.invoice_locked ? 'SETTLED_LOCKED' : 'OPEN',
                         Date: b.booking_date,
                         Time: b.booking_time,
                         Customer: b.customer_name,
                         Phone: b.customer_phone,
+                        Salon_GSTIN: salon.gstin || '',
+                        Customer_GSTIN: b.customer_gstin || '',
                         Services: b.service_names.join(', '),
                         Chair: b.chair_number,
+                        Gross_Total: b.gross_service_total ?? b.total_price,
+                        Desk_Discount: b.desk_discount_amount || 0,
+                        CGST: b.cgst_amount || 0,
+                        SGST: b.sgst_amount || 0,
                         Total_Amount: b.total_price,
+                        Payment_Split: (b.payment_split || []).map((p) => `${p.method}:${p.amount}`).join(' | '),
                         Payment_Status: b.payment_status || 'pay_at_salon',
                         Status: b.status,
                       }));

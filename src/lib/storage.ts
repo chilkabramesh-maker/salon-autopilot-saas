@@ -676,6 +676,71 @@ export async function performReceptionCheckIn(params: {
   return res;
 }
 
+export async function addMidServiceToChair(bookingId: string, serviceId: string): Promise<Booking | null> {
+  const updated = mockStore.addMidServiceToBooking(bookingId, serviceId);
+  if (updated && isSupabaseConfigured && supabase) {
+    try {
+      await Promise.race([
+        supabase
+          .from('appointments')
+          .update({
+            service_ids: updated.service_ids,
+            service_names: updated.service_names,
+            duration_minutes: updated.duration_minutes,
+            total_price: updated.total_price,
+            timer_end_at: updated.timer_end_at,
+          })
+          .eq('id', updated.id),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    } catch {
+      // fallback
+    }
+  }
+  return updated;
+}
+
+export async function settleChairBilling(params: {
+  bookingId: string;
+  grossTotal: number;
+  promoDiscount: number;
+  deskDiscount: number;
+  deskDiscountReason?: string;
+  gstAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  totalInvoiceValue: number;
+  onlineAdvancePaid: number;
+  netBalanceDue: number;
+  customerGstin?: string;
+  paymentSplit: Array<{ method: 'Cash' | 'Shop UPI' | 'Card'; amount: number }>;
+  ownerPinAuthorized?: boolean;
+}) {
+  const res = mockStore.settleChairInvoice(params);
+  if (res.success && res.booking && isSupabaseConfigured && supabase) {
+    try {
+      await Promise.race([
+        supabase
+          .from('appointments')
+          .update({
+            status: 'completed',
+            total_price: res.booking.total_price,
+            discount_amount: res.booking.discount_amount,
+            payment_status: 'paid_full',
+            completed_at: res.booking.completed_at,
+            timer_end_at: res.booking.timer_end_at,
+            price_override_reason: res.booking.price_override_reason,
+          })
+          .eq('id', res.booking.id),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    } catch {
+      // fallback
+    }
+  }
+  return res;
+}
+
 export async function getSalonBookings(salonId: string, date?: string): Promise<Booking[]> {
   if (isSupabaseConfigured && supabase) {
     try {
