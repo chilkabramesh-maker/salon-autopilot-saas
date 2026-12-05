@@ -4,13 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { Salon, Booking, AutopilotLog, Staff, Service } from '@/types';
 import { 
   fastForwardChairTimer, 
-  completeChairAutopilot, 
+  markServiceFinishedPending,
   verifyArrivalAndStartChair,
   updateBookingStatus,
-  addCashAuditEntry,
-  addMidServiceToChair
+  addCashAuditEntry
 } from '@/lib/storage';
-import { QuickCheckoutDrawer } from './QuickCheckoutDrawer';
 import { formatCurrency, formatISTDateTime, maskIndianPhone, buildWhatsAppUrl, getCustomerCheckinPin } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
@@ -33,9 +31,7 @@ import {
   KeyRound,
   MessageCircle,
   Ban,
-  Receipt,
-  Plus,
-  Lock
+  Receipt
 } from 'lucide-react';
 
 interface LiveFloorTabProps {
@@ -47,24 +43,23 @@ interface LiveFloorTabProps {
   searchQuery?: string;
   actorRole?: 'master' | 'branch' | 'receptionist';
   onRefresh: () => void;
+  onOpenBilling?: (bookingId: string) => void;
 }
 
 export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
   salon,
   bookings,
   staff = [],
-  services = [],
   logs,
   searchQuery = '',
   actorRole = 'master',
   onRefresh,
+  onOpenBilling,
 }) => {
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
-  const [autoCompletingIds, setAutoCompletingIds] = useState<string[]>([]);
+  const [autoFinishingIds, setAutoFinishingIds] = useState<string[]>([]);
   const [revealedPhones, setRevealedPhones] = useState<Record<string, boolean>>({});
-  const [checkoutBooking, setCheckoutBooking] = useState<Booking | null>(null);
-  const [cardAddServiceIds, setCardAddServiceIds] = useState<Record<string, string>>({});
 
   const toggleRevealPhone = (bookingId: string) => {
     setRevealedPhones((prev) => ({ ...prev, [bookingId]: !prev[bookingId] }));
@@ -84,28 +79,25 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
     const expired = bookings.filter(
       (b) =>
         b.status === 'in_chair' &&
+        !b.service_finished &&
         b.timer_end_at &&
         new Date(b.timer_end_at).getTime() <= nowMs &&
-        !autoCompletingIds.includes(b.id)
+        !autoFinishingIds.includes(b.id)
     );
 
     if (expired.length > 0) {
       expired.forEach(async (b) => {
-        setAutoCompletingIds((prev) => [...prev, b.id]);
-        await completeChairAutopilot(b.id);
-        try {
-          confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
-        } catch {
-          // ignore
-        }
+        setAutoFinishingIds((prev) => [...prev, b.id]);
+        await markServiceFinishedPending(b.id);
         onRefresh();
       });
     }
-  }, [mounted, nowMs, bookings, autoCompletingIds, onRefresh]);
+  }, [mounted, nowMs, bookings, autoFinishingIds, onRefresh]);
 
   const handleFastForward = async (bookingId: string) => {
     await fastForwardChairTimer(bookingId);
     onRefresh();
+    onOpenBilling?.(bookingId);
   };
 
   const handleSeatConfirmed = async (bookingId: string) => {
@@ -293,73 +285,45 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                             ARRIVED • In Chair #{chairNum}
                           </span>
                         )}
-                        {(active.payment_status === 'verified_paid' || active.payment_status === 'advance_paid' || active.payment_status === 'paid_full') ? (
+                        {active.service_finished || (mounted && secsLeft === 0) ? (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                              <Clock className="w-3 h-3" />
+                              Service Finished — Payment Pending
+                            </span>
+                          ) : (active.payment_status === 'verified_paid' || active.payment_status === 'advance_paid') ? (
                             <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
                               <ShieldCheck className="w-3 h-3" />
-                              VERIFIED PAID (Pine Labs){active.transaction_id || active.pine_payment_id ? ` • Txn: ${active.transaction_id || active.pine_payment_id}` : ''}
+                              Online Advance Paid
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
                               <Clock className="w-3 h-3" />
-                              Pay at Salon (Due at Desk)
+                              Payment Pending
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* 1-Tap Mid-Service Add-On directly on Chair Card */}
-                      {services.length > 0 && !active.invoice_locked && (
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={cardAddServiceIds[active.id] || ''}
-                            onChange={(e) =>
-                              setCardAddServiceIds((prev) => ({ ...prev, [active.id]: e.target.value }))
-                            }
-                            aria-label="Add Mid-Service Upsell"
-                            className="flex-1 min-w-0 min-h-[38px] px-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-800"
-                          >
-                            <option value="">+ Add Service...</option>
-                            {services.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.name} ({formatCurrency(s.price, salon)})
-                                </option>
-                              ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={!cardAddServiceIds[active.id]}
-                            onClick={async () => {
-                              const sid = cardAddServiceIds[active.id];
-                              if (!sid) return;
-                              await addMidServiceToChair(active.id, sid);
-                              setCardAddServiceIds((prev) => ({ ...prev, [active.id]: '' }));
-                              onRefresh();
-                            }}
-                            className="min-h-[38px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-0.5 flex-shrink-0"
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span>Add</span>
-                          </button>
-                        </div>
-                      )}
-
                       <div className="grid grid-cols-1 gap-1.5">
-                        <motion.button
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => setCheckoutBooking(active)}
-                          className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
-                        >
-                          <Receipt className="w-3.5 h-3.5" />
-                          <span>Quick Checkout &amp; GST Bill</span>
-                        </motion.button>
-                        <motion.button
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => handleFastForward(active.id)}
-                          className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                        >
-                          <FastForward className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Fast-Forward Timer (Demo 2s)</span>
-                        </motion.button>
+                        {active.service_finished || (mounted && secsLeft === 0) ? (
+                          <motion.button
+                            whileTap={{ scale: 0.97 }}
+                            onClick={() => onOpenBilling?.(active.id)}
+                            className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>Collect Payment in Billing →</span>
+                          </motion.button>
+                        ) : (
+                          <motion.button
+                            whileTap={{ scale: 0.97 }}
+                            onClick={() => handleFastForward(active.id)}
+                            className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <FastForward className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Fast Forward</span>
+                          </motion.button>
+                        )}
                       </div>
                     </div>
                   ) : (
@@ -397,15 +361,15 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
                       <span className="text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
                         Awaiting Arrival
                       </span>
-                      {(b.payment_status === 'verified_paid' || b.payment_status === 'advance_paid' || b.payment_status === 'paid_full') ? (
+                      {(b.payment_status === 'verified_paid' || b.payment_status === 'advance_paid') ? (
                         <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <ShieldCheck className="w-3 h-3" />
-                          VERIFIED PAID (Pine Labs){b.transaction_id || b.pine_payment_id ? ` • Txn: ${b.transaction_id || b.pine_payment_id}` : ''}
+                          Online Advance Paid
                         </span>
                       ) : (
                         <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <Clock className="w-3 h-3" />
-                          Pay at Salon (Due at Desk)
+                          Payment Pending
                         </span>
                       )}
                       {b.rescheduled_from && (
@@ -498,47 +462,6 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
             </div>
           </div>
         )}
-
-        {/* Recently Settled & Locked GST Invoices */}
-        {bookings.some((b) => b.invoice_locked) && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-emerald-600" />
-              Settled &amp; Locked GST Invoices
-            </h3>
-            <div className="space-y-2">
-              {bookings
-                .filter((b) => b.invoice_locked)
-                .slice(0, 5)
-                .map((b) => (
-                  <div
-                    key={b.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-bold text-slate-900">{b.invoice_number || b.id}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
-                          SETTLED_LOCKED
-                        </span>
-                      </div>
-                      <p className="text-slate-600 mt-0.5">
-                        {b.customer_name} • {b.service_names.join(', ')} • {formatCurrency(b.total_price, salon)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setCheckoutBooking(b)}
-                      className="min-h-[40px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
-                    >
-                      <Receipt className="w-3.5 h-3.5" />
-                      <span>View GST Invoice</span>
-                    </button>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Right 4 cols: AI Autopilot Activity Feed */}
@@ -589,14 +512,6 @@ export const LiveFloorTab: React.FC<LiveFloorTabProps> = ({
           </div>
         </div>
       </div>
-      <QuickCheckoutDrawer
-        isOpen={Boolean(checkoutBooking)}
-        onClose={() => setCheckoutBooking(null)}
-        booking={checkoutBooking}
-        salon={salon}
-        services={services}
-        onSettled={onRefresh}
-      />
     </div>
   );
 };

@@ -1565,15 +1565,31 @@ class MockStore {
     const salon = this.state.salons.find((s) => s.id === booking.salon_id) || this.state.salons[0];
     const gstPct = salon.gst_percent ?? 0;
 
+    // Lock exact unit prices of existing services before appending add-on
+    const existingPrices =
+      booking.service_prices && booking.service_prices.length === booking.service_ids.length
+        ? [...booking.service_prices]
+        : booking.service_ids.map((id, idx) => {
+            const match =
+              this.state.services.find((s) => s.id === id) ||
+              this.state.services.find((s) => s.name === booking.service_names[idx]);
+            return match?.price ?? 0;
+          });
+
     booking.service_ids = [...booking.service_ids, srv.id];
     booking.service_names = [...booking.service_names, srv.name];
+    booking.service_prices = [...existingPrices, srv.price];
     booking.added_service_ids = [...(booking.added_service_ids || []), srv.id];
     booking.duration_minutes = (booking.duration_minutes || 0) + (srv.duration_minutes || 15);
 
-    const addedTotal = srv.price + Math.round((srv.price * gstPct) / 100);
-    booking.total_price = Math.max(0, (booking.total_price || 0) + addedTotal);
+    const grossTotal = booking.service_prices.reduce((sum, p) => sum + p, 0);
+    booking.gross_service_total = grossTotal;
+    const promoDisc = booking.discount_amount || 0;
+    const taxable = Math.max(0, grossTotal - promoDisc);
+    const gstAmount = Math.round((taxable * gstPct) / 100);
+    booking.total_price = taxable + gstAmount;
 
-    if (booking.status === 'in_chair' && booking.timer_end_at) {
+    if (booking.status === 'in_chair' && !booking.service_finished && booking.timer_end_at) {
       const currentEnd = new Date(booking.timer_end_at).getTime();
       const base = Math.max(Date.now(), Number.isNaN(currentEnd) ? Date.now() : currentEnd);
       booking.timer_end_at = new Date(base + (srv.duration_minutes || 15) * 60000).toISOString();
@@ -1602,7 +1618,7 @@ class MockStore {
     onlineAdvancePaid: number;
     netBalanceDue: number;
     customerGstin?: string;
-    paymentSplit: Array<{ method: 'Cash' | 'Shop UPI' | 'Card'; amount: number }>;
+    paymentSplit: Array<{ method: 'Cash' | 'UPI' | 'Card' | 'Shop UPI'; amount: number }>;
     ownerPinAuthorized?: boolean;
   }): { success: boolean; booking?: Booking; loyaltyRecord?: LoyaltyRecord | null; message: string } {
     const booking = this.state.bookings.find((b) => b.id === params.bookingId);
@@ -1630,8 +1646,12 @@ class MockStore {
     booking.customer_gstin = params.customerGstin?.trim().toUpperCase() || undefined;
     booking.payment_split = params.paymentSplit.filter((p) => p.amount > 0);
     booking.invoice_locked = true;
-    booking.invoice_number = `INV-${booking.id.replace(/^BK-/, '')}`;
+    const settledCount = this.state.bookings.filter(
+      (b) => b.salon_id === booking.salon_id && b.invoice_locked
+    ).length;
+    booking.invoice_number = `INV-${new Date().getFullYear()}-${String(1001 + settledCount).padStart(4, '0')}`;
     booking.settled_at = new Date().toISOString();
+    booking.service_finished = true;
     booking.payment_status = 'paid_full';
     if (params.deskDiscount > 0) {
       booking.price_override_reason = `${booking.desk_discount_reason} (-₹${params.deskDiscount}${params.ownerPinAuthorized ? ' • Owner PIN Auth' : ''})`;
@@ -1657,14 +1677,26 @@ class MockStore {
     const booking = this.state.bookings.find((b) => b.id === bookingId);
     if (!booking) return null;
     const now = Date.now();
+    const isoNow = new Date(now).toISOString();
     booking.arrival_verified = true;
     booking.status = 'in_chair';
+    booking.service_finished = true;
     if (!booking.started_at) {
       booking.started_at = new Date(now - 60000).toISOString();
     }
-    booking.timer_end_at = new Date(now + 2200).toISOString();
+    booking.timer_end_at = isoNow;
+    this.addLog(
+      booking.salon_id,
+      `Service Finished — Payment Pending on Chair #${booking.chair_number} (${booking.customer_name})`,
+      'completion',
+      booking.chair_number
+    );
     this.saveToLocalStorage();
     return booking;
+  }
+
+  public markServiceFinishedPendingPayment(bookingId: string): Booking | null {
+    return this.fastForwardChairTimer(bookingId);
   }
 
   /**
@@ -2174,6 +2206,17 @@ class MockStore {
       activeStaffList.find((st) => st.chair_number === assignedChair) ||
       activeStaffList[0];
 
+    const resolvedPrices =
+      bookingData.service_prices && bookingData.service_prices.length === bookingData.service_ids.length
+        ? bookingData.service_prices
+        : bookingData.service_ids.map((id, idx) => {
+            const match =
+              this.state.services.find((s) => s.id === id) ||
+              this.state.services.find((s) => s.name === bookingData.service_names[idx]);
+            return match?.price ?? 0;
+          });
+    const resolvedGross = resolvedPrices.reduce((sum, p) => sum + p, 0);
+
     const newBooking: Booking = {
       ...bookingData,
       id: `BK-${prefix}-${randomSuffix}`,
@@ -2181,6 +2224,8 @@ class MockStore {
       staff_id: bookingData.staff_id || resolvedStaff?.id,
       staff_name: bookingData.staff_name || resolvedStaff?.name,
       staff_tier: bookingData.staff_tier || resolvedStaff?.tier,
+      service_prices: resolvedPrices,
+      gross_service_total: resolvedGross > 0 ? resolvedGross : bookingData.gross_service_total,
       arrival_verified: bookingData.is_walkin ? true : false,
       fraud_flag: fraudFlag,
       created_at: new Date(now).toISOString(),

@@ -37,6 +37,7 @@ import { RetentionTab } from '@/components/admin/RetentionTab';
 import { SmartQRKitTab } from '@/components/admin/SmartQRKitTab';
 import { TeamTab } from '@/components/admin/TeamTab';
 import { StockTab } from '@/components/admin/StockTab';
+import { BillingTab } from '@/components/admin/BillingTab';
 import { ServiceManagerPanel } from '@/components/admin/ServiceManagerPanel';
 import { ProductSuppliersPanel } from '@/components/admin/ProductSuppliersPanel';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
@@ -68,10 +69,11 @@ import {
   Lock,
   Shield,
   EyeOff,
-  Eye
+  Eye,
+  Receipt
 } from 'lucide-react';
 
-type AdminTab = 'floor' | 'retention' | 'qr' | 'team' | 'stock' | 'settings';
+type AdminTab = 'floor' | 'team' | 'retention' | 'qr' | 'stock' | 'billing' | 'settings';
 
 function AdminDashboardContent() {
   const searchParams = useSearchParams();
@@ -84,6 +86,7 @@ function AdminDashboardContent() {
   const [brandBranches, setBrandBranches] = useState<Salon[]>([]);
   const [branchScope, setBranchScope] = useState<string>('');
   const [activeTab, setActiveTab] = useState<AdminTab>('floor');
+  const [selectedBillingId, setSelectedBillingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showQuickWalkIn, setShowQuickWalkIn] = useState(false);
@@ -267,15 +270,15 @@ function AdminDashboardContent() {
       } else if (e.key === '1') {
         setActiveTab('floor');
       } else if (e.key === '2') {
-        setActiveTab('retention');
-      } else if (e.key === '3') {
-        setActiveTab('qr');
-      } else if (e.key === '4') {
         setActiveTab('team');
+      } else if (e.key === '3') {
+        setActiveTab('retention');
+      } else if (e.key === '4') {
+        setActiveTab('qr');
       } else if (e.key === '5') {
         setActiveTab('stock');
       } else if (e.key === '6') {
-        setActiveTab('settings');
+        setActiveTab('billing');
       } else if (e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setShowQuickWalkIn(true);
@@ -398,13 +401,16 @@ function AdminDashboardContent() {
   ).length;
 
   const isReceptionist = loginRole === 'receptionist';
+  const pendingBillsCount = bookings.filter(
+    (b) => !b.invoice_locked && b.status !== 'cancelled' && b.status !== 'completed'
+  ).length;
   const TABS: { id: AdminTab; keyHint: string; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'floor', keyHint: '1', label: 'Live Floor', shortLabel: 'Floor', icon: <Armchair className="w-4 h-4" />, badge: activeChairsCount },
-    ...(!isReceptionist && salon.feature_flags.enable_loyalty ? [{ id: 'retention' as const, keyHint: '2', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount }] : []),
-    ...(!isReceptionist ? [{ id: 'qr' as const, keyHint: '3', label: 'Smart QR Kit', shortLabel: 'QR Kit', icon: <QrCode className="w-4 h-4" /> }] : []),
-    ...(salon.feature_flags.enable_staff_tiers ? [{ id: 'team' as const, keyHint: '4', label: isReceptionist ? 'Staff Attendance' : 'Team & Salary', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> }] : []),
-    ...(!isReceptionist && salon.feature_flags.enable_inventory ? [{ id: 'stock' as const, keyHint: '5', label: 'Stock & Auto-Deduct', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount }] : []),
-    ...(!isReceptionist ? [{ id: 'settings' as const, keyHint: '6', label: 'Menu & Settings', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> }] : []),
+    ...(salon.feature_flags.enable_staff_tiers ? [{ id: 'team' as const, keyHint: '2', label: isReceptionist ? 'Staff Attendance' : 'Team & Salary', shortLabel: 'Team', icon: <Users className="w-4 h-4" /> }] : []),
+    ...(!isReceptionist && salon.feature_flags.enable_loyalty ? [{ id: 'retention' as const, keyHint: '3', label: 'Retention CRM', shortLabel: 'Loyalty', icon: <Gift className="w-4 h-4" />, badge: vipReadyCount }] : []),
+    ...(!isReceptionist ? [{ id: 'qr' as const, keyHint: '4', label: 'Smart QR Kit', shortLabel: 'QR Kit', icon: <QrCode className="w-4 h-4" /> }] : []),
+    ...(!isReceptionist && salon.feature_flags.enable_inventory ? [{ id: 'stock' as const, keyHint: '5', label: 'Stock', shortLabel: 'Stock', icon: <Package className="w-4 h-4" />, badge: lowStockCount }] : []),
+    { id: 'billing', keyHint: '6', label: 'Billing', shortLabel: 'Billing', icon: <Receipt className="w-4 h-4" />, badge: pendingBillsCount },
   ];
 
   const handleTogglePauseBookings = async () => {
@@ -456,22 +462,18 @@ function AdminDashboardContent() {
       ? lowStockList.map((i) => `${i.name} (${i.stock_units} left)`).join(', ')
       : 'All products stocked';
 
-  const pineLabsTotal = todayValidBookings
-    .filter((b) => b.payment_status === 'verified_paid' || b.payment_status === 'advance_paid')
-    .reduce((sum, b) => sum + (b.amount_paid_online || b.total_price || 0), 0);
   const splitTotals = todayValidBookings.reduce(
     (acc, b) => {
       (b.payment_split || []).forEach((p) => {
-        if (p.method === 'Shop UPI') acc.upi += p.amount;
+        if (p.method === 'UPI' || p.method === 'Shop UPI') acc.upi += p.amount;
         else if (p.method === 'Cash') acc.cash += p.amount;
         else if (p.method === 'Card') acc.card += p.amount;
       });
       acc.cgst += b.cgst_amount || 0;
       acc.sgst += b.sgst_amount || 0;
-      acc.deskDiscount += b.desk_discount_amount || 0;
       return acc;
     },
-    { upi: 0, cash: 0, card: 0, cgst: 0, sgst: 0, deskDiscount: 0 }
+    { upi: 0, cash: 0, card: 0, cgst: 0, sgst: 0 }
   );
 
   const closingReportText = [
@@ -480,10 +482,8 @@ function AdminDashboardContent() {
     `━━━━━━━━━━━━━━━━━━`,
     `👥 Total Clients Served: *${todayClientsServed}*`,
     `💰 Total Revenue: *${formatINR(todayClosingRevenue)}*`,
-    `💳 Pine Labs Online: *${formatINR(pineLabsTotal)}* | Shop UPI: *${formatINR(splitTotals.upi)}*`,
-    `💵 Desk Cash: *${formatINR(splitTotals.cash)}* | Card: *${formatINR(splitTotals.card)}*`,
-    `🏛️ CGST/SGST Collected: *${formatINR(splitTotals.cgst + splitTotals.sgst)}* (CGST ${formatINR(splitTotals.cgst)} + SGST ${formatINR(splitTotals.sgst)})`,
-    `🏷️ Desk Round-Offs & Discounts: *${formatINR(splitTotals.deskDiscount)}*`,
+    `📱 Total UPI: *${formatINR(splitTotals.upi)}* | 💳 Total Card: *${formatINR(splitTotals.card)}* | 💵 Total Cash: *${formatINR(splitTotals.cash)}*`,
+    `🏛️ Total GST (CGST + SGST): *${formatINR(splitTotals.cgst + splitTotals.sgst)}* (CGST ${formatINR(splitTotals.cgst)} + SGST ${formatINR(splitTotals.sgst)})`,
     `🚶 Walk-Ins: *${todayWalkInCount}* | 📱 Online: *${todayOnlineCount}*`,
     `🏆 Top Performer: *${topStaffSummary}*`,
     `📦 Low Stock Alerts (${lowStockList.length}): ${lowStockSummary}`,
@@ -655,6 +655,22 @@ function AdminDashboardContent() {
                 </div>
               )}
             </div>
+
+            {!isReceptionist && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                aria-label="Settings"
+                title="Settings"
+                className={`p-2 rounded-xl border transition-colors flex items-center justify-center ${
+                  activeTab === 'settings'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                }`}
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
 
             <Link
               href={`/${buildCrossDeviceQuery(salon)}`}
@@ -832,6 +848,10 @@ function AdminDashboardContent() {
                 searchQuery={searchQuery}
                 actorRole={loginRole}
                 onRefresh={loadAll}
+                onOpenBilling={(id) => {
+                  setSelectedBillingId(id);
+                  setActiveTab('billing');
+                }}
               />
             )}
             {activeTab === 'retention' && (
@@ -858,6 +878,16 @@ function AdminDashboardContent() {
                 salon={salon}
                 inventory={inventory}
                 searchQuery={searchQuery}
+                onRefresh={loadAll}
+              />
+            )}
+            {activeTab === 'billing' && (
+              <BillingTab
+                salon={salon}
+                bookings={bookings}
+                services={services}
+                selectedBookingId={selectedBillingId}
+                onSelectBookingId={setSelectedBillingId}
                 onRefresh={loadAll}
               />
             )}

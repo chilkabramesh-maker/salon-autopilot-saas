@@ -35,9 +35,10 @@ export const StockTab: React.FC<StockTabProps> = ({
   const [supplierModalItem, setSupplierModalItem] = useState<ProductInventory | null>(null);
   const [modalSupName, setModalSupName] = useState('');
   const [modalSupPhone, setModalSupPhone] = useState('');
-  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
-  const [editSupName, setEditSupName] = useState('');
-  const [editSupPhone, setEditSupPhone] = useState('');
+  const [editingStockId, setEditingStockId] = useState<string | null>(null);
+  const [editStockUnits, setEditStockUnits] = useState<number>(0);
+  const [editLowThreshold, setEditLowThreshold] = useState<number>(3);
+  const [editUnitCost, setEditUnitCost] = useState<number>(0);
 
   const handleRestock = async (id: string) => {
     await restockProduct(id, 5);
@@ -103,13 +104,14 @@ export const StockTab: React.FC<StockTabProps> = ({
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const handleSaveInlineSupplier = async (itemId: string) => {
-    const clean10 = editSupPhone.replace(/\D/g, '').slice(-10);
-    await updateProduct(itemId, {
-      supplier_name: editSupName.trim(),
-      supplier_whatsapp: clean10.length === 10 ? `91${clean10}` : '',
+  const handleSaveInlineStock = async (item: ProductInventory) => {
+    await updateProduct(item.id, {
+      stock_units: Math.max(0, editStockUnits),
+      max_units: Math.max(item.max_units, editStockUnits),
+      low_stock_threshold: Math.max(0, editLowThreshold),
+      unit_cost_inr: Math.max(0, editUnitCost),
     });
-    setEditingSupplierId(null);
+    setEditingStockId(null);
     onRefresh();
   };
 
@@ -143,11 +145,8 @@ export const StockTab: React.FC<StockTabProps> = ({
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
             <Package className="w-5 h-5 text-indigo-600" />
-            <span>Auto-Deducting Product Inventory (Add / Cut)</span>
+            <span>Stock</span>
           </h2>
-          <p className="text-xs text-slate-600">
-            Deducts 1 unit on chair completion • Deleting a product safely unlinks services
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -328,57 +327,73 @@ export const StockTab: React.FC<StockTabProps> = ({
               </div>
 
               <div className="pt-2 border-t border-slate-100">
-                {editingSupplierId === item.id ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={editSupName}
-                      onChange={(e) => setEditSupName(e.target.value)}
-                      placeholder="Supplier Name"
-                      className="flex-1 min-w-[110px] px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-900"
-                    />
-                    <input
-                      type="tel"
-                      maxLength={10}
-                      value={editSupPhone}
-                      onChange={(e) => setEditSupPhone(e.target.value.replace(/\D/g, ''))}
-                      placeholder="10-digit WhatsApp"
-                      className="w-32 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleSaveInlineSupplier(item.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingSupplierId(null)}
-                      className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px]"
-                    >
-                      Cancel
-                    </button>
+                {editingStockId === item.id ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Qty</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editStockUnits}
+                          onChange={(e) => setEditStockUnits(Number(e.target.value) || 0)}
+                          className="w-full px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Alert ≤</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editLowThreshold}
+                          onChange={(e) => setEditLowThreshold(Number(e.target.value) || 0)}
+                          className="w-full px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Unit Cost (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editUnitCost}
+                          onChange={(e) => setEditUnitCost(Number(e.target.value) || 0)}
+                          className="w-full px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveInlineStock(item)}
+                        className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold"
+                      >
+                        Save Stock
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingStockId(null)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
                     <span className="truncate">
-                      Supplier:{' '}
-                      <strong className="text-slate-700">
-                        {item.supplier_name || 'Not set'}
-                      </strong>
-                      {item.supplier_whatsapp ? ` (+${item.supplier_whatsapp})` : ''}
+                      Low Alert: <strong className="text-slate-700">≤ {item.low_stock_threshold} units</strong>
                     </span>
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingSupplierId(item.id);
-                        setEditSupName(item.supplier_name || '');
-                        setEditSupPhone((item.supplier_whatsapp || '').replace(/\D/g, '').slice(-10));
+                        setEditingStockId(item.id);
+                        setEditStockUnits(item.stock_units);
+                        setEditLowThreshold(item.low_stock_threshold);
+                        setEditUnitCost(item.unit_cost_inr);
                       }}
                       className="text-indigo-600 hover:text-indigo-800 font-semibold flex-shrink-0 ml-2"
                     >
-                      Edit Supplier
+                      Edit Stock
                     </button>
                   </div>
                 )}

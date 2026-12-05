@@ -315,11 +315,13 @@ export interface Booking {
   cgst_amount?: number;
   sgst_amount?: number;
   customer_gstin?: string;
-  payment_split?: Array<{ method: 'Cash' | 'Shop UPI' | 'Card'; amount: number }>;
+  payment_split?: Array<{ method: 'Cash' | 'UPI' | 'Card' | 'Shop UPI'; amount: number }>;
   invoice_locked?: boolean;
   invoice_number?: string;
   settled_at?: string;
   added_service_ids?: string[];
+  service_prices?: number[];
+  service_finished?: boolean;
 }
 
 export interface LoyaltyAuditEntry {

@@ -714,7 +714,7 @@ export async function settleChairBilling(params: {
   onlineAdvancePaid: number;
   netBalanceDue: number;
   customerGstin?: string;
-  paymentSplit: Array<{ method: 'Cash' | 'Shop UPI' | 'Card'; amount: number }>;
+  paymentSplit: Array<{ method: 'Cash' | 'UPI' | 'Card' | 'Shop UPI'; amount: number }>;
   ownerPinAuthorized?: boolean;
 }) {
   const res = mockStore.settleChairInvoice(params);
@@ -851,6 +851,10 @@ export async function fastForwardChairTimer(bookingId: string): Promise<Booking 
     }
   }
   return updated;
+}
+
+export async function markServiceFinishedPending(bookingId: string): Promise<Booking | null> {
+  return fastForwardChairTimer(bookingId);
 }
 
 export async function completeChairAutopilot(bookingId: string): Promise<Booking | null> {
