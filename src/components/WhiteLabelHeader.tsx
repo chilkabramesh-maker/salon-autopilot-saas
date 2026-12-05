@@ -26,13 +26,11 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
         <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
           {salon.logo_url ? (
             <div className="flex items-center gap-2 min-w-0">
-              <div className={salon.logo_is_dark_ink ? 'bg-white/95 px-2.5 py-1 rounded-xl shadow-xs' : ''}>
-                <SalonMonogram
-                  salon={salon}
-                  sizeClass="w-10 h-10"
-                  logoHeightClass="h-11 sm:h-12 w-auto max-w-[180px]"
-                />
-              </div>
+              <SalonMonogram
+                salon={salon}
+                sizeClass="w-10 h-10"
+                logoHeightClass="h-11 sm:h-12 w-auto max-w-[180px]"
+              />
               <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-300">
                 <MapPin className="w-3 h-3 text-slate-400" />
                 <span>{salon.city}</span>
