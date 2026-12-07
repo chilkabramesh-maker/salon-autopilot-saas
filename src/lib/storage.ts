@@ -246,6 +246,23 @@ async function syncSalonToSupabase(salon: Salon): Promise<CloudSyncStatus> {
   }
 }
 
+function toSupabaseServiceRow(s: Service) {
+  return {
+    id: s.id,
+    salon_id: s.salon_id,
+    category: s.category,
+    name: s.name,
+    description: s.description,
+    duration_minutes: s.duration_minutes,
+    price: s.price ?? 0,
+    image_url: s.image_url,
+    required_product_tags: s.required_product_tags || [],
+    linked_product_id: s.linked_product_id || null,
+    is_popular: Boolean(s.is_popular),
+    is_hidden: Boolean(s.is_hidden),
+  };
+}
+
 export async function createCustomSalon(input: {
   name: string;
   city: string;
@@ -320,7 +337,7 @@ export async function createCustomSalon(input: {
     lastCloudSyncStatus = await syncSalonToSupabase(created);
     try {
       await Promise.all([
-        supabase.from('services').upsert(services, { onConflict: 'id' }),
+        supabase.from('services').upsert(services.map(toSupabaseServiceRow), { onConflict: 'id' }),
         supabase.from('staff').upsert(staff, { onConflict: 'id' }),
         supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
       ]);
@@ -385,7 +402,7 @@ export async function syncBranchFull(input: {
     try {
       const syncStatus = await syncSalonToSupabase(updatedSalon);
       await Promise.allSettled([
-        supabase.from('services').upsert(srv, { onConflict: 'id' }),
+        supabase.from('services').upsert(srv.map(toSupabaseServiceRow), { onConflict: 'id' }),
         supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
         supabase.from('staff').upsert(stf, { onConflict: 'id' }),
       ]);
@@ -1099,7 +1116,7 @@ export async function addService(
   const created = mockStore.addService(salonId, srvData);
   if (isSupabaseConfigured && supabase) {
     try {
-      await supabase.from('services').insert([created]);
+      await supabase.from('services').insert([toSupabaseServiceRow(created)]);
     } catch {
       // fallback
     }
@@ -1264,7 +1281,7 @@ export async function addBranchToBrand(
         const staff = mockStore.getStaff(res.salon.id);
         const inv = mockStore.getInventory(res.salon.id);
         await Promise.all([
-          supabase.from('services').upsert(services, { onConflict: 'id' }),
+          supabase.from('services').upsert(services.map(toSupabaseServiceRow), { onConflict: 'id' }),
           supabase.from('staff').upsert(staff, { onConflict: 'id' }),
           supabase.from('inventory').upsert(inv, { onConflict: 'id' }),
         ]);
@@ -1371,7 +1388,7 @@ export async function bulkImportMenuAndStock(
     if (isSupabaseConfigured && supabase) {
       try {
         await Promise.all([
-          supabase.from('services').upsert(updatedServices, { onConflict: 'id' }),
+          supabase.from('services').upsert(updatedServices.map(toSupabaseServiceRow), { onConflict: 'id' }),
           supabase.from('inventory').upsert(updatedInv, { onConflict: 'id' }),
         ]);
       } catch {

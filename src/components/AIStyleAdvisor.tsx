@@ -211,13 +211,12 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
           <div className="lg:col-span-5 bg-stone-900 text-white p-5 sm:p-7 flex flex-col justify-between relative overflow-hidden">
             <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-amber-500/10 blur-2xl pointer-events-none" />
 
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="sync">
               <motion.div
                 key={`${selectedConcern}-${selectedTime}`}
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.25 }}
+                initial={{ opacity: 0.4 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.12 }}
                 className="space-y-3"
               >
                 <div className="flex items-center justify-between">

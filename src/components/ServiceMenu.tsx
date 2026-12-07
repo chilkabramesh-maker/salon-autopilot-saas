@@ -33,7 +33,26 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   const [sectionFilter, setSectionFilter] = useState<'ALL' | 'WOMEN' | 'MEN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const accentColor = salon.primary_color || '#D4AF37';
+  const rawAccent = salon.primary_color || '#D4AF37';
+  const accentColor = useMemo(() => {
+    const hex = rawAccent.replace('#', '');
+    if (hex.length !== 6) return '#D4AF37';
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    return lum < 110 ? '#D4AF37' : rawAccent;
+  }, [rawAccent]);
+
+  const accentTextColor = useMemo(() => {
+    const hex = accentColor.replace('#', '');
+    if (hex.length !== 6) return '#FFFFFF';
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    return lum > 165 ? '#111318' : '#FFFFFF';
+  }, [accentColor]);
 
   const hasGenderSections = useMemo(
     () => services.some((s) => s.section === 'WOMEN' || s.section === 'MEN'),
@@ -192,18 +211,20 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
               onClick={() => setActiveCategory(cat.label)}
               className={`min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all border flex-shrink-0 ${
                 isActive
-                  ? 'text-white border-transparent shadow-md'
+                  ? 'border-transparent shadow-md'
                   : 'bg-[#14171F] text-slate-200 border-white/10 hover:border-white/25 hover:bg-white/5'
               }`}
               style={{
                 backgroundColor: isActive ? accentColor : undefined,
+                color: isActive ? accentTextColor : undefined,
               }}
             >
               <span>{cat.label}</span>
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  isActive ? 'bg-black/25 text-white' : 'bg-white/10 text-slate-300'
+                  isActive ? 'bg-black/20' : 'bg-white/10 text-slate-300'
                 }`}
+                style={isActive ? { color: accentTextColor } : undefined}
               >
                 {cat.count}
               </span>
@@ -317,10 +338,11 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                               className={`min-h-[44px] min-w-[104px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
                                 isSelected
                                   ? 'bg-emerald-600 text-white shadow-sm'
-                                  : 'text-white border border-white/15 hover:opacity-90'
+                                  : 'border border-white/15 hover:opacity-90'
                               }`}
                               style={{
                                 backgroundColor: isSelected ? undefined : accentColor,
+                                color: isSelected ? undefined : accentTextColor,
                               }}
                             >
                               {isSelected ? (
@@ -383,8 +405,8 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
             <button
               type="button"
               onClick={onProceedToBook}
-              className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white shadow-md active:scale-95 transition-transform"
-              style={{ backgroundColor: accentColor }}
+              className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md active:scale-95 transition-transform"
+              style={{ backgroundColor: accentColor, color: accentTextColor }}
             >
               <span>Continue Booking</span>
               <CheckCircle2 className="w-4 h-4" />
