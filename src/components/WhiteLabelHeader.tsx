@@ -32,10 +32,12 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
                 logoHeightClass="h-11 sm:h-12 w-auto max-w-[180px]"
                 onDarkBg
               />
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-300">
-                <MapPin className="w-3 h-3 text-slate-400" />
-                <span>{salon.city}</span>
-              </span>
+              {salon.city && (
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-300">
+                  <MapPin className="w-3 h-3 text-slate-400" />
+                  <span>{salon.city}</span>
+                </span>
+              )}
             </div>
           ) : (
             <div className="min-w-0">
@@ -47,10 +49,12 @@ export const WhiteLabelHeader: React.FC<WhiteLabelHeaderProps> = ({
                   <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
                 </span>
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-slate-300">
-                <MapPin className="w-3 h-3 text-slate-400" />
-                <span>{salon.city}</span>
-              </div>
+              {salon.city && (
+                <div className="flex items-center gap-1 text-[11px] text-slate-300">
+                  <MapPin className="w-3 h-3 text-slate-400" />
+                  <span>{salon.city}</span>
+                </div>
+              )}
             </div>
           )}
         </div>

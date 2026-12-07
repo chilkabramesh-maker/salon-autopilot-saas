@@ -69,9 +69,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {salon.name}
         </h1>
 
-        {/* Locality SEO Subtitle */}
+        {/* Locality SEO Subtitle (deduplicated from street address) */}
         <p className="text-base sm:text-xl font-light text-stone-200 max-w-2xl mx-auto mb-2">
-          {salon.tagline}
+          {salon.address && salon.tagline && salon.tagline.toLowerCase().includes(salon.address.toLowerCase()) && salon.city
+            ? `Premier Hair, Skin & Wellness Studio in ${salon.city}`
+            : salon.tagline}
         </p>
         {salon.address && salon.address.trim() !== salon.tagline.trim() && (
           <p className="flex items-center justify-center gap-1.5 text-xs sm:text-sm text-stone-300 mb-8">
@@ -127,9 +129,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     Live Floor &amp; Priority Suites
                   </p>
                   <p className="text-xs sm:text-sm font-bold text-white">
-                    {salon.branch_label && salon.branch_label.toLowerCase().includes((salon.city || '').toLowerCase())
-                      ? salon.branch_label
-                      : `${salon.branch_label || 'Flagship Studio'} • ${salon.city}`} • {(salon.normal_chairs_count ?? salon.total_chairs)} Styling + {salon.vip_chairs_count ?? 0} VIP
+                    {(() => {
+                      const cleanBranch = (salon.branch_label || '')
+                        .replace(/^branch\s*\d+\s*[•-]?\s*/i, '')
+                        .trim();
+                      const loc =
+                        cleanBranch &&
+                        salon.city &&
+                        !cleanBranch.toLowerCase().includes(salon.city.toLowerCase()) &&
+                        cleanBranch.toLowerCase() !== salon.city.toLowerCase()
+                          ? `${cleanBranch} • ${salon.city}`
+                          : cleanBranch || salon.city || 'Flagship Studio';
+                      return `${loc} • ${salon.normal_chairs_count ?? salon.total_chairs} Styling + ${salon.vip_chairs_count ?? 0} VIP`;
+                    })()}
                   </p>
                 </div>
                 {(salon.member_discount_percent ?? 0) > 0 && (

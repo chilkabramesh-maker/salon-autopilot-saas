@@ -150,8 +150,8 @@ function SuperAdminContent() {
   const [seoSaved, setSeoSaved] = useState(false);
 
   // Pitch Mode Form
-  const [pitchName, setPitchName] = useState('RV Salons');
-  const [pitchCity, setPitchCity] = useState('Hyderabad');
+  const [pitchName, setPitchName] = useState('');
+  const [pitchCity, setPitchCity] = useState('');
   const [pitchWa, setPitchWa] = useState('');
   const [pitchOwnerWa, setPitchOwnerWa] = useState('');
   const [pitchGoogleMapsUrl, setPitchGoogleMapsUrl] = useState('');
@@ -852,7 +852,9 @@ function SuperAdminContent() {
     );
   }
 
-  const activePreset = REGIONAL_PRESETS[pitchCity] || REGIONAL_PRESETS['Hyderabad'];
+  // Dynamic localization summary (neutral blank-slate default, no hardcoded city preset)
+  const activeCurrencyCode = pitchCurrencyOverride?.currency_code || GLOBAL_COUNTRY_PRESETS[pitchCountry].currency_code;
+  const activeTaxLabel = pitchCurrencyOverride?.tax_label || GLOBAL_COUNTRY_PRESETS[pitchCountry].tax_label;
 
   // Group salons into Parent Brand -> Branches tree
   const brandGroups = Object.values(
@@ -1308,11 +1310,13 @@ function SuperAdminContent() {
 
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                   <span className="text-[10px] font-bold uppercase text-indigo-600 block">
-                    Active Regional Preset: {activePreset.label}
+                    Dynamic Localization Engine
                   </span>
-                  <p className="text-slate-900 font-semibold">{activePreset.locality}</p>
+                  <p className="text-slate-900 font-semibold">
+                    {pitchCity.trim() ? `${pitchCity.trim()} • ${activeCurrencyCode} (${activeTaxLabel})` : `Global Ready • ${activeCurrencyCode} (${activeTaxLabel})`}
+                  </p>
                   <p className="text-[11px] text-slate-600">
-                    Auto-loads {activePreset.services.length} high-converting local services &amp; SEO tags
+                    Auto-adapts city, currency, tax &amp; storefront copy from your salon brief or menu sheet
                   </p>
                 </div>
               </div>
@@ -1472,6 +1476,27 @@ function SuperAdminContent() {
                       onChange={(e) => setPitchBranchEmail(e.target.value)}
                       placeholder="e.g. hello@salon.in"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Salon City / Destination *
+                    </label>
+                    <input
+                      type="text"
+                      value={pitchCity}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPitchCity(val);
+                        const detected = detectCurrencyAndTaxFromText(val);
+                        if (detected?.country_code) {
+                          setPitchCountry(detected.country_code);
+                          setPitchCurrencyOverride(detected);
+                        }
+                      }}
+                      placeholder="e.g. Dubai, London, New York, Mumbai"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
