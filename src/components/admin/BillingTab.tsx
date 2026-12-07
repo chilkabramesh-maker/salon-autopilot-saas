@@ -738,7 +738,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-                        Manual Final Payable Amount (₹)
+                        Manual Final Payable Amount ({(salon.currency_symbol || '₹').trim()})
                       </label>
                       <input
                         type="number"
@@ -771,7 +771,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               )}
               <div className="flex justify-between text-slate-700">
                 <span>
-                  3. Plus GST ({gstPct}%{gstPct > 0 ? ` = CGST ${gstPct / 2}% (${formatCurrency(cgstAmount, salon)}) + SGST ${gstPct / 2}% (${formatCurrency(sgstAmount, salon)})` : ''})
+                  3. Plus {salon.currency_code && salon.currency_code !== 'INR' ? 'VAT / Tax' : 'GST'} ({gstPct}%{gstPct > 0 ? ` = CGST ${gstPct / 2}% (${formatCurrency(cgstAmount, salon)}) + SGST ${gstPct / 2}% (${formatCurrency(sgstAmount, salon)})` : ''})
                 </span>
                 <span className="font-bold">{formatCurrency(gstAmount, salon)}</span>
               </div>
@@ -1026,7 +1026,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                         min={0}
                         value={cashCollectInput}
                         onChange={(e) => setCashCollectInput(e.target.value)}
-                        placeholder="Enter cash amount received (₹)"
+                        placeholder={`Enter cash amount received (${(salon.currency_symbol || '₹').trim()})`}
                         className="w-full min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-sm font-black text-slate-900"
                       />
                     </div>

@@ -614,7 +614,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="text-xs font-bold text-emerald-700">₹0 extra</span>
+                      <span className="text-xs font-bold text-emerald-700">{(salon.currency_symbol || '₹').trim()}0 extra</span>
                     </div>
                   </div>
 
@@ -1000,7 +1000,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                 : 'bg-white border-stone-200 hover:border-stone-300 text-stone-800'
                             }`}
                           >
-                            <span className="text-xs font-bold block">Pay at Salon (Cash / UPI at Desk)</span>
+                            <span className="text-xs font-bold block">
+                              {!salon.country_code || salon.country_code === 'IN'
+                                ? 'Pay at Salon (Cash / UPI at Desk)'
+                                : 'Pay at Reception Desk (Cash / Card)'}
+                            </span>
                             <span className="text-[10px] text-stone-500">Settle directly after your session</span>
                           </button>
                         </div>
