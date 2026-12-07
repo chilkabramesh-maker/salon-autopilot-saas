@@ -34,6 +34,7 @@ import { REGIONAL_PRESETS } from '@/lib/regionalPresets';
 import { LUXURY_SHADE_PALETTES } from '@/lib/palettes';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import { normalizeSalon, PLAN_CATALOG, migratePlanTier, GLOBAL_COUNTRY_PRESETS, CountryPresetKey, getPlanAnnualLabel } from '@/lib/normalize';
+import { detectCurrencyAndTaxFromText, DetectedCurrencyTax } from '@/utils/menuParser';
 import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -192,6 +193,7 @@ function SuperAdminContent() {
   const [aiArchitectMessage, setAiArchitectMessage] = useState('');
   const [isExtractingInterior, setIsExtractingInterior] = useState(false);
   const [pitchCountry, setPitchCountry] = useState<CountryPresetKey>('IN');
+  const [pitchCurrencyOverride, setPitchCurrencyOverride] = useState<DetectedCurrencyTax | null>(null);
   const [pitchNormalChairs, setPitchNormalChairs] = useState(6);
   const [pitchVipChairs, setPitchVipChairs] = useState(1);
   const [pitchVipLabel, setPitchVipLabel] = useState('VIP Chair');
@@ -544,12 +546,13 @@ function SuperAdminContent() {
         vip_chairs_count: pitchVipChairs,
         vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
         vip_chair_surcharge: pitchVipSurcharge,
-        country_code: cp.country_code,
-        currency_code: cp.currency_code,
-        currency_symbol: cp.currency_symbol,
+        country_code: pitchCurrencyOverride?.country_code || cp.country_code,
+        currency_code: pitchCurrencyOverride?.currency_code || cp.currency_code,
+        currency_symbol: pitchCurrencyOverride?.currency_symbol || cp.currency_symbol,
         calling_code: cp.calling_code,
         timezone: cp.timezone,
-        tax_label: cp.tax_label,
+        tax_label: pitchCurrencyOverride?.tax_label || cp.tax_label,
+        gst_percent: pitchGstPercent,
         min_loyalty_bill_inr: cp.min_loyalty_spend,
         primary_color: pitchColor,
         secondary_color: pitchSecondaryColor,
@@ -575,7 +578,6 @@ function SuperAdminContent() {
         architect_skin: pitchArchitectSkin,
         interior_photo_url: pitchInteriorPhotoUrl || undefined,
         member_discount_percent: pitchMemberDiscount,
-        gst_percent: pitchGstPercent,
         opening_time: pitchOpeningTime,
         closing_time: pitchClosingTime,
         weekly_off_day: pitchWeeklyOff,
@@ -620,12 +622,13 @@ function SuperAdminContent() {
         vip_chairs_count: pitchVipChairs,
         vip_chair_label: pitchVipLabel.trim() || 'VIP Chair',
         vip_chair_surcharge: pitchVipSurcharge,
-        country_code: cp.country_code,
-        currency_code: cp.currency_code,
-        currency_symbol: cp.currency_symbol,
+        country_code: pitchCurrencyOverride?.country_code || cp.country_code,
+        currency_code: pitchCurrencyOverride?.currency_code || cp.currency_code,
+        currency_symbol: pitchCurrencyOverride?.currency_symbol || cp.currency_symbol,
         calling_code: cp.calling_code,
         timezone: cp.timezone,
-        tax_label: cp.tax_label,
+        tax_label: pitchCurrencyOverride?.tax_label || cp.tax_label,
+        gst_percent: pitchGstPercent,
         min_loyalty_bill_inr: cp.min_loyalty_spend,
         primary_color: pitchColor,
         secondary_color: pitchSecondaryColor,
@@ -651,7 +654,6 @@ function SuperAdminContent() {
         architect_skin: pitchArchitectSkin,
         interior_photo_url: pitchInteriorPhotoUrl || undefined,
         member_discount_percent: pitchMemberDiscount,
-        gst_percent: pitchGstPercent,
         opening_time: pitchOpeningTime,
         closing_time: pitchClosingTime,
         weekly_off_day: pitchWeeklyOff,
@@ -1223,7 +1225,15 @@ function SuperAdminContent() {
                       inputMode="numeric"
                       maxLength={12}
                       value={pitchWa}
-                      onChange={(e) => setPitchWa(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '');
+                        setPitchWa(digits);
+                        const detected = detectCurrencyAndTaxFromText(`+${digits}`);
+                        if (detected?.country_code) {
+                          setPitchCountry(detected.country_code);
+                          setPitchCurrencyOverride(detected);
+                        }
+                      }}
                       placeholder="e.g. 98XXXXXXXX (optional)"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
@@ -1292,6 +1302,7 @@ function SuperAdminContent() {
                       onChange={(e) => {
                         const c = e.target.value as CountryPresetKey;
                         setPitchCountry(c);
+                        setPitchCurrencyOverride(null);
                         setPitchWa(GLOBAL_COUNTRY_PRESETS[c].sample_phone);
                       }}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1490,6 +1501,44 @@ function SuperAdminContent() {
                       setPitchLogoIsDarkInk(Boolean(meta.isDarkInk));
                       setPitchPwaIconUrl(meta.pwaIconUrl || '');
                     }
+                    if (url && typeof window !== 'undefined') {
+                      const img = new Image();
+                      if (!url.startsWith('data:') && !url.startsWith('blob:')) img.crossOrigin = 'anonymous';
+                      img.onload = () => {
+                        try {
+                          const c = document.createElement('canvas');
+                          c.width = 64;
+                          c.height = 64;
+                          const ctx = c.getContext('2d');
+                          if (!ctx) return;
+                          ctx.drawImage(img, 0, 0, 64, 64);
+                          const d = ctx.getImageData(0, 0, 64, 64).data;
+                          let bestR = 212;
+                          let bestG = 175;
+                          let bestB = 55;
+                          let bestScore = 0;
+                          for (let i = 0; i < d.length; i += 4) {
+                            if (d[i + 3] < 120) continue;
+                            const r = d[i], g = d[i + 1], b = d[i + 2];
+                            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                            const sat = max === 0 ? 0 : (max - min) / max;
+                            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                            if (sat > 0.35 && lum > 35 && lum < 225) {
+                              const score = sat * (1 - Math.abs(lum - 135) / 150);
+                              if (score > bestScore) {
+                                bestScore = score;
+                                bestR = r; bestG = g; bestB = b;
+                              }
+                            }
+                          }
+                          const toHex = (n: number) => n.toString(16).padStart(2, '0');
+                          setPitchColor(`#${toHex(bestR)}${toHex(bestG)}${toHex(bestB)}`);
+                        } catch {
+                          // CORS fallback: keep current palette accent
+                        }
+                      };
+                      img.src = url;
+                    }
                   }}
                   compact
                 />
@@ -1635,6 +1684,15 @@ function SuperAdminContent() {
                     setPitchInventoryOverride(stk);
                     if (rules?.memberDiscountPercent !== undefined) setPitchMemberDiscount(rules.memberDiscountPercent);
                     if (rules?.gstPercent !== undefined) setPitchGstPercent(rules.gstPercent);
+                    if (rules?.detectedCurrency) {
+                      setPitchCurrencyOverride(rules.detectedCurrency);
+                      if (rules.detectedCurrency.country_code) {
+                        setPitchCountry(rules.detectedCurrency.country_code);
+                      }
+                      if (rules.detectedCurrency.gst_percent !== undefined) {
+                        setPitchGstPercent(rules.detectedCurrency.gst_percent);
+                      }
+                    }
                     if (starterPaletteId) {
                       const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === starterPaletteId);
                       if (pal) {
@@ -2966,6 +3024,17 @@ function SuperAdminContent() {
                             }
                             if (rules?.gstPercent !== undefined) {
                               ruleUpdates.gst_percent = rules.gstPercent;
+                            }
+                            if (rules?.detectedCurrency) {
+                              ruleUpdates.currency_code = rules.detectedCurrency.currency_code;
+                              ruleUpdates.currency_symbol = rules.detectedCurrency.currency_symbol;
+                              ruleUpdates.tax_label = rules.detectedCurrency.tax_label;
+                              if (rules.detectedCurrency.country_code) {
+                                ruleUpdates.country_code = rules.detectedCurrency.country_code;
+                              }
+                              if (rules.detectedCurrency.gst_percent !== undefined) {
+                                ruleUpdates.gst_percent = rules.detectedCurrency.gst_percent;
+                              }
                             }
                             if (starterPaletteId) {
                               const pal = LUXURY_SHADE_PALETTES.find((p) => p.id === starterPaletteId);

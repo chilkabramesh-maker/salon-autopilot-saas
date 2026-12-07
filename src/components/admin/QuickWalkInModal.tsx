@@ -89,7 +89,7 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
   };
 
   const selectedMenuServices = services.filter((s) => selectedServiceIds.includes(s.id));
-  const menuPrice = selectedMenuServices.reduce((sum, s) => sum + s.price, 0);
+  const menuPrice = selectedMenuServices.reduce((sum, s) => sum + (s.price ?? 0), 0);
   const menuDuration = selectedMenuServices.reduce((sum, s) => sum + s.duration_minutes, 0);
 
   const hasCustomValid = showCustom && customName.trim().length > 0 && customPrice > 0;
@@ -116,7 +116,7 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
       ];
 
       const finalServicePrices = [
-        ...selectedMenuServices.map((s) => s.price),
+        ...selectedMenuServices.map((s) => s.price ?? 0),
         ...(hasCustomValid ? [customPrice] : []),
       ];
 
@@ -275,7 +275,7 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
                       </div>
                     </div>
                     <span className="text-xs font-bold text-slate-900 flex-shrink-0">
-                      {formatCurrency(srv.price, salon)}
+                      {srv.is_consultation || srv.price === null ? (srv.price_label || 'Consult') : formatCurrency(srv.price, salon)}
                     </span>
                   </button>
                 );

@@ -23,6 +23,7 @@ import { LiveChairsModal } from '@/components/LiveChairsModal';
 import { BookingsDeskModal } from '@/components/BookingsDeskModal';
 import { MyBookingsModal } from '@/components/MyBookingsModal';
 import { SalonMonogram } from '@/components/LogoUploader';
+import { formatCurrency } from '@/lib/utils';
 import { buildWhatsAppUrl, getSubscriptionStatus } from '@/lib/utils';
 import { AIStyleAdvisor } from '@/components/AIStyleAdvisor';
 import { MirrorExperienceBanner } from '@/components/MirrorExperienceBanner';
@@ -477,7 +478,7 @@ export const SalonApp: React.FC<SalonAppProps> = ({
 
             {/* VIP Chair / Private Suite Card */}
             {(salon.vip_chairs_count ?? 0) > 0 && (
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 via-white to-amber-50/40 border border-amber-300 shadow-sm flex items-center gap-4">
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#231D10] via-[#171923] to-[#1D1609] border border-amber-400/50 text-white shadow-lg flex items-center gap-4">
                 {salon.vip_chair_image_url ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -486,25 +487,25 @@ export const SalonApp: React.FC<SalonAppProps> = ({
                     className="w-20 h-20 rounded-xl object-cover border-2 border-amber-400 shadow-xs flex-shrink-0"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-700 flex-shrink-0">
+                  <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 flex-shrink-0">
                     <Crown className="w-8 h-8" />
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
                       <Crown className="w-3 h-3" />
                       {salon.vip_chair_label || 'VIP Chair'}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-400/40 text-[10px] font-bold">
                       {salon.vip_chairs_count} Private {salon.vip_chairs_count === 1 ? 'Suite' : 'Suites'}
                     </span>
                   </div>
-                  <h3 className="font-bold text-sm sm:text-base text-stone-900 mt-0.5">
+                  <h3 className="font-bold text-sm sm:text-base text-white mt-0.5">
                     Luxury VIP Experience
                   </h3>
-                  <p className="text-xs text-amber-800 font-medium">
-                    + {salon.currency_symbol || '₹'}{salon.vip_chair_surcharge ?? 200} Suite Upgrade • Priority Service
+                  <p className="text-xs text-amber-200 font-semibold">
+                    + {formatCurrency(salon.vip_chair_surcharge ?? 200, salon)} Suite Upgrade • Priority Service
                   </p>
                 </div>
               </div>

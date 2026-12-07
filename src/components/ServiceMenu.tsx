@@ -2,21 +2,16 @@
 
 import React, { useState, useMemo } from 'react';
 import { Salon, Service } from '@/types';
-import { formatINR, formatCurrency, handleImageFallback } from '@/lib/utils';
-import { getCategoryVisualUrl } from '@/lib/categoryVisuals';
-import { motion } from 'framer-motion';
-import { 
-  Scissors, 
-  Sparkles, 
-  Flame, 
-  Heart, 
-  Clock, 
-  Plus, 
-  Check, 
-  Tag, 
+import { formatCurrency } from '@/lib/utils';
+import {
+  Scissors,
+  Sparkles,
+  Clock,
+  Plus,
+  Check,
   Search,
   CheckCircle2,
-  Users
+  Users,
 } from 'lucide-react';
 
 interface ServiceMenuProps {
@@ -26,15 +21,6 @@ interface ServiceMenuProps {
   onToggleService: (service: Service) => void;
   onProceedToBook: () => void;
 }
-
-const BASE_CATEGORY_ICONS: Record<string, React.ReactNode> = {
-  All: <Sparkles className="w-4 h-4" />,
-  'Haircuts & Styling': <Scissors className="w-4 h-4" />,
-  'Facials & Skin': <Sparkles className="w-4 h-4" />,
-  'Hair Spa & Keratin': <Flame className="w-4 h-4" />,
-  'Bridal & Grooming': <Heart className="w-4 h-4" />,
-  Massage: <Sparkles className="w-4 h-4" />,
-};
 
 export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   salon,
@@ -46,15 +32,13 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [sectionFilter, setSectionFilter] = useState<'ALL' | 'WOMEN' | 'MEN'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [page, setPage] = useState(1);
 
-  const isMegaMenu = services.length >= 121;
-  const isCompactCards = services.length >= 36 && services.length <= 120;
-  const PAGE_SIZE = 24;
+  const accentColor = salon.primary_color || '#D4AF37';
 
-  const hasGenderSections =
-    services.length >= 40 ||
-    services.some((s) => s.section === 'WOMEN' || s.section === 'MEN');
+  const hasGenderSections = useMemo(
+    () => services.some((s) => s.section === 'WOMEN' || s.section === 'MEN'),
+    [services]
+  );
 
   const sectionScopedServices = useMemo(() => {
     if (sectionFilter === 'ALL') return services;
@@ -62,77 +46,120 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
   }, [services, sectionFilter]);
 
   const categories = useMemo(() => {
-    const seen = new Set<string>(['All']);
+    const counts = new Map<string, number>();
     sectionScopedServices.forEach((s) => {
-      if (s.category && !seen.has(s.category)) seen.add(s.category);
+      const cat = s.category || 'Signature Treatments';
+      counts.set(cat, (counts.get(cat) || 0) + 1);
     });
-    return Array.from(seen).map((label) => ({
-      label,
-      icon: BASE_CATEGORY_ICONS[label] || <Sparkles className="w-4 h-4" />,
-    }));
+    return [
+      { label: 'All', count: sectionScopedServices.length },
+      ...Array.from(counts.entries()).map(([label, count]) => ({ label, count })),
+    ];
   }, [sectionScopedServices]);
 
   const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return sectionScopedServices.filter((srv) => {
       const matchesCategory = activeCategory === 'All' || srv.category === activeCategory;
-      const matchesSearch = 
-        srv.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        srv.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        srv.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        srv.required_product_tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesCategory && matchesSearch;
+      if (!matchesCategory) return false;
+      if (!q) return true;
+      return (
+        srv.name.toLowerCase().includes(q) ||
+        (srv.description || '').toLowerCase().includes(q) ||
+        (srv.notes || '').toLowerCase().includes(q) ||
+        srv.category.toLowerCase().includes(q) ||
+        (srv.sub_category || '').toLowerCase().includes(q) ||
+        srv.required_product_tags.some((tag) => tag.toLowerCase().includes(q))
+      );
     });
   }, [sectionScopedServices, activeCategory, searchQuery]);
 
-  const totalSelectedPrice = services
-    .filter((s) => selectedServiceIds.includes(s.id))
-    .reduce((sum, s) => sum + s.price, 0);
+  // Group filtered services by Category -> Sub-Category for structured high-density browsing
+  const groupedSections = useMemo(() => {
+    const catMap = new Map<string, Map<string, Service[]>>();
+    filteredServices.forEach((srv) => {
+      const cat = srv.category || 'Signature Treatments';
+      const sub = srv.sub_category || '';
+      if (!catMap.has(cat)) catMap.set(cat, new Map());
+      const subMap = catMap.get(cat)!;
+      if (!subMap.has(sub)) subMap.set(sub, []);
+      subMap.get(sub)!.push(srv);
+    });
+    return Array.from(catMap.entries()).map(([category, subMap]) => ({
+      category,
+      totalCount: Array.from(subMap.values()).reduce((sum, arr) => sum + arr.length, 0),
+      subGroups: Array.from(subMap.entries()).map(([subCategory, items]) => ({
+        subCategory,
+        items,
+      })),
+    }));
+  }, [filteredServices]);
 
-  const totalSelectedMinutes = services
-    .filter((s) => selectedServiceIds.includes(s.id))
-    .reduce((sum, s) => sum + s.duration_minutes, 0);
+  const totalSelectedPrice = useMemo(
+    () =>
+      services
+        .filter((s) => selectedServiceIds.includes(s.id))
+        .reduce((sum, s) => sum + (typeof s.price === 'number' ? s.price : 0), 0),
+    [services, selectedServiceIds]
+  );
+
+  const totalSelectedMinutes = useMemo(
+    () =>
+      services
+        .filter((s) => selectedServiceIds.includes(s.id))
+        .reduce((sum, s) => sum + s.duration_minutes, 0),
+    [services, selectedServiceIds]
+  );
+
+  const taxBadgeText =
+    salon.tax_label ||
+    (salon.gst_percent && salon.gst_percent > 0 ? `+${salon.gst_percent}% Tax` : 'Direct Salon Pricing');
 
   return (
     <section id="services-menu" className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
       {/* Section Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between mb-6 gap-4">
-        <div>
-          <span 
-            className="text-xs font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-stone-100"
-            style={{ color: salon.primary_color }}
+        <div className="min-w-0">
+          <span
+            className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase px-3 py-1 rounded-full bg-white/5 border border-white/10"
+            style={{ color: accentColor }}
           >
-            Service Menu & Pricing
+            <Sparkles className="w-3 h-3" />
+            <span>Service Menu &amp; Pricing</span>
           </span>
-          <h2 className="text-2xl sm:text-3xl font-bold text-stone-900 mt-2">
-            Signature Salon & Spa Treatments
+          <h2 className="text-2xl sm:text-3xl font-bold text-slate-100 mt-2">
+            Signature Salon &amp; Spa Treatments
           </h2>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Transparent {salon.currency_code || 'INR'} ({salon.currency_symbol || '₹'}) pricing • {salon.tax_label || '100% genuine salon-grade cosmetics'}
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Transparent {salon.currency_code || 'INR'} ({(salon.currency_symbol || '₹').trim()}) pricing •{' '}
+            {taxBadgeText} • {services.length} Treatments
           </p>
         </div>
 
         {/* Quick Search */}
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="relative w-full md:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search haircut, facial, O3+, Keratin..."
-            className="w-full pl-9 pr-3 py-2 bg-white border border-stone-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+            placeholder="Search treatment, category, notes..."
+            className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-[#14171F] border border-white/15 rounded-xl text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
           />
         </div>
       </div>
 
-      {/* Women / Men / All Switcher for large unisex menus */}
+      {/* Optional Women / Men / All Switcher */}
       {hasGenderSections && (
-        <div className="flex items-center gap-2 mb-4">
-          <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
-            {([
-              { id: 'ALL', label: `All (${services.length})` },
-              { id: 'WOMEN', label: 'Women' },
-              { id: 'MEN', label: 'Men' },
-            ] as const).map((tab) => (
+        <div className="flex items-center gap-2 mb-4 overflow-x-auto no-scrollbar">
+          <div className="inline-flex rounded-xl bg-[#14171F] p-1 border border-white/10">
+            {(
+              [
+                { id: 'ALL', label: `All (${services.length})` },
+                { id: 'WOMEN', label: 'Women' },
+                { id: 'MEN', label: 'Men' },
+              ] as const
+            ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -140,13 +167,13 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
                   setSectionFilter(tab.id);
                   setActiveCategory('All');
                 }}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap ${
                   sectionFilter === tab.id
-                    ? 'bg-stone-900 text-white shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
+                    ? 'bg-white text-slate-950 shadow-xs'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Users className="w-3 h-3" />
+                <Users className="w-3.5 h-3.5" />
                 <span>{tab.label}</span>
               </button>
             ))}
@@ -154,281 +181,181 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
         </div>
       )}
 
-      {/* Category Pills (Full-color visual Carousel in Mega-Menu mode, clean pills otherwise) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6 no-scrollbar">
-        {categories.map((cat, cIdx) => {
+      {/* Dynamic Dark-Luxury Category Filter Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 no-scrollbar">
+        {categories.map((cat) => {
           const isActive = activeCategory === cat.label;
           return (
             <button
               key={cat.label}
-              onClick={() => {
-                setActiveCategory(cat.label);
-                setPage(1);
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all border ${
+              type="button"
+              onClick={() => setActiveCategory(cat.label)}
+              className={`min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all border flex-shrink-0 ${
                 isActive
-                  ? 'text-white border-transparent shadow-sm'
-                  : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                  ? 'text-white border-transparent shadow-md'
+                  : 'bg-[#14171F] text-slate-200 border-white/10 hover:border-white/25 hover:bg-white/5'
               }`}
               style={{
-                backgroundColor: isActive ? salon.primary_color : undefined,
+                backgroundColor: isActive ? accentColor : undefined,
               }}
             >
-              {isMegaMenu && cat.label !== 'All' ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={getCategoryVisualUrl(cat.label, sectionFilter === 'ALL' ? 'UNISEX' : sectionFilter, cIdx)}
-                  alt={cat.label}
-                  className="w-5 h-5 rounded-full object-cover border border-white/50"
-                />
-              ) : (
-                cat.icon
-              )}
               <span>{cat.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  isActive ? 'bg-black/25 text-white' : 'bg-white/10 text-slate-300'
+                }`}
+              >
+                {cat.count}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {/* Services Rendering: Mega-Menu (121-500+ paginated compact rows) vs Card Grid (1-120) */}
-      {isMegaMenu ? (
-        <div className="space-y-4">
-          {(() => {
-            const totalPages = Math.max(1, Math.ceil(filteredServices.length / PAGE_SIZE));
-            const safePage = Math.min(page, totalPages);
-            const slice = filteredServices.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-            return (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {slice.map((service, idx) => {
-                    const isSelected = selectedServiceIds.includes(service.id);
-                    const cardImg =
-                      service.image_url ||
-                      getCategoryVisualUrl(service.category, service.section || 'UNISEX', (safePage - 1) * PAGE_SIZE + idx);
-                    const isVariablePrice = service.pricing_type === 'variable' || service.price <= 0;
-                    const displayPrice = isVariablePrice
-                      ? service.price_label || 'Quote on Consultation'
-                      : formatCurrency(service.price, salon);
-
-                    return (
-                      <div
-                        key={service.id}
-                        className={`flex items-center gap-3 p-3 rounded-2xl bg-white border transition-all ${
-                          isSelected
-                            ? 'border-stone-900 ring-2 ring-stone-900/10 shadow-sm'
-                            : 'border-stone-200 hover:border-stone-300'
-                        }`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={cardImg}
-                          alt={service.name}
-                          onError={handleImageFallback}
-                          className="w-16 h-16 rounded-xl object-cover flex-shrink-0 bg-stone-100"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                              {service.category}
-                            </span>
-                            <span className="text-[10px] text-stone-400">• {service.duration_minutes}m</span>
-                          </div>
-                          <h3 className="font-bold text-sm text-stone-900 truncate">{service.name}</h3>
-                          <p className="text-[11px] text-stone-500 truncate">{service.description}</p>
-                        </div>
-                        <div className="text-right flex-shrink-0 space-y-1">
-                          <div className={`font-black ${isVariablePrice ? 'text-[11px] text-amber-700' : 'text-sm text-stone-900'}`}>
-                            {displayPrice}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onToggleService(service)}
-                            className={`px-3 py-1 rounded-lg text-[11px] font-bold ${
-                              isSelected ? 'bg-emerald-600 text-white' : 'bg-stone-900 text-white hover:bg-stone-800'
-                            }`}
-                          >
-                            {isSelected ? 'Selected' : '+ Add'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+      {/* High-Density Structured Categorized Treatment Menu */}
+      {groupedSections.length > 0 ? (
+        <div className="space-y-8">
+          {groupedSections.map((group) => (
+            <div key={group.category} className="space-y-4">
+              {/* Category Header */}
+              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: accentColor }}
+                  />
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-100 truncate">
+                    {group.category}
+                  </h3>
                 </div>
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-between pt-2 text-xs text-stone-600">
-                    <span>
-                      Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredServices.length)} of {filteredServices.length} services
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={safePage <= 1}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-stone-200 font-semibold disabled:opacity-40"
-                      >
-                        Prev
-                      </button>
-                      <span className="font-bold">Page {safePage} / {totalPages}</span>
-                      <button
-                        type="button"
-                        disabled={safePage >= totalPages}
-                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-stone-200 font-semibold disabled:opacity-40"
-                      >
-                        Next
-                      </button>
+                <span className="text-xs font-semibold text-slate-400 flex-shrink-0">
+                  {group.totalCount} {group.totalCount === 1 ? 'treatment' : 'treatments'}
+                </span>
+              </div>
+
+              {group.subGroups.map((subGroup) => (
+                <div key={`${group.category}-${subGroup.subCategory}`} className="space-y-2.5">
+                  {subGroup.subCategory && (
+                    <div className="flex items-center gap-2 pl-1">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        {group.category} — {subGroup.subCategory}
+                      </span>
                     </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {subGroup.items.map((service) => {
+                      const isSelected = selectedServiceIds.includes(service.id);
+                      const isConsultation =
+                        Boolean(service.is_consultation) ||
+                        service.pricing_type === 'variable' ||
+                        service.price === null ||
+                        service.price <= 0;
+                      const displayPrice = isConsultation
+                        ? service.price_label || 'Upon Consultation'
+                        : formatCurrency(service.price as number, salon);
+                      const detailsText = service.notes || service.description;
+
+                      return (
+                        <div
+                          key={service.id}
+                          className={`rounded-2xl p-4 bg-[#14171F] border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            isSelected
+                              ? 'border-emerald-400/70 ring-1 ring-emerald-400/40 bg-emerald-950/20'
+                              : 'border-white/10 hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {service.sub_category && (
+                                <span
+                                  className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/10 text-slate-200 border border-white/10"
+                                >
+                                  {service.sub_category}
+                                </span>
+                              )}
+                              {service.is_popular && (
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30 inline-flex items-center gap-1">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  Popular
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                                <Clock className="w-3 h-3 text-slate-500" />
+                                {service.duration_minutes} mins
+                              </span>
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                • {taxBadgeText}
+                              </span>
+                            </div>
+
+                            <h4 className="font-bold text-sm sm:text-base text-slate-100 leading-snug break-words">
+                              {service.name}
+                            </h4>
+
+                            {detailsText && (
+                              <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                                {detailsText}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-shrink-0">
+                            <div
+                              className={`font-black text-right ${
+                                isConsultation
+                                  ? 'text-xs px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30'
+                                  : 'text-base sm:text-lg text-white'
+                              }`}
+                            >
+                              {displayPrice}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onToggleService(service)}
+                              className={`min-h-[44px] min-w-[104px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                                isSelected
+                                  ? 'bg-emerald-600 text-white shadow-sm'
+                                  : 'text-white border border-white/15 hover:opacity-90'
+                              }`}
+                              style={{
+                                backgroundColor: isSelected ? undefined : accentColor,
+                              }}
+                            >
+                              {isSelected ? (
+                                <>
+                                  <Check className="w-4 h-4 stroke-[3]" />
+                                  <span>Added ✓</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="w-4 h-4" />
+                                  <span>+ Add</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                )}
-              </>
-            );
-          })()}
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       ) : (
-      <div className={`grid grid-cols-1 md:grid-cols-2 ${isCompactCards ? 'lg:grid-cols-4 gap-3.5' : 'lg:grid-cols-3 gap-4 sm:gap-6'}`}>
-        {filteredServices.map((service, idx) => {
-          const isSelected = selectedServiceIds.includes(service.id);
-          const cardImg = service.image_url || getCategoryVisualUrl(service.category, service.section || 'UNISEX', idx);
-          const isVariablePrice = service.pricing_type === 'variable' || service.price <= 0;
-          const displayPrice = isVariablePrice
-            ? service.price_label || 'Quote on Consultation'
-            : formatCurrency(service.price, salon);
-
-          return (
-            <motion.div
-              key={service.id}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-30px' }}
-              whileHover={{ y: -4, scale: 1.01 }}
-              transition={{ duration: 0.25 }}
-              className={`group relative bg-white rounded-2xl border transition-shadow duration-200 overflow-hidden flex flex-col justify-between ${
-                isSelected
-                  ? 'border-stone-900 shadow-lg ring-2 ring-stone-900/10'
-                  : 'border-stone-200 hover:border-stone-300 hover:shadow-md'
-              }`}
-            >
-              {/* Image & Top Badges */}
-              <div className="relative aspect-[16/9] w-full overflow-hidden bg-stone-100">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={cardImg}
-                  alt={service.name}
-                  onError={handleImageFallback}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-
-                {/* Badges on Image */}
-                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-stone-800 backdrop-blur-md">
-                    {service.category}
-                  </span>
-                  {service.is_popular && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-sm flex items-center gap-1">
-                      <Sparkles className="w-2.5 h-2.5" />
-                      Popular
-                    </span>
-                  )}
-                </div>
-
-                {/* Duration Badge */}
-                <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1 text-[11px] font-semibold text-white/90 bg-black/40 backdrop-blur-md px-2 py-0.5 rounded-md">
-                  <Clock className="w-3 h-3 text-amber-300" />
-                  <span>{service.duration_minutes} mins</span>
-                </div>
-
-                {/* Direct Price on photo */}
-                <div className="absolute bottom-2.5 right-2.5 text-right">
-                  <span
-                    className={`font-black text-white drop-shadow-md ${
-                      isVariablePrice
-                        ? 'text-[11px] px-2.5 py-1 rounded-full bg-amber-600/90 backdrop-blur-md'
-                        : 'text-lg'
-                    }`}
-                  >
-                    {displayPrice}
-                  </span>
-                </div>
-              </div>
-
-              {/* Content Body */}
-              <div className="p-4 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="font-bold text-stone-900 text-base leading-snug group-hover:text-stone-800">
-                    {service.name}
-                  </h3>
-                  <p className="text-xs text-stone-500 mt-1 line-clamp-2 leading-relaxed">
-                    {service.description}
-                  </p>
-
-                  {/* Required Product Tags */}
-                  {salon.feature_flags.enable_inventory && service.required_product_tags.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] text-stone-400 font-medium flex items-center gap-0.5 mr-0.5">
-                        <Tag className="w-2.5 h-2.5" />
-                        Products:
-                      </span>
-                      {service.required_product_tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-medium border border-stone-200/60"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Select / Add Button */}
-                <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
-                  <div className="text-xs text-stone-500">
-                    <span>
-                      {salon.gst_percent && salon.gst_percent > 0
-                        ? `+${salon.gst_percent}% GST`
-                        : salon.tax_label || 'Direct Salon Pricing'}
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={() => onToggleService(service)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      isSelected
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'bg-stone-900 text-white hover:bg-stone-800 active:scale-95'
-                    }`}
-                  >
-                    {isSelected ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>Selected</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Service</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          );
-        })}
-      </div>
-      )}
-
-      {filteredServices.length === 0 && (
-        <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-stone-300">
-          <Scissors className="w-10 h-10 text-stone-300 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-stone-600">No services match your search.</p>
+        <div className="text-center py-12 bg-[#14171F] rounded-2xl border border-dashed border-white/15">
+          <Scissors className="w-10 h-10 text-slate-500 mx-auto mb-2" />
+          <p className="text-sm font-semibold text-slate-300">No services match your search.</p>
           <button
+            type="button"
             onClick={() => {
               setActiveCategory('All');
               setSearchQuery('');
             }}
-            className="mt-3 text-xs font-bold text-amber-700 underline"
+            className="mt-3 min-h-[44px] px-4 text-xs font-bold text-amber-400 underline"
           >
             Clear filters
           </button>
@@ -438,25 +365,26 @@ export const ServiceMenu: React.FC<ServiceMenuProps> = ({
       {/* Floating Bottom Bar if Services are Selected */}
       {selectedServiceIds.length > 0 && (
         <div className="fixed bottom-16 sm:bottom-5 right-4 left-4 sm:left-auto z-30 sm:w-96">
-          <div className="bg-stone-900 text-white p-3.5 rounded-2xl shadow-2xl flex items-center justify-between border border-stone-700 backdrop-blur-lg animate-bounce-short">
+          <div className="bg-[#14171F] text-white p-3.5 rounded-2xl shadow-2xl flex items-center justify-between border border-white/15 backdrop-blur-lg">
             <div>
               <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-white text-stone-900 text-xs font-black flex items-center justify-center">
+                <span className="w-5 h-5 rounded-full bg-white text-slate-950 text-xs font-black flex items-center justify-center">
                   {selectedServiceIds.length}
                 </span>
                 <span className="font-bold text-sm">
                   {formatCurrency(totalSelectedPrice, salon)}
                 </span>
               </div>
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-slate-400">
                 Est. time: {totalSelectedMinutes} minutes
               </p>
             </div>
 
             <button
+              type="button"
               onClick={onProceedToBook}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white shadow-md active:scale-95 transition-transform"
-              style={{ backgroundColor: salon.primary_color }}
+              className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white shadow-md active:scale-95 transition-transform"
+              style={{ backgroundColor: accentColor }}
             >
               <span>Continue Booking</span>
               <CheckCircle2 className="w-4 h-4" />

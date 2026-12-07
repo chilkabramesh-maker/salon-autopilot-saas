@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Salon, Booking, LoyaltyRecord, Service } from '@/types';
 import { lookupLoyalty, createNewBooking, verifyMirrorQR } from '@/lib/storage';
-import { formatINR } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { 
   Armchair, 
@@ -98,7 +98,7 @@ export const MirrorExperienceBanner: React.FC<MirrorExperienceBannerProps> = ({
       booking_date: new Date().toISOString().split('T')[0],
       booking_time: new Date().toTimeString().slice(0, 5),
       duration_minutes: addonService.duration_minutes,
-      total_price: addonService.price,
+      total_price: addonService.price ?? 0,
       status: 'confirmed',
       chair_number: chairNumber,
     });
@@ -202,7 +202,7 @@ export const MirrorExperienceBanner: React.FC<MirrorExperienceBannerProps> = ({
                 ) : (
                   <>
                     <Plus className="w-4 h-4" />
-                    <span>Add {addonService.name.split(' ')[0]} ({formatINR(addonService.price)})</span>
+                    <span>Add {addonService.name.split(' ')[0]} ({formatCurrency(addonService.price ?? 0, salon)})</span>
                   </>
                 )}
               </motion.button>

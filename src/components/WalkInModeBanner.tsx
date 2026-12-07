@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Salon, Booking, Service } from '@/types';
 import { createNewBooking } from '@/lib/storage';
-import { formatINR } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { Armchair, UserCheck, Clock, CheckCircle2, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -54,7 +54,7 @@ export const WalkInModeBanner: React.FC<WalkInModeBannerProps> = ({
       booking_date: new Date().toISOString().split('T')[0],
       booking_time: new Date().toTimeString().slice(0, 5),
       duration_minutes: srv.duration_minutes,
-      total_price: srv.price,
+      total_price: srv.price ?? 0,
       status: freeChairs.length > 0 ? 'in_chair' : 'confirmed',
       chair_number: assignedChair,
       is_walkin: true,
@@ -156,7 +156,7 @@ export const WalkInModeBanner: React.FC<WalkInModeBannerProps> = ({
                 >
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name.slice(0, 22)} ({formatINR(s.price)})
+                      {s.name.slice(0, 22)} ({s.is_consultation || s.price === null ? (s.price_label || 'Consult') : formatCurrency(s.price, salon)})
                     </option>
                   ))}
                 </select>

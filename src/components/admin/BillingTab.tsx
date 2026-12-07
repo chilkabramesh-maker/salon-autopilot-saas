@@ -264,7 +264,10 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     setAddingService(true);
     try {
       const targetSrv = services.find((s) => s.id === selectedAddServiceId);
-      await addMidServiceToChair(activeBooking.id, targetSrv || selectedAddServiceId);
+      await addMidServiceToChair(
+        activeBooking.id,
+        targetSrv ? { ...targetSrv, price: targetSrv.price ?? 0 } : selectedAddServiceId
+      );
       setSelectedAddServiceId('');
       onRefresh();
     } finally {
@@ -618,7 +621,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     <option value="">+ Add Service (Mid-Service Upsell)...</option>
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({formatCurrency(s.price, salon)} • {s.duration_minutes}m)
+                        {s.name} ({s.is_consultation || s.price === null ? (s.price_label || 'Consult') : formatCurrency(s.price, salon)} • {s.duration_minutes}m)
                       </option>
                     ))}
                   </select>

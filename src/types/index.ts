@@ -249,13 +249,15 @@ export interface Service {
   id: string;
   salon_id: string;
   category: ServiceCategory;
+  sub_category?: string;
   section?: 'WOMEN' | 'MEN' | 'UNISEX';
   name: string;
   description: string;
   duration_minutes: number;
-  price: number;
+  price: number | null;
   pricing_type?: 'fixed' | 'variable';
   price_label?: string;
+  is_consultation?: boolean;
   notes?: string;
   image_url: string;
   required_product_tags: string[];

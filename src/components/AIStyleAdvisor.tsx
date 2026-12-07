@@ -40,18 +40,25 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
   // Compute smart AI recommendation dynamically from THIS salon's real imported services
   const recommendation = React.useMemo(() => {
     const GOAL_PATTERNS: Record<Concern, RegExp> = {
-      'Hair Frizz': /(keratin|hair\s*spa|botox|smoothen|hair\s*mask|blow|argan|scalp|frizz|straighten)/i,
-      'Skin Glow': /(facial|hydra|clean[\s-]?up|de[\s-]?tan|detan|bleach|polish|skin|glow|peel|diamond|gold)/i,
-      Bridal: /(bridal|engagement|party\s*makeup|makeup|pre[\s-]?bridal|mehndi|nail\s*art|groom|airbrush)/i,
-      'Quick Grooming': /(haircut|beard|thread|wax|manicure|pedicure|shave|fade|trim|brow)/i,
+      'Hair Frizz': /(keratin|olaplex|hair\s*spa|botox|smoothen|hair\s*mask|blow|argan|scalp|frizz|straighten|protein|treatment|repair)/i,
+      'Skin Glow': /(facial|hydra|clean[\s-]?up|de[\s-]?tan|detan|bleach|polish|skin|glow|peel|diamond|gold|rejuvenat|ritual|scrub|massage)/i,
+      Bridal: /(bridal|engagement|party\s*makeup|makeup|pre[\s-]?bridal|mehndi|nail\s*art|nail\s*enhancement|extension|lash|groom|airbrush)/i,
+      'Quick Grooming': /(haircut|beard|thread|wax|manicure|pedicure|gel\s*polish|shave|fade|trim|brow)/i,
     };
 
     const pattern = GOAL_PATTERNS[selectedConcern];
-    const activePool = services.filter((s) => !s.is_hidden && s.price > 0);
-    const goalMatched = activePool.filter((s) =>
-      pattern.test(`${s.name} ${s.category} ${s.description || ''}`)
+    const activePool = services.filter(
+      (s) =>
+        !s.is_hidden &&
+        typeof s.price === 'number' &&
+        s.price > 0 &&
+        !s.is_consultation &&
+        s.pricing_type !== 'variable'
     );
-    const pool = goalMatched.length > 0 ? goalMatched : activePool.length > 0 ? activePool : services;
+    const goalMatched = activePool.filter((s) =>
+      pattern.test(`${s.name} ${s.category} ${s.sub_category || ''} ${s.description || ''}`)
+    );
+    const pool = goalMatched.length > 0 ? goalMatched : activePool;
 
     let picked: Service[] = [];
     if (selectedTime === '30-45 mins') {
@@ -79,7 +86,7 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
       }
     } else {
       // 2+ hrs Luxury: curate high-value multi-service ritual >= 120m
-      const sortedHigh = [...pool].sort((a, b) => b.price - a.price);
+      const sortedHigh = [...pool].sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
       let mins = 0;
       for (const srv of sortedHigh) {
         if (picked.length < 3 && (mins < 120 || picked.length < 2)) {
@@ -90,7 +97,7 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
       if (picked.length === 0) picked = pool.slice(0, 1);
     }
 
-    const totalPrice = picked.reduce((acc, s) => acc + (s.pricing_type === 'variable' ? 0 : s.price), 0);
+    const totalPrice = picked.reduce((acc, s) => acc + (typeof s.price === 'number' ? s.price : 0), 0);
     const totalMins = picked.reduce((acc, s) => acc + s.duration_minutes, 0);
     const namesJoined = picked.map((s) => s.name).join(' + ');
     const reason =
@@ -230,7 +237,7 @@ export const AIStyleAdvisor: React.FC<AIStyleAdvisorProps> = ({
                       className="flex items-center justify-between text-sm font-bold text-white bg-white/5 px-3 py-2 rounded-xl border border-white/10"
                     >
                       <span className="truncate pr-2">{srv.name}</span>
-                      <span className="text-amber-300 flex-shrink-0">{formatCurrency(srv.price, salon)}</span>
+                      <span className="text-amber-300 flex-shrink-0">{formatCurrency(srv.price ?? 0, salon)}</span>
                     </div>
                   ))}
                 </div>

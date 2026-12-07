@@ -4,7 +4,11 @@ import React, { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { Service, ProductInventory } from '@/types';
 import { NICHE_STARTER_PACKS, NicheStarterPack } from '@/lib/palettes';
-import { parseUniversalServiceRows, parseDelimitedMenuText } from '@/utils/menuParser';
+import {
+  parseSpreadsheetMatrix,
+  parseDelimitedMenuText,
+  DetectedCurrencyTax,
+} from '@/utils/menuParser';
 import {
   FileSpreadsheet,
   Download,
@@ -21,7 +25,11 @@ interface BulkImporterPanelProps {
     inventory: Omit<ProductInventory, 'id' | 'salon_id'>[],
     replaceExisting: boolean,
     starterPaletteId?: string,
-    rules?: { memberDiscountPercent?: number; gstPercent?: number }
+    rules?: {
+      memberDiscountPercent?: number;
+      gstPercent?: number;
+      detectedCurrency?: DetectedCurrencyTax;
+    }
   ) => Promise<void> | void;
   title?: string;
 }
@@ -32,7 +40,11 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
 }) => {
   const [previewServices, setPreviewServices] = useState<Omit<Service, 'id' | 'salon_id'>[]>([]);
   const [previewStock, setPreviewStock] = useState<Omit<ProductInventory, 'id' | 'salon_id'>[]>([]);
-  const [detectedRules, setDetectedRules] = useState<{ memberDiscountPercent?: number; gstPercent?: number }>({});
+  const [detectedRules, setDetectedRules] = useState<{
+    memberDiscountPercent?: number;
+    gstPercent?: number;
+    detectedCurrency?: DetectedCurrencyTax;
+  }>({});
   const [pasteText, setPasteText] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -113,7 +125,11 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
     try {
       let parsedSrv: Omit<Service, 'id' | 'salon_id'>[] = [];
       let parsedStk: Omit<ProductInventory, 'id' | 'salon_id'>[] = [];
-      let rules: { memberDiscountPercent?: number; gstPercent?: number } = {};
+      let rules: {
+        memberDiscountPercent?: number;
+        gstPercent?: number;
+        detectedCurrency?: DetectedCurrencyTax;
+      } = {};
 
       if (file.name.toLowerCase().endsWith('.csv')) {
         const text = await file.text();
@@ -122,20 +138,24 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
         rules = {
           memberDiscountPercent: res.detectedMemberDiscount,
           gstPercent: res.detectedGstPercent,
+          detectedCurrency: res.detectedCurrency,
         };
       } else {
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
         const servicesSheet = wb.Sheets['Services'] || wb.Sheets[wb.SheetNames[0]];
         const stockSheet = wb.Sheets['Stock'];
-        const srvRows = servicesSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(servicesSheet) : [];
+        const srvMatrix = servicesSheet
+          ? XLSX.utils.sheet_to_json<unknown[]>(servicesSheet, { header: 1, defval: '' })
+          : [];
         const stkRows = stockSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(stockSheet) : [];
-        const res = parseUniversalServiceRows(srvRows);
+        const res = parseSpreadsheetMatrix(srvMatrix);
         parsedSrv = res.services;
         parsedStk = parseStockRows(stkRows);
         rules = {
           memberDiscountPercent: res.detectedMemberDiscount,
           gstPercent: res.detectedGstPercent,
+          detectedCurrency: res.detectedCurrency,
         };
       }
 
@@ -146,10 +166,13 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
       setPreviewServices(parsedSrv);
       setPreviewStock(parsedStk);
       setDetectedRules(rules);
+      const currencyBadge = rules.detectedCurrency
+        ? ` • ${rules.detectedCurrency.currency_code} (${rules.detectedCurrency.tax_label})`
+        : '';
       setStatusMsg(
-        `Loaded ${parsedSrv.length} services & ${parsedStk.length} stock items${
+        `Loaded ${parsedSrv.length} services & ${parsedStk.length} stock items${currencyBadge}${
           rules.memberDiscountPercent || rules.gstPercent
-            ? ` (Auto-detected: ${rules.memberDiscountPercent || 0}% Member Discount, ${rules.gstPercent || 0}% GST)`
+            ? ` (Auto-detected: ${rules.memberDiscountPercent || 0}% Member Discount, ${rules.gstPercent || 0}% Tax)`
             : ''
         }.`
       );
@@ -169,6 +192,7 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
     const rules = {
       memberDiscountPercent: res.detectedMemberDiscount,
       gstPercent: res.detectedGstPercent,
+      detectedCurrency: res.detectedCurrency,
     };
     setPreviewServices(res.services);
     setDetectedRules(rules);
@@ -321,8 +345,11 @@ export const BulkImporterPanel: React.FC<BulkImporterPanelProps> = ({
                   {s.name}
                 </span>
                 <span className="text-slate-500">
-                  {s.category} • {s.duration_minutes}m •{' '}
-                  {s.pricing_type === 'variable' ? s.price_label || 'Quote on Consultation' : `₹${s.price}`}
+                  {s.category}
+                  {s.sub_category ? ` (${s.sub_category})` : ''} • {s.duration_minutes}m •{' '}
+                  {s.is_consultation || s.pricing_type === 'variable' || s.price === null
+                    ? s.price_label || 'Upon Consultation'
+                    : `${detectedRules.detectedCurrency?.currency_symbol || '₹'}${s.price}`}
                 </span>
               </div>
             ))}

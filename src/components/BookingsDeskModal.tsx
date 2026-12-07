@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Salon, Booking, BookingStatus } from '@/types';
-import { formatINR, formatPhoneIndian } from '@/lib/utils';
+import { formatCurrency, formatPhoneIndian } from '@/lib/utils';
 import { updateBookingStatus } from '@/lib/storage';
 import { X, Search, Calendar, User, Armchair, CheckCircle2, Clock, Ban } from 'lucide-react';
 
@@ -158,7 +158,7 @@ export const BookingsDeskModal: React.FC<BookingsDeskModalProps> = ({
                   <div className="text-left md:text-right pr-3">
                     <span className="text-xs text-stone-400 block">Total</span>
                     <span className="text-base font-black text-stone-900">
-                      {formatINR(b.total_price)}
+                      {formatCurrency(b.total_price, salon)}
                     </span>
                   </div>
 

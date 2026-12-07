@@ -1600,11 +1600,12 @@ class MockStore {
 
     booking.service_ids = [...booking.service_ids, srv.id];
     booking.service_names = [...booking.service_names, srv.name];
-    booking.service_prices = [...existingPrices, srv.price];
+    const nextPrices = [...existingPrices, srv.price ?? 0];
+    booking.service_prices = nextPrices;
     booking.added_service_ids = [...(booking.added_service_ids || []), srv.id];
     booking.duration_minutes = (booking.duration_minutes || 0) + (srv.duration_minutes || 15);
 
-    const grossTotal = booking.service_prices.reduce((sum, p) => sum + p, 0);
+    const grossTotal = nextPrices.reduce((sum, p) => sum + p, 0);
     booking.gross_service_total = grossTotal;
     const promoDisc = booking.discount_amount || 0;
     const taxable = Math.max(0, grossTotal - promoDisc);

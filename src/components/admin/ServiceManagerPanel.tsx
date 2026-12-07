@@ -182,7 +182,7 @@ export const ServiceManagerPanel: React.FC<ServiceManagerPanelProps> = ({
                 )}
               </div>
               <p className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                <span className="font-bold text-slate-800">{formatINR(srv.price)}</span>
+                <span className="font-bold text-slate-800">{srv.is_consultation || srv.price === null ? (srv.price_label || 'Upon Consultation') : formatINR(srv.price)}</span>
                 <span>•</span>
                 <span className="flex items-center gap-0.5">
                   <Clock className="w-3 h-3" /> {srv.duration_minutes}m

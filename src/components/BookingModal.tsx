@@ -125,11 +125,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   }, [isOpen, onClose]);
 
   // Pricing calculations
-  const servicesSubtotal = selectedServices.reduce((sum, s) => sum + s.price, 0);
+  const servicesSubtotal = selectedServices.reduce((sum, s) => sum + (s.price ?? 0), 0);
   const staffSurcharge = selectedStaff?.tier_surcharge || 0;
   const vipChairsCount = salon.vip_chairs_count ?? 0;
-  const hasVariablePrice = selectedServices.some((s) => s.pricing_type === 'variable' || s.price <= 0);
-  const rawSubtotal = selectedServices.reduce((sum, s) => sum + (s.pricing_type === 'variable' ? 0 : s.price), 0);
+  const hasVariablePrice = selectedServices.some((s) => Boolean(s.is_consultation) || s.pricing_type === 'variable' || s.price === null || s.price <= 0);
+  const rawSubtotal = selectedServices.reduce((sum, s) => sum + (s.is_consultation || s.pricing_type === 'variable' || s.price === null ? 0 : s.price), 0);
   const gstPct = salon.gst_percent ?? 0;
   const vipChairLabel = salon.vip_chair_label || 'VIP Chair';
   const vipChairSurcharge = chairTier === 'vip' && vipChairsCount > 0 ? (salon.vip_chair_surcharge ?? 200) : 0;
@@ -507,8 +507,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                           <div className="text-right">
                             <span className="font-bold text-stone-900 text-sm">
-                              {srv.pricing_type === 'variable' || srv.price <= 0
-                                ? srv.price_label || 'Quote on Consultation'
+                              {srv.is_consultation || srv.pricing_type === 'variable' || srv.price === null || srv.price <= 0
+                                ? srv.price_label || 'Upon Consultation'
                                 : formatCurrency(srv.price, salon)}
                             </span>
                           </div>
