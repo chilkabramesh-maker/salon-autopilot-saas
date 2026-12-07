@@ -35,6 +35,7 @@ import { LUXURY_SHADE_PALETTES } from '@/lib/palettes';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import { normalizeSalon, PLAN_CATALOG, migratePlanTier, GLOBAL_COUNTRY_PRESETS, CountryPresetKey, getPlanAnnualLabel } from '@/lib/normalize';
 import { detectCurrencyAndTaxFromText, DetectedCurrencyTax } from '@/utils/menuParser';
+import type { AIGeneratedSalonDraft } from '@/app/api/super-admin/ai-generate-salon/route';
 import { buildWhatsAppUrl, formatINR, formatISTDateTime, getISTDateString, getSubscriptionStatus } from '@/lib/utils';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -114,11 +115,10 @@ const ARCHITECT_SKINS: { id: ArchitectSkin; label: string; subtitle: string; swa
 ];
 
 const AI_PIPELINE_STAGES = [
-  'Analyzing Salon Niche, City & Branch Structure',
-  'Extracting Transparent Logo & Interior Color Palette',
-  'Crafting Bespoke Storefront Aesthetic (2D Editorial / 3D Spatial)',
-  'Structuring Menu Categories, Variable Quotes & Member Discounts',
-  'Auditing Links, Branch Manager Numbers & Publishing',
+  'Live Business & Google Profile Research',
+  'Logo Vision & Brand Palette Synthesis',
+  'Smart Menu, Currency & Tax Localization',
+  'Full-Stack Core & Leak Audit',
 ];
 
 type SuperTab = 'pitch' | 'salons' | 'seo' | 'security';
@@ -191,6 +191,14 @@ function SuperAdminContent() {
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiStage, setAiStage] = useState<number>(0);
   const [aiArchitectMessage, setAiArchitectMessage] = useState('');
+  const [aiDraft, setAiDraft] = useState<AIGeneratedSalonDraft | null>(null);
+  const [aiRefinePrompt, setAiRefinePrompt] = useState('');
+  const [isRefiningAi, setIsRefiningAi] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [pitchTagline, setPitchTagline] = useState('');
+  const [pitchBranchLabel, setPitchBranchLabel] = useState('');
+  const [pitchGoogleRating, setPitchGoogleRating] = useState(4.9);
+  const [pitchGoogleReviewsCount, setPitchGoogleReviewsCount] = useState(0);
   const [isExtractingInterior, setIsExtractingInterior] = useState(false);
   const [pitchCountry, setPitchCountry] = useState<CountryPresetKey>('IN');
   const [pitchCurrencyOverride, setPitchCurrencyOverride] = useState<DetectedCurrencyTax | null>(null);
@@ -445,6 +453,39 @@ function SuperAdminContent() {
     }
   };
 
+  const applyAiDraftToForm = (d: AIGeneratedSalonDraft) => {
+    setAiDraft(d);
+    if (d.official_name) setPitchName(d.official_name);
+    if (d.city) setPitchCity(d.city);
+    if (d.full_street_address) setPitchAddress(d.full_street_address);
+    if (d.tagline) setPitchTagline(d.tagline);
+    if (d.branch_label) setPitchBranchLabel(d.branch_label);
+    if (typeof d.google_rating === 'number') setPitchGoogleRating(d.google_rating);
+    if (typeof d.google_reviews_count === 'number') setPitchGoogleReviewsCount(d.google_reviews_count);
+    if (d.country_code) setPitchCountry(d.country_code as CountryPresetKey);
+    setPitchCurrencyOverride({
+      currency_code: d.currency_code,
+      currency_symbol: d.currency_symbol,
+      country_code: d.country_code,
+      tax_label: d.tax_label,
+      gst_percent: d.gst_percent,
+    });
+    if (d.whatsapp_number) setPitchWa(d.whatsapp_number);
+    if (d.opening_time) setPitchOpeningTime(d.opening_time);
+    if (d.closing_time) setPitchClosingTime(d.closing_time);
+    setPitchWeeklyOff(d.weekly_off_day || '');
+    setPitchNormalChairs(d.normal_chairs_count);
+    setPitchVipChairs(d.vip_chairs_count);
+    setPitchVipLabel(d.vip_chair_label || 'VIP Suite');
+    setPitchVipSurcharge(d.vip_chair_surcharge ?? 200);
+    setPitchMemberDiscount(d.member_discount_percent ?? 0);
+    setPitchGstPercent(d.gst_percent ?? 0);
+    if (d.primary_color) setPitchColor(d.primary_color);
+    if (d.secondary_color) setPitchSecondaryColor(d.secondary_color);
+    if (d.shade_palette) setPitchShadePalette(d.shade_palette);
+    if (d.architect_skin) setPitchArchitectSkin(d.architect_skin);
+  };
+
   const handleRunAiArchitect = async () => {
     if (!aiBrief.trim() || isGeneratingAi) return;
     setIsGeneratingAi(true);
@@ -452,60 +493,70 @@ function SuperAdminContent() {
     setAiStage(1);
     const stageTimer = setInterval(() => {
       setAiStage((prev) => (prev < 4 ? prev + 1 : prev));
-    }, 350);
+    }, 650);
     try {
-      const res = await fetch('/api/ai/salon-architect', {
+      const parsedSummary =
+        pitchServicesOverride.length > 0
+          ? {
+              count: pitchServicesOverride.length,
+              categories: Array.from(new Set(pitchServicesOverride.map((s) => s.category))).slice(0, 10),
+              currency_code: pitchCurrencyOverride?.currency_code,
+              currency_symbol: pitchCurrencyOverride?.currency_symbol,
+              tax_label: pitchCurrencyOverride?.tax_label,
+              gst_percent: pitchGstPercent,
+            }
+          : undefined;
+
+      const res = await fetch('/api/super-admin/ai-generate-salon', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: aiBrief.trim() }),
+        body: JSON.stringify({
+          query: aiBrief.trim(),
+          logoColors: pitchLogoUrl ? { primary: pitchColor, secondary: pitchSecondaryColor } : undefined,
+          parsedMenuSummary: parsedSummary,
+        }),
       });
       const data = await res.json();
-      if (data?.ok && data?.blueprint) {
-        const bp = data.blueprint;
-        const primaryBranch = Array.isArray(bp.branches) && bp.branches.length > 0 ? bp.branches[0] : null;
-        const resolvedName = bp.brand_name || bp.salonName || '';
-        const resolvedNormal = primaryBranch?.normal_chairs_count ?? bp.normal_chairs_count ?? bp.normalChairs ?? 5;
-        const resolvedVip = primaryBranch?.vip_chairs_count ?? bp.vip_chairs_count ?? bp.vipChairs ?? 1;
-        const resolvedDiscount = bp.member_discount_percent ?? bp.memberDiscountPercent ?? 0;
-        const resolvedGst = bp.gst_percent ?? bp.gstPercent ?? 0;
-
-        if (resolvedName) setPitchName(resolvedName);
-        if (bp.city) handleCityPreset(bp.city);
-        if (bp.address) setPitchAddress(bp.address);
-        setPitchNormalChairs(resolvedNormal);
-        setPitchVipChairs(resolvedVip);
-        if (bp.vipLabel) setPitchVipLabel(bp.vipLabel);
-        if (typeof bp.vipSurcharge === 'number') setPitchVipSurcharge(bp.vipSurcharge);
-        setPitchMemberDiscount(resolvedDiscount);
-        setPitchGstPercent(resolvedGst);
-        if (bp.opening_time || bp.openingTime) setPitchOpeningTime(bp.opening_time || bp.openingTime);
-        if (bp.closing_time || bp.closingTime) setPitchClosingTime(bp.closing_time || bp.closingTime);
-        if (bp.storefront_mode || bp.storefrontMode) setPitchStorefrontMode(bp.storefront_mode || bp.storefrontMode);
-        if (bp.architect_skin) setPitchArchitectSkin(bp.architect_skin);
-        if (bp.shade_palette || bp.shadePalette) setPitchShadePalette(bp.shade_palette || bp.shadePalette);
-        if (bp.primary_color || bp.primaryColor) setPitchColor(bp.primary_color || bp.primaryColor);
-        if (bp.secondary_color || bp.secondaryColor) setPitchSecondaryColor(bp.secondary_color || bp.secondaryColor);
-        if (bp.plan_tier || bp.planTier) {
-          const nextTier = migratePlanTier(bp.plan_tier || bp.planTier);
-          setPitchPlanTier(nextTier);
-          setPitchAmount(PLAN_CATALOG[nextTier].prices[pitchBilling]);
-        }
-        if (Array.isArray(bp.starterServices) && bp.starterServices.length > 0 && pitchServicesOverride.length === 0) {
-          setPitchServicesOverride(bp.starterServices);
-        }
+      if (data?.ok && data?.draft) {
+        const d: AIGeneratedSalonDraft = data.draft;
+        applyAiDraftToForm(d);
         setAiStage(5);
         const engineLabel =
-          bp.engine === 'ollama' ? 'Local Ollama' : bp.engine === 'gemini' ? 'Gemini Pro' : 'Smart Rule Engine';
+          d.engine === 'gemini-search' ? 'Gemini + Google Search' : d.engine === 'gemini' ? 'Gemini AI' : 'Global Research Engine';
         setAiArchitectMessage(
-          `AI Architect (${engineLabel}) configured ${resolvedName || bp.city} • ${resolvedNormal} Normal + ${resolvedVip} VIP Chairs${resolvedDiscount ? ` • ${resolvedDiscount}% Member Off` : ''}${resolvedGst ? ` • ${resolvedGst}% GST` : ''}`
+          `[${engineLabel}] Researched ${d.official_name} (${d.city}, ${d.currency_code} • ${d.tax_label}) • ${d.normal_chairs_count} Styling + ${d.vip_chairs_count} VIP • Leak Audit Passed ✓`
         );
       }
     } catch {
       setAiStage(0);
-      setAiArchitectMessage('AI Architect could not parse brief — please fill fields below.');
+      setAiArchitectMessage('AI Research could not parse brief — please fill fields below.');
     } finally {
       clearInterval(stageTimer);
       setIsGeneratingAi(false);
+    }
+  };
+
+  const handleRefineAiDraft = async () => {
+    if (!aiRefinePrompt.trim() || !aiDraft || isRefiningAi) return;
+    setIsRefiningAi(true);
+    try {
+      const res = await fetch('/api/super-admin/ai-generate-salon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: aiBrief.trim() || aiDraft.official_name,
+          refinePrompt: aiRefinePrompt.trim(),
+          currentDraft: aiDraft,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok && data?.draft) {
+        applyAiDraftToForm(data.draft);
+        setAiRefinePrompt('');
+        setAiArchitectMessage(`Refined draft: ${data.draft.normal_chairs_count} Styling + ${data.draft.vip_chairs_count} VIP • ${data.draft.currency_code}`);
+      }
+    } finally {
+      setIsRefiningAi(false);
     }
   };
 
@@ -582,6 +633,10 @@ function SuperAdminContent() {
         closing_time: pitchClosingTime,
         weekly_off_day: pitchWeeklyOff,
         address: pitchAddress.trim() || undefined,
+        tagline: pitchTagline.trim() || undefined,
+        branch_label: pitchBranchLabel.trim() || undefined,
+        google_rating: pitchGoogleRating,
+        google_reviews_count: pitchGoogleReviewsCount,
         branch_email: pitchBranchEmail.trim() || undefined,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
@@ -658,6 +713,10 @@ function SuperAdminContent() {
         closing_time: pitchClosingTime,
         weekly_off_day: pitchWeeklyOff,
         address: pitchAddress.trim() || undefined,
+        tagline: pitchTagline.trim() || undefined,
+        branch_label: pitchBranchLabel.trim() || undefined,
+        google_rating: pitchGoogleRating,
+        google_reviews_count: pitchGoogleReviewsCount,
         branch_email: pitchBranchEmail.trim() || undefined,
         plan_tier: pitchPlanTier,
         plan_billing: pitchBilling,
@@ -1014,9 +1073,9 @@ function SuperAdminContent() {
                     <Brain className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">AI Salon Architect Brain</h3>
+                    <h3 className="text-sm font-bold text-slate-900">4-Stage Deep-Research AI Salon Website Generator</h3>
                     <p className="text-[11px] text-slate-600">
-                      Describe the salon in plain English — auto-configures chairs, member discount, GST, hours &amp; 3D theme
+                      Enter Salon Name &amp; City (or Maps notes) + optional Logo &amp; Menu — auto-researches Google Profile, localizes currency/VAT, and provisions the full Salon Autopilot Core
                     </p>
                   </div>
                 </div>
@@ -1024,21 +1083,21 @@ function SuperAdminContent() {
                   type="button"
                   onClick={handleRunAiArchitect}
                   disabled={isGeneratingAi || !aiBrief.trim()}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
                 >
                   {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  Build With AI Brain
+                  Generate AI Salon Website
                 </button>
               </div>
               <textarea
                 rows={2}
                 value={aiBrief}
                 onChange={(e) => setAiBrief(e.target.value)}
-                placeholder="e.g. Create Grace of the Salon in Hyderabad with 5 normal chairs and 2 VIP cabins, 20% member discount, 18% GST, open 10am to 9pm, obsidian gold 3D spatial storefront"
+                placeholder="e.g. Shimmer and Shine Salon, Jumeirah, Dubai (or paste Google Business / Instagram notes)"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-indigo-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               {aiStage > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5 pt-1">
                   {AI_PIPELINE_STAGES.map((label, idx) => {
                     const stepNum = idx + 1;
                     const done = aiStage > stepNum || (aiStage === 5 && !isGeneratingAi);
@@ -1046,7 +1105,7 @@ function SuperAdminContent() {
                     return (
                       <div
                         key={label}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1.5 transition-all ${
+                        className={`px-2.5 py-2 rounded-lg border text-[10px] font-semibold flex items-center gap-1.5 transition-all ${
                           done
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                             : active
@@ -1066,6 +1125,129 @@ function SuperAdminContent() {
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   {aiArchitectMessage}
                 </p>
+              )}
+
+              {/* Side-by-Side Live Preview & AI Refinement Chat */}
+              {aiDraft && (
+                <div className="mt-3 pt-3 border-t border-indigo-200/70 grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  {/* Live Dark Storefront Preview */}
+                  <div className="lg:col-span-7 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                        Live Storefront Preview ({aiDraft.currency_code} • {aiDraft.tax_label})
+                      </span>
+                      <div className="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewViewport('desktop')}
+                          className={`px-2 py-1 rounded ${previewViewport === 'desktop' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                        >
+                          Desktop
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewViewport('mobile')}
+                          className={`px-2 py-1 rounded ${previewViewport === 'mobile' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                        >
+                          Mobile 390px
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      className={`rounded-2xl bg-[#0B0D12] text-white border border-slate-800 overflow-hidden shadow-lg transition-all mx-auto ${
+                        previewViewport === 'mobile' ? 'max-w-[360px]' : 'w-full'
+                      }`}
+                    >
+                      <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                        {pitchLogoUrl ? (
+                          <SalonMonogram
+                            salon={{
+                              name: pitchName || aiDraft.official_name,
+                              logo_url: pitchLogoUrl,
+                              primary_color: pitchColor,
+                              logo_blend_white: pitchBlendWhite,
+                            }}
+                            sizeClass="w-8 h-8"
+                            logoHeightClass="h-8 w-auto max-w-[120px]"
+                            onDarkBg
+                          />
+                        ) : (
+                          <span className="font-bold text-xs text-white truncate">{aiDraft.official_name}</span>
+                        )}
+                        <span
+                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white"
+                          style={{ backgroundColor: pitchColor || aiDraft.primary_color }}
+                        >
+                          Book Now
+                        </span>
+                      </div>
+                      <div className="p-4 text-center space-y-2">
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold">
+                          <span>★ {aiDraft.google_rating}</span>
+                          {aiDraft.google_reviews_count > 0 && <span>({aiDraft.google_reviews_count}+ reviews)</span>}
+                          <span>• {aiDraft.branch_label}</span>
+                        </div>
+                        <h4 className="text-base font-extrabold text-white">{aiDraft.official_name}</h4>
+                        <p className="text-xs text-slate-300">{aiDraft.tagline}</p>
+                        <p className="text-[10px] text-slate-400">{aiDraft.full_street_address}</p>
+                        <div className="pt-2 flex flex-wrap justify-center gap-1.5 text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200">
+                            {aiDraft.normal_chairs_count} Styling + {aiDraft.vip_chairs_count} VIP
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                            {pitchServicesOverride.length > 0 ? `${pitchServicesOverride.length} Imported Services` : 'Ready for Menu'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* AI Refinement Chat & Publish */}
+                  <div className="lg:col-span-5 bg-white rounded-2xl border border-indigo-100 p-3.5 flex flex-col justify-between space-y-3">
+                    <div className="space-y-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">
+                        AI Refinement Chat &amp; Audit
+                      </span>
+                      <ul className="space-y-1 text-[11px] text-slate-600">
+                        {aiDraft.research_notes.slice(-3).map((note, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{note}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={aiRefinePrompt}
+                          onChange={(e) => setAiRefinePrompt(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleRefineAiDraft())}
+                          placeholder="e.g. Set 8 regular + 2 VIP suites, gold theme"
+                          className="flex-1 min-h-[40px] px-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRefineAiDraft}
+                          disabled={isRefiningAi || !aiRefinePrompt.trim()}
+                          className="min-h-[40px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold"
+                        >
+                          {isRefiningAi ? '...' : 'Refine'}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => handleLaunchDemo(e as unknown as React.FormEvent)}
+                        disabled={isLaunchingDemo || !pitchName.trim()}
+                        className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+                      >
+                        <Rocket className="w-4 h-4" />
+                        <span>Publish Live Demo ({aiDraft.currency_code})</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
 

@@ -42,8 +42,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         className="absolute inset-0"
         style={{
           background: isSpatial3D
-            ? `radial-gradient(circle at 50% 20%, ${salon.primary_color}45 0%, rgba(15, 23, 42, 0.86) 55%, #fafaf9 100%)`
-            : `linear-gradient(to bottom, rgba(15, 23, 42, 0.75) 0%, rgba(15, 23, 42, 0.92) 80%, #fafaf9 100%)`,
+            ? `radial-gradient(circle at 50% 20%, ${salon.primary_color}45 0%, rgba(11, 13, 18, 0.88) 55%, #0B0D12 100%)`
+            : `linear-gradient(to bottom, rgba(11, 13, 18, 0.78) 0%, rgba(11, 13, 18, 0.94) 80%, #0B0D12 100%)`,
         }}
       />
 
@@ -57,7 +57,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
             <span className="text-white/60">•</span>
             <span className="text-white/90 font-medium">Google Rating</span>
-            <span className="text-white/60">({salon.google_reviews_count}+ reviews)</span>
+            {(salon.google_reviews_count ?? 0) > 0 && (
+              <span className="text-white/60">({salon.google_reviews_count}+ reviews)</span>
+            )}
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
           </div>
         </div>
@@ -71,10 +73,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         <p className="text-base sm:text-xl font-light text-stone-200 max-w-2xl mx-auto mb-2">
           {salon.tagline}
         </p>
-        <p className="flex items-center justify-center gap-1.5 text-xs sm:text-sm text-stone-300 mb-8">
-          <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0" />
-          <span>{salon.address}</span>
-        </p>
+        {salon.address && salon.address.trim() !== salon.tagline.trim() && (
+          <p className="flex items-center justify-center gap-1.5 text-xs sm:text-sm text-stone-300 mb-8">
+            <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <span>{salon.address}</span>
+          </p>
+        )}
 
         {/* CTA Buttons - Mobile-First Stack */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 max-w-md mx-auto mb-8">
@@ -113,17 +117,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={heroBg}
-                alt={`${salon.name} 3D Interior Showcase`}
+                alt={`${salon.name} Interior Showcase`}
                 className="w-full h-44 sm:h-60 object-cover opacity-90"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-stone-950/90 via-stone-950/20 to-transparent" />
               <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-2 text-left">
                 <div>
                   <p className="text-[10px] uppercase tracking-widest font-bold text-amber-300">
-                    Interactive 3D Salon Space
+                    Live Floor &amp; Priority Suites
                   </p>
                   <p className="text-xs sm:text-sm font-bold text-white">
-                    {salon.branch_label || salon.city} • {(salon.normal_chairs_count ?? salon.total_chairs)} Styling + {salon.vip_chairs_count ?? 0} VIP
+                    {salon.branch_label && salon.branch_label.toLowerCase().includes((salon.city || '').toLowerCase())
+                      ? salon.branch_label
+                      : `${salon.branch_label || 'Flagship Studio'} • ${salon.city}`} • {(salon.normal_chairs_count ?? salon.total_chairs)} Styling + {salon.vip_chairs_count ?? 0} VIP
                   </p>
                 </div>
                 {(salon.member_discount_percent ?? 0) > 0 && (

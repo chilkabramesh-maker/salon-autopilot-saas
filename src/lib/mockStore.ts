@@ -824,6 +824,11 @@ class MockStore {
     branch_email?: string;
     branch_pin?: string;
     architect_skin?: ArchitectSkin;
+    tagline?: string;
+    google_rating?: number;
+    google_reviews_count?: number;
+    receptionist_pin?: string;
+    owner_master_pin?: string;
   }): Salon {
     const slug =
       input.forcedSlug ||
@@ -867,8 +872,9 @@ class MockStore {
       this.clearDeletedTombstone(existing.id);
       if (existing.brand_id) this.clearDeletedTombstone(existing.brand_id);
       existing.name = input.name;
-      existing.city = preset.city;
-      existing.address = input.address?.trim() || preset.address;
+      existing.city = input.city.trim() || preset.city;
+      existing.address = input.address?.trim() || '';
+      if (input.tagline !== undefined) existing.tagline = input.tagline.trim();
       if (input.branch_label !== undefined) existing.branch_label = input.branch_label;
       if (input.branch_pin !== undefined) existing.branch_pin = input.branch_pin;
       existing.whatsapp_number = fullBranchWa;
@@ -908,12 +914,15 @@ class MockStore {
           : `tn-${salonId}-${Math.random().toString(36).slice(2, 8)}`,
       slug,
       name: input.name,
-      tagline: `Premier Hair, Skin & Wellness Studio in ${input.address?.trim() || input.city}`,
+      tagline: input.tagline?.trim() || `Premier Hair, Skin & Wellness Studio in ${input.city.trim() || preset.city}`,
       city: input.city.trim() || preset.city,
       address: input.address?.trim() || '',
-      branch_label: input.branch_label?.trim() || `Branch 1 • ${preset.city}`,
+      branch_label: input.branch_label?.trim() || `Flagship Studio • ${input.city.trim() || preset.city}`,
       branch_email: input.branch_email?.trim() || '',
       branch_pin: input.branch_pin || '1234',
+      receptionist_pin: input.receptionist_pin || '1234',
+      owner_master_pin: input.owner_master_pin || '9999',
+      owner_pin: input.owner_master_pin || '9999',
       phone: clean10 ? `+${callingCode} ${clean10.slice(0, 5)} ${clean10.slice(5)}` : '',
       whatsapp_number: fullBranchWa,
       branch_manager_whatsapp: fullBranchWa,
@@ -952,8 +961,8 @@ class MockStore {
       wallet_balances_json: [],
       logo_url: input.logo_url || '',
       hero_banner_url: SEED_SALONS[0].hero_banner_url,
-      google_rating: 4.9,
-      google_reviews_count: 320,
+      google_rating: input.google_rating ?? 4.9,
+      google_reviews_count: input.google_reviews_count ?? 0,
       total_chairs: normalChairs + vipChairs,
       normal_chairs_count: normalChairs,
       vip_chairs_count: vipChairs,
@@ -983,8 +992,12 @@ class MockStore {
       renewal_date:
         input.subscription_expires_at || getISTDateString(new Date(Date.now() + 90 * 86400000)),
       logo_blend_white: true,
-      meta_title: preset.metaTitleTemplate.replace('{name}', input.name),
-      meta_description: preset.metaDescTemplate.replace('{name}', input.name),
+      meta_title: REGIONAL_PRESETS[input.city]
+        ? preset.metaTitleTemplate.replace('{name}', input.name)
+        : `${input.name} | Luxury Salon & Spa in ${input.city.trim()}`,
+      meta_description: REGIONAL_PRESETS[input.city]
+        ? preset.metaDescTemplate.replace('{name}', input.name)
+        : `Book signature hair, skin, nails, and VIP lounge treatments at ${input.name} in ${input.city.trim()}.`,
       google_review_url: `https://g.page/r/${slug}/review`,
       feature_flags: input.feature_flags || {
         enable_chairs: true,
@@ -1017,17 +1030,24 @@ class MockStore {
     this.state.services.push(...newServices);
     newSalon.services_json = newServices;
 
-    // Clone staff for this salon (Salary-based primary pay structure)
-    const newStaff: Staff[] = SEED_STAFF.slice(0, Math.max(3, input.total_chairs)).map((st, idx) => ({
-      ...st,
-      id: `staff-${slug}-${idx + 1}`,
-      salon_id: salonId,
-      chair_number: idx + 1,
-      pay_model: st.pay_model || 'salary',
-      base_salary_monthly: st.base_salary_monthly || (st.tier === 'Senior Expert' ? 32000 : st.tier === 'Intermediate' ? 22000 : 15000),
-      incentive_percent: st.incentive_percent || 0,
-      leave_deduction_per_day: st.leave_deduction_per_day || 600,
-    }));
+    // Clone & bind permanent stylists across all chairs (Regular + VIP)
+    const desiredStaffCount = Math.max(3, normalChairs + vipChairs);
+    const newStaff: Staff[] = Array.from({ length: desiredStaffCount }, (_, idx) => {
+      const st = SEED_STAFF[idx % SEED_STAFF.length];
+      return {
+        ...st,
+        id: `staff-${slug}-${idx + 1}`,
+        salon_id: salonId,
+        name: idx < SEED_STAFF.length ? st.name : `${st.name.split(' ')[0]} ${idx + 1}`,
+        chair_number: idx + 1,
+        is_available: true,
+        duty_status: 'full_present',
+        pay_model: st.pay_model || 'salary',
+        base_salary_monthly: st.base_salary_monthly || (st.tier === 'Senior Expert' ? 32000 : st.tier === 'Intermediate' ? 22000 : 15000),
+        incentive_percent: st.incentive_percent || 0,
+        leave_deduction_per_day: st.leave_deduction_per_day || 600,
+      };
+    });
     this.state.staff.push(...newStaff);
     newSalon.staff_json = newStaff;
 

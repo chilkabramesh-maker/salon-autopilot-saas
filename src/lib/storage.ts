@@ -313,6 +313,11 @@ export async function createCustomSalon(input: {
   gst_percent?: number;
   logo_is_dark_ink?: boolean;
   pwa_icon_url?: string;
+  tagline?: string;
+  google_rating?: number;
+  google_reviews_count?: number;
+  receptionist_pin?: string;
+  owner_master_pin?: string;
   opening_time?: string;
   closing_time?: string;
   weekly_off_day?: string;
